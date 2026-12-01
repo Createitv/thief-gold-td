@@ -18,10 +18,28 @@ export type TrialId = 'trial1' | 'trial2' | 'trial3' | 'trial4' | 'trial5' | 'tr
 export type BulkBuyMode = 1 | 10;
 export type GameSpeed = 1 | 2 | 3;
 
+export type MonsterSpecies =
+  | 'slime'
+  | 'goblin'
+  | 'treant'
+  | 'golem'
+  | 'spider'
+  | 'skeleton'
+  | 'gargoyle'
+  | 'assassin'
+  | 'magma'
+  | 'mammoth'
+  | 'necromancer'
+  | 'mech';
+
+export type TowerSpec = 'frost_tower' | 'cannon_tower' | 'tesla_tower';
+
 export type EnemyKind =
   | 'creep'
   | 'stage_boss'
   | 'final_boss'
+  | 'vanguard_raider'
+  | 'treasure_goblin'
   | 'challenge_gold'
   | 'challenge_wood'
   | 'challenge_kill'
@@ -82,6 +100,10 @@ export interface ThiefState {
   blinkPauseTimer: number; // 0.15s attack pause after blink
   attackAnimTimer: number; // squash & stretch timer
   stompCooldown: number; // 180s CD
+  stunTimer: number; // stunned by Boss Red-Circle Slam
+  dodgeBuffTimer: number; // +60% ASPD for 4s after perfect dodge!
+  comboCount: number; // consecutive hits streak
+  comboTimer: number; // seconds before streak fades
   agiGambleLevel: 0 | 1 | 2;
   intGambleLevel: 0 | 1 | 2;
   affixes: RolledAffix[];
@@ -128,8 +150,10 @@ export interface Enemy {
   isChallenge: boolean;
   goldStealMult: number; // 1 normal, 30 gold_pig
   phantomBeastId?: PhantomBeastId;
-  // Per-wave visual & buff properties
+  // Per-wave visual & species properties
   waveNum: number;
+  species?: MonsterSpecies;
+  isSplitChild?: boolean;
   visualOverlay?: string;
   themeColor?: string;
   accentColor?: string;
@@ -137,9 +161,18 @@ export interface Enemy {
   buffTag?: string;
   barrierHp: number;
   maxBarrierHp: number;
-  hasteTimer: number; // from ember death pulse
+  isGoldenShield: boolean;
+  hasteTimer: number; // from ember death pulse / boss surge
   frenzied: boolean;
   armorShredTimer: number; // from crit judgement aura
+  cannonShredTimer: number; // 30% armor shred from cannon tower
+  speciesTimer: number; // treant heal / necromancer ward / boss slam CD
+  undyingTriggered: boolean; // skeleton 1 HP invuln
+  undyingTimer: number; // 1.0s cyan invuln
+  shadowBlinkTriggered: boolean; // assassin <65% blink forward
+  overdriveActive: boolean; // mech >50% track progress
+  bossEnraged: boolean; // raid boss <=50% enrage shield + vanguard
+  trackProgress: number; // 0..1 progress along corridor
 }
 
 export type ProjectileKind =
@@ -149,6 +182,8 @@ export type ProjectileKind =
   | 'int_wave'
   | 'sword_slash'
   | 'tower_arrow'
+  | 'frost_shard'
+  | 'cannon_ball'
   | 'storm_bolt';
 
 export interface Projectile {
@@ -281,11 +316,53 @@ export interface GuardTowerState {
   x: number;
   y: number;
   range: number;
+  spec: TowerSpec;
+  level: number; // 1..10
   hasFrostAura: boolean;
   hasStormBolt: boolean;
   attackCooldown: number;
   stormBoltCooldown: number;
   pulseTimer: number;
+}
+
+export interface GateAegisState {
+  level: number; // 1..5
+  cooldown: number;
+  maxCooldown: number;
+  autoTrigger: boolean;
+  blastCount: number;
+}
+
+export interface BossSlamTelegraph {
+  active: boolean;
+  bossId: number;
+  bossName: string;
+  x: number;
+  y: number;
+  radius: number;
+  elapsed: number;
+  duration: number;
+  thiefStartedInside: boolean;
+  dodged: boolean;
+}
+
+export interface ActiveRaidBossHud {
+  active: boolean;
+  id: number;
+  name: string;
+  waveNum: number;
+  hp: number;
+  maxHp: number;
+  barrierHp: number;
+  maxBarrierHp: number;
+  isGoldenShield: boolean;
+  armor: number;
+  enraged: boolean;
+  nextSkillProgress: number;
+  castingSlam: boolean;
+  slamProgress: number;
+  species?: MonsterSpecies;
+  themeColor?: string;
 }
 
 export type ChallengeKey =
@@ -500,6 +577,7 @@ export interface ArchiveHookState {
 
 export interface SettingsState {
   muted: boolean;
+  bgmMuted: boolean;
   autoEvolve: boolean;
   autoMergeEquip: boolean;
   showRangeRing: boolean;
@@ -562,6 +640,8 @@ export interface DerivedStats {
   auraArmorShredPct: number;
   auraCritChanceBonus: number;
   auraAllDmgBonusPct: number;
+  comboGoldBonusPct: number;
+  dodgeHasteBonusPct: number;
 }
 
 export interface ActivePigSummary {
@@ -604,6 +684,13 @@ export interface GameState {
   thief: ThiefState;
   mine: GoldMineState;
   towers: [GuardTowerState, GuardTowerState];
+  gateAegis: GateAegisState;
+  bossSlam: BossSlamTelegraph;
+  raidBossHud: ActiveRaidBossHud;
+  gateDangerActive: boolean;
+  gateDangerLevel: number;
+  treasureGoblinTimer: number;
+  activeTreasureGoblinId: number | null;
   challenges: ChallengeSystemState;
   attrTech: AttrTechState;
   resTech: ResTechState;

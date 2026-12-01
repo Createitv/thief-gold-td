@@ -1,4 +1,4 @@
-import type { AttackTechTier, ChallengeKey, CombatAuraId, ResTechKey, SpriteKey } from './types';
+import type { AttackTechTier, ChallengeKey, CombatAuraId, ResTechKey, SpriteKey, TowerSpec } from './types';
 
 // Logical world coordinate system for the Battlefield Canvas (aspect ~ 4:3)
 export const WORLD_WIDTH = 1000;
@@ -52,11 +52,96 @@ export const GOLD_MINE_LEVELS: ReadonlyArray<{
   { level: 5, cost: 30_000_000, stealRate: 1.5, label: '150%' },
 ];
 
-// 2 Guard Arrow Towers (Module 8)
+// 2 Guard Arrow Towers (Module 8) + 3 Tactical Specializations + Gate Aegis
+// Positioned to defend Middle + Left + Bottom corridor & Base Gate (never spawn-camping Top portal!)
 export const TOWER_CONFIG = [
-  { id: 1 as const, name: '北翼箭塔', x: 248, y: 368, range: 235 },
-  { id: 2 as const, name: '南翼箭塔', x: 668, y: 492, range: 235 },
+  { id: 1 as const, name: '北翼箭塔', x: 248, y: 392, range: 215, defaultSpec: 'frost_tower' as TowerSpec },
+  { id: 2 as const, name: '南翼箭塔', x: 668, y: 492, range: 225, defaultSpec: 'cannon_tower' as TowerSpec },
 ];
+
+export interface TowerSpecConfig {
+  id: TowerSpec;
+  emoji: string;
+  name: string;
+  shortName: string;
+  color: string;
+  borderColor: string;
+  desc: string;
+  attackCd: number;
+  dmgMult: number;
+}
+
+export const TOWER_SPEC_CONFIGS: ReadonlyArray<TowerSpecConfig> = [
+  {
+    id: 'frost_tower',
+    emoji: '❄️',
+    name: '寒霜凝滞塔',
+    shortName: '寒霜塔',
+    color: '#38bdf8',
+    borderColor: '#0ea5e9',
+    desc: '范围冰晶溅射 · 全额减速 35% (2.5s)，黏住首领狂偷金',
+    attackCd: 0.92,
+    dmgMult: 1.0,
+  },
+  {
+    id: 'cannon_tower',
+    emoji: '💥',
+    name: '碎甲重炮塔',
+    shortName: '重炮塔',
+    color: '#fb923c',
+    borderColor: '#ea580c',
+    desc: '爆裂重炮溅射 · 对护盾 3× 伤害 + 碎甲 30% (4s)',
+    attackCd: 1.32,
+    dmgMult: 1.65,
+  },
+  {
+    id: 'tesla_tower',
+    emoji: '⚡',
+    name: '雷霆电塔',
+    shortName: '雷电塔',
+    color: '#c084fc',
+    borderColor: '#9333ea',
+    desc: '5 目标高频连锁闪电 · 瞬间清剿分裂史莱姆/毒蛛/冲门先锋',
+    attackCd: 0.78,
+    dmgMult: 0.95,
+  },
+];
+
+export const MAX_TOWER_LV = 10;
+export const TOWER_UPGRADE_COSTS: ReadonlyArray<number> = [
+  0,
+  12_000,    // Lv.2
+  35_000,    // Lv.3
+  90_000,    // Lv.4
+  220_000,   // Lv.5
+  550_000,   // Lv.6
+  1_300_000, // Lv.7
+  3_000_000, // Lv.8
+  7_000_000, // Lv.9
+  16_000_000,// Lv.10
+];
+
+export const MAX_GATE_AEGIS_LV = 5;
+export const GATE_AEGIS_UPGRADE_COSTS: ReadonlyArray<number> = [
+  0,
+  30_000,    // Lv.2 (40s CD, 1.8s stun)
+  120_000,   // Lv.3 (35s CD, 2.1s stun)
+  480_000,   // Lv.4 (30s CD, 2.4s stun)
+  1_800_000, // Lv.5 (25s CD, 2.8s stun)
+];
+export const GATE_AEGIS_BASE_CD = 45;
+export const GATE_AEGIS_PUSHBACK = 0.15; // knocks enemies back 15% of corridor!
+
+// Raid Boss Active Mechanics & Map Event Constants
+export const BOSS_MAX_SINGLE_HIT_PCT = 0.08; // 8% MaxHP single-hit soft cap
+export const BOSS_SLAM_CD = 7.0; // seconds between Red-Circle Slams
+export const BOSS_SLAM_RADIUS = 75;
+export const BOSS_SLAM_DURATION = 1.8; // countdown before detonation
+export const BOSS_SLAM_STUN = 2.2; // seconds Thief is stunned if hit
+export const PERFECT_DODGE_BUFF_DURATION = 4.0; // seconds
+export const PERFECT_DODGE_ASPD_BONUS = 0.6; // +60% ASPD!
+export const GATE_DANGER_PROGRESS = 0.72; // 72% track triggers Base Gate Danger Alarm
+export const TREASURE_GOBLIN_INTERVAL = 28; // spawns every ~28s during active waves
 
 export const TOWER_FROST_AURA_COST = 2_000_000; // 200万
 export const TOWER_STORM_BOLT_COST = 2_000_000; // 200万

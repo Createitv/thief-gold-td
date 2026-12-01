@@ -12,6 +12,7 @@ import {
   MAX_MULTISHOT_LV,
   MAX_RANGE_LV,
   MULTISHOT_TECH_COSTS,
+  PERFECT_DODGE_ASPD_BONUS,
   RANGE_TECH_EARLY_COSTS,
   RES_TECH_CONFIGS,
   THIEF_ATK_STEAL_RATIO,
@@ -321,9 +322,18 @@ export function computeDerivedStats(state: GameState): DerivedStats {
   // 1 STR = +1 Base ATK (directly boosts gold steal!)
   const totalAtk = whiteAtk + totalStr;
 
+  // Perfect Dodge Buff (+60% ASPD for 4s) & Live Steal/Hit Combo Bonus (up to +30% Gold Steal!)
+  const dodgeHasteBonusPct = thief.dodgeBuffTimer > 0 ? PERFECT_DODGE_ASPD_BONUS : 0;
+  const comboGoldBonusPct = Math.min(0.3, Math.floor(thief.comboCount / 10) * 0.015);
+
   const attacksPerSec =
     THIEF_BASE_ASPD *
-    (1 + attrTech.attackSpeed * 0.1 + berserkAspdBonus + archiveHook.bonusAspdPct + auraHasteBonusPct);
+    (1 +
+      attrTech.attackSpeed * 0.1 +
+      berserkAspdBonus +
+      archiveHook.bonusAspdPct +
+      auraHasteBonusPct +
+      dodgeHasteBonusPct);
   const attackRange = THIEF_BASE_RANGE + attrTech.attackRange * THIEF_RANGE_PER_LV;
   const multishotTargets = 1 + THIEF_INNATE_MULTISHOT + attrTech.multishot;
 
@@ -338,7 +348,8 @@ export function computeDerivedStats(state: GameState): DerivedStats {
     midasGoldPct +
     sacredGoldPct +
     archiveHook.bonusGoldPct +
-    auraGoldBonusPct;
+    auraGoldBonusPct +
+    comboGoldBonusPct;
 
   const woodBonusPct = affixWoodPct + luckyAllResPct;
   const killEfficiencyPct = resTech.killEfficiency * 0.08 + affixKillPct + luckyAllResPct;
@@ -499,6 +510,8 @@ export function computeDerivedStats(state: GameState): DerivedStats {
     auraArmorShredPct,
     auraCritChanceBonus,
     auraAllDmgBonusPct,
+    comboGoldBonusPct,
+    dodgeHasteBonusPct,
   };
 }
 

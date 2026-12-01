@@ -43,6 +43,7 @@ export const SettingsModal: React.FC<Props> = ({ engine, onClose }) => {
               {(
                 [
                   ['muted', '静音音效 (SFX)'],
+                  ['bgmMuted', '静音背景音乐 (BGM)'],
                   ['autoEvolve', '自动潜能进化'],
                   ['autoMergeEquip', '自动装备3合1'],
                   ['showRangeRing', '显示攻击范围圈'],

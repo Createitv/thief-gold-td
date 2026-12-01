@@ -2,16 +2,20 @@ import {
   ATTACK_TECH_CONFIGS,
   COMBAT_AURAS,
   GAMBLE_COSTS,
+  GATE_AEGIS_UPGRADE_COSTS,
   GOLD_MINE_LEVELS,
   MAX_ASPD_LV,
   MAX_AURA_LV,
+  MAX_GATE_AEGIS_LV,
   MAX_MULTISHOT_LV,
   MAX_RANGE_LV,
+  MAX_TOWER_LV,
   RES_TECH_CONFIGS,
   ROW1_CHALLENGES,
   THIEF_MAX_EVO,
   TOWER_FROST_AURA_COST,
   TOWER_STORM_BOLT_COST,
+  TOWER_UPGRADE_COSTS,
 } from './constants';
 import type { GameEngine } from './engine';
 import {
@@ -168,14 +172,23 @@ export function computeDockBadges(engine: GameEngine): DockBadgeCounts {
   if (roguelike.treasureModalOpen || roguelike.treasureRerolls > 0) gambleCount++;
   if (roguelike.investCooldown <= 0 && !roguelike.activeInvestment && state.gold >= 20_000) gambleCount++;
 
-  // 7. Defense tab: Gold Mine upgrade + Tower Frost/Storm skills
+  // 7. Defense tab: Gold Mine upgrade + Tower Level/Frost/Storm + Gate Aegis upgrade
   let defenseCount = 0;
   if (state.mine.level < GOLD_MINE_LEVELS.length && state.gold >= GOLD_MINE_LEVELS[state.mine.level].cost) {
     defenseCount++;
   }
   for (const t of state.towers) {
+    if (t.level < MAX_TOWER_LV && state.gold >= (TOWER_UPGRADE_COSTS[t.level] ?? Infinity)) {
+      defenseCount++;
+    }
     if (!t.hasFrostAura && state.gold >= TOWER_FROST_AURA_COST) defenseCount++;
     if (!t.hasStormBolt && state.gold >= TOWER_STORM_BOLT_COST) defenseCount++;
+  }
+  if (
+    state.gateAegis.level < MAX_GATE_AEGIS_LV &&
+    state.gold >= (GATE_AEGIS_UPGRADE_COSTS[state.gateAegis.level] ?? Infinity)
+  ) {
+    defenseCount++;
   }
 
   // 8. Quests & F4 Archive counts

@@ -141,9 +141,9 @@ body,
 }
 
 .app-landscape-stage[data-stage-size='desktop'] .top-hud {
-  min-height: calc(46px * var(--ui-scale));
-  padding: 5px 14px;
-  gap: 12px;
+  min-height: calc(44px * var(--ui-scale));
+  padding: 4px 10px;
+  gap: 8px;
 }
 
 .hud-left {
@@ -170,15 +170,15 @@ body,
 }
 
 .app-landscape-stage[data-stage-size='desktop'] .hud-wave-pill {
-  max-width: 440px;
-  padding: 4px 12px;
-  gap: 6px;
-  font-size: var(--fs-sm);
+  max-width: 315px;
+  padding: 3px 9px;
+  gap: 5px;
+  font-size: var(--fs-xs);
 }
 
 .hud-wave-monster {
   display: none;
-  max-width: 140px;
+  max-width: 112px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -231,9 +231,9 @@ body,
 }
 
 .app-landscape-stage[data-stage-size='desktop'] .hud-currencies {
-  max-width: 760px;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 8px;
+  max-width: 620px;
+  grid-template-columns: 1.35fr 0.95fr 0.95fr 1.15fr 0.8fr;
+  gap: 5px;
 }
 
 .currency-chip {
@@ -250,9 +250,9 @@ body,
 }
 
 .app-landscape-stage[data-stage-size='desktop'] .currency-chip {
-  gap: 6px;
-  padding: 5px 10px;
-  border-radius: 10px;
+  gap: 4px;
+  padding: 4px 6px;
+  border-radius: 8px;
 }
 
 .currency-chip.gold-chip {
@@ -270,7 +270,7 @@ body,
 }
 
 .app-landscape-stage[data-stage-size='desktop'] .currency-val {
-  font-size: var(--fs-md);
+  font-size: var(--fs-sm);
 }
 
 .hud-controls {
@@ -281,7 +281,7 @@ body,
 }
 
 .app-landscape-stage[data-stage-size='desktop'] .hud-controls {
-  gap: 6px;
+  gap: 4px;
 }
 
 .hud-btn-mini {
@@ -309,8 +309,8 @@ body,
 }
 
 .app-landscape-stage[data-stage-size='desktop'] .hud-btn-mini {
-  padding: 6px 11px;
-  font-size: var(--fs-sm);
+  padding: 5px 8px;
+  font-size: var(--fs-xs);
   border-radius: 8px;
 }
 
@@ -330,6 +330,12 @@ body,
   border-color: rgba(56, 189, 248, 0.65);
   color: #bae6fd;
   background: linear-gradient(180deg, #172b45 0%, #101c30 100%);
+}
+
+.hud-btn-bgm-on {
+  border-color: rgba(74, 222, 128, 0.72);
+  color: #bbf7d0;
+  background: linear-gradient(180deg, #143627 0%, #0d2219 100%);
 }
 
 .hud-notif-dot {
@@ -423,7 +429,7 @@ body,
   border-top: 1.5px solid var(--border-gold);
   padding: 4px 6px;
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 5px;
 }
 
@@ -478,6 +484,232 @@ body,
   background: linear-gradient(180deg, #ca8a04 0%, #854d0e 100%);
   color: #fffbeb;
   box-shadow: 0 0 12px rgba(250, 204, 21, 0.55);
+}
+
+.hotbar-btn.hotbar-danger-pulse,
+.dock-tab.tab-danger-pulse {
+  border-color: #ef4444 !important;
+  background: linear-gradient(180deg, rgba(185, 28, 28, 0.92) 0%, rgba(127, 29, 29, 0.95) 100%) !important;
+  color: #ffffff !important;
+  animation: dangerPulse 0.65s ease-in-out infinite alternate;
+}
+
+@keyframes dangerPulse {
+  from {
+    box-shadow: 0 0 6px rgba(239, 68, 68, 0.6);
+  }
+  to {
+    box-shadow: 0 0 18px rgba(248, 113, 113, 1);
+  }
+}
+
+/* ============================================================================
+   Epic Top-Center Raid Boss HUD Bar, Gate Danger Alarm & Live Combo Meter
+   ============================================================================ */
+.raid-boss-hud {
+  pointer-events: none;
+  width: min(560px, 96%);
+  background: linear-gradient(180deg, rgba(28, 10, 20, 0.95) 0%, rgba(14, 9, 22, 0.94) 100%);
+  border: 2px solid #ef4444;
+  border-radius: 12px;
+  padding: 6px 12px 7px;
+  box-shadow: 0 8px 26px rgba(220, 38, 38, 0.45), inset 0 0 16px rgba(239, 68, 68, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.raid-boss-hud.enraged {
+  border-color: #facc15;
+  box-shadow: 0 8px 28px rgba(250, 204, 21, 0.48), inset 0 0 18px rgba(250, 204, 21, 0.22);
+}
+
+.raid-boss-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.raid-boss-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-md);
+  font-weight: 900;
+  color: #fecaca;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
+.raid-tag-enrage {
+  font-size: var(--fs-xs);
+  font-weight: 900;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ca8a04, #ef4444);
+  color: #fffbeb;
+  border: 1px solid #fef08a;
+}
+
+.raid-boss-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  color: #e2e8f0;
+  font-variant-numeric: tabular-nums;
+}
+
+.raid-hp-track {
+  position: relative;
+  height: 15px;
+  background: rgba(9, 8, 16, 0.92);
+  border: 1.5px solid rgba(248, 113, 113, 0.65);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.raid-hp-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #b91c1c 0%, #ef4444 55%, #f97316 100%);
+  transition: width 0.08s linear;
+}
+
+.raid-shield-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  opacity: 0.72;
+  transition: width 0.08s linear;
+}
+
+.raid-shield-fill.gold {
+  background: linear-gradient(90deg, #eab308 0%, #fef08a 100%);
+  box-shadow: 0 0 10px rgba(250, 204, 21, 0.8);
+}
+
+.raid-shield-fill.ice {
+  background: linear-gradient(90deg, #0284c7 0%, #7dd3fc 100%);
+}
+
+.raid-shield-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 900;
+  color: #ffffff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+}
+
+.raid-cast-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.raid-cast-text {
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  text-align: center;
+}
+
+.raid-cast-track {
+  height: 6px;
+  background: rgba(15, 23, 42, 0.9);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.raid-cast-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #f97316, #ef4444);
+  transition: width 0.06s linear;
+}
+
+.raid-cast-fill.casting {
+  background: linear-gradient(90deg, #ef4444, #fef08a);
+  box-shadow: 0 0 10px #ef4444;
+}
+
+.bf-pill-danger {
+  background: linear-gradient(90deg, rgba(153, 27, 27, 0.96), rgba(185, 28, 28, 0.95));
+  border: 2px solid #fca5a5;
+  color: #ffffff;
+  animation: dangerPulse 0.65s ease-in-out infinite alternate;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.danger-cta-btn {
+  background: linear-gradient(180deg, #ca8a04 0%, #854d0e 100%);
+  border: 1px solid #fef08a;
+  color: #fffbeb;
+  border-radius: 7px;
+  padding: 2px 9px;
+  font-size: var(--fs-xs);
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.danger-cta-btn.aegis {
+  background: linear-gradient(180deg, #0284c7 0%, #0369a1 100%);
+  border-color: #bae6fd;
+}
+
+.danger-cta-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.bf-combo-stack {
+  position: absolute;
+  bottom: 44px;
+  right: 12px;
+  z-index: 11;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  pointer-events: none;
+}
+
+.bf-combo-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(124, 45, 18, 0.92), rgba(180, 83, 9, 0.92));
+  border: 1.5px solid #facc15;
+  color: #fffbeb;
+  font-size: var(--fs-sm);
+  font-weight: 900;
+  box-shadow: 0 4px 16px rgba(245, 158, 11, 0.45);
+  font-variant-numeric: tabular-nums;
+}
+
+.bf-combo-pill.hot {
+  background: linear-gradient(90deg, rgba(185, 28, 28, 0.95), rgba(217, 119, 6, 0.95));
+  border-color: #fef08a;
+  box-shadow: 0 0 18px rgba(250, 204, 21, 0.72);
+}
+
+.bf-combo-bonus {
+  color: #fef08a;
+}
+
+.bf-dodge-pill {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(12, 74, 110, 0.95), rgba(3, 105, 161, 0.95));
+  border: 1.5px solid #7dd3fc;
+  color: #e0f2fe;
+  font-size: var(--fs-xs);
+  font-weight: 900;
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.65);
 }
 
 /* Battlefield Floating Overlays */

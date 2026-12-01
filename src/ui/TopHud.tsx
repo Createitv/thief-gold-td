@@ -17,6 +17,7 @@ interface Props {
   f4BadgeCount: number;
   fontSizeMode: UiFontSizeMode;
   onCycleFontSize: () => void;
+  onToggleBgm: () => void;
   onCycleSpeed: () => void;
   onTogglePause: () => void;
   onOpenGuide: () => void;
@@ -30,6 +31,7 @@ export const TopHud: React.FC<Props> = ({
   f4BadgeCount,
   fontSizeMode,
   onCycleFontSize,
+  onToggleBgm,
   onCycleSpeed,
   onTogglePause,
   onOpenGuide,
@@ -48,8 +50,8 @@ export const TopHud: React.FC<Props> = ({
 
   const currentWaveDef = state.wave >= 1 ? getWaveDefinition(state.wave) : null;
   const waveTooltip = currentWaveDef
-    ? `第${state.wave}波 · ${currentWaveDef.name}\nBuff【${currentWaveDef.buff.name}】：${currentWaveDef.buff.desc}`
-    : '备战倒计时结束后第1波荒野豺狼人来袭';
+    ? `第${state.wave}波 · ${currentWaveDef.name}\n特性【${currentWaveDef.buff.name}】：${currentWaveDef.buff.desc}`
+    : '备战倒计时结束后第1波弹跳魔晶史莱姆来袭';
 
   return (
     <header className="top-hud">
@@ -160,6 +162,19 @@ export const TopHud: React.FC<Props> = ({
           title="暂停 / 继续 (Space)"
         >
           {state.paused ? '▶' : '⏸'}
+        </button>
+        <button
+          type="button"
+          className={`hud-btn-mini ${!state.settings.bgmMuted ? 'hud-btn-bgm-on' : ''}`}
+          onClick={onToggleBgm}
+          title="开关暗黑奇幻动态背景音乐 (普通/BOSS双曲风)"
+        >
+          <span className="hud-desktop-only">
+            {state.settings.bgmMuted ? '🔇 音乐' : '🎵 音乐'}
+          </span>
+          <span className="hud-mobile-only">
+            {state.settings.bgmMuted ? '🔇' : '🎵'}
+          </span>
         </button>
         <button
           type="button"

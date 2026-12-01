@@ -44,7 +44,7 @@ const TAB_TITLES: Record<BottomTab, string> = {
   tech: '科技中心 · 属性 / 资源 / 高级商店',
   tianshu: '天书修士 · 4槽水晶法术 & 独立增幅',
   gamble: '肉鸽博弈 · 天赋 / 投资 / 梭哈 / 幸运',
-  defense: '城防设施 · 可升级金矿 & 双控箭塔',
+  defense: '城防设施 · 3系战术专精塔 & 基地守门圣盾',
   quests: '任务中心 · 引导 / 签到 / 日常 / 通行证',
 };
 
@@ -307,6 +307,7 @@ export const App: React.FC = () => {
           f4BadgeCount={badges.f4Count}
           fontSizeMode={fontSizeMode}
           onCycleFontSize={cycleFontSize}
+          onToggleBgm={() => engine.toggleBgm()}
           onCycleSpeed={() => engine.cycleSpeed()}
           onTogglePause={() => engine.togglePause()}
           onOpenGuide={() => setGuideOpen(true)}
@@ -329,6 +330,7 @@ export const App: React.FC = () => {
               <BattlefieldOverlay
                 engine={engine}
                 onEnterPlazaTab={() => setActiveTab('challenge')}
+                onJumpDefense={() => setActiveTab('defense')}
               />
             </div>
 
@@ -338,11 +340,11 @@ export const App: React.FC = () => {
                 type="button"
                 className={`hotbar-btn ${pigReadyNotify ? 'hotbar-pig-ready' : ''}`}
                 onClick={() => engine.triggerGoldPig()}
-                title="召唤无敌金猪 (Z) · 30秒30倍偷金"
+                title="召唤无敌金猪 · 30秒30倍偷金"
               >
                 <GameIcon name="gold_pig" size="var(--icon-xs)" />
                 <span className="hud-desktop-only">金猪({state.challenges.pigCharges}/3)</span>
-                <span className="hud-mobile-only">猪{state.challenges.pigCharges}/3</span>
+                <span className="hud-mobile-only">猪{state.challenges.pigCharges}</span>
               </button>
 
               <button
@@ -358,24 +360,57 @@ export const App: React.FC = () => {
 
               <button
                 type="button"
-                className={`hotbar-btn ${canBuyN ? 'hotbar-ready' : ''}`}
-                onClick={() => engine.buyEquipBox('N')}
-                title={`金币抽装 · N级装备箱 (${formatExactCost(EQUIP_BUY_N_COST)}金)`}
+                className={`hotbar-btn ${
+                  state.gateDangerActive && state.thief.stompCooldown <= 0
+                    ? 'hotbar-danger-pulse'
+                    : state.thief.stompCooldown <= 0
+                    ? 'hotbar-ready'
+                    : ''
+                }`}
+                onClick={() => engine.castStomp()}
+                title="Z · 震地眩晕 (大范围眩晕5秒，防漏/控BOSS神技)"
               >
-                <GameIcon name="orb_verdant" size="var(--icon-xs)" />
-                <span className="hud-desktop-only">N箱2.5w</span>
-                <span className="hud-mobile-only">N箱</span>
+                <span className="hud-desktop-only">
+                  {state.thief.stompCooldown > 0
+                    ? `⚡震地 ${Math.ceil(state.thief.stompCooldown)}s`
+                    : '⚡震地(Z)'}
+                </span>
+                <span className="hud-mobile-only">
+                  {state.thief.stompCooldown > 0 ? `${Math.ceil(state.thief.stompCooldown)}s` : '⚡Z'}
+                </span>
               </button>
 
               <button
                 type="button"
-                className={`hotbar-btn ${canBuyR ? 'hotbar-ready' : ''}`}
-                onClick={() => engine.buyEquipBox('R')}
-                title={`高阶抽装 · R级装备箱 (${formatExactCost(EQUIP_BUY_R_COST)}金)`}
+                className={`hotbar-btn ${
+                  state.gateDangerActive && state.gateAegis.cooldown <= 0
+                    ? 'hotbar-danger-pulse'
+                    : state.gateAegis.cooldown <= 0
+                    ? 'hotbar-ready'
+                    : ''
+                }`}
+                onClick={() => engine.castGateAegis(false)}
+                title="🏰 基地守门圣盾 · 击退大门附近敌人15%并眩晕"
               >
-                <GameIcon name="orb_omni" size="var(--icon-xs)" />
-                <span className="hud-desktop-only">R箱15w</span>
-                <span className="hud-mobile-only">R箱</span>
+                <span className="hud-desktop-only">
+                  {state.gateAegis.cooldown > 0
+                    ? `🏰圣盾 ${Math.ceil(state.gateAegis.cooldown)}s`
+                    : '🏰守门圣盾'}
+                </span>
+                <span className="hud-mobile-only">
+                  {state.gateAegis.cooldown > 0 ? `${Math.ceil(state.gateAegis.cooldown)}s` : '🏰盾'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className={`hotbar-btn ${canBuyN || canBuyR ? 'hotbar-ready' : ''}`}
+                onClick={() => engine.buyEquipBox(canBuyR ? 'R' : 'N')}
+                title={`一键抽装 (${canBuyR ? `R箱 ${formatExactCost(EQUIP_BUY_R_COST)}金` : `N箱 ${formatExactCost(EQUIP_BUY_N_COST)}金`})`}
+              >
+                <GameIcon name={canBuyR ? 'orb_omni' : 'orb_verdant'} size="var(--icon-xs)" />
+                <span className="hud-desktop-only">{canBuyR ? 'R箱15w' : 'N箱2.5w'}</span>
+                <span className="hud-mobile-only">{canBuyR ? 'R箱' : 'N箱'}</span>
               </button>
 
               <button
@@ -393,8 +428,8 @@ export const App: React.FC = () => {
                 onClick={() => engine.mergeAllEquip()}
                 title="全装一键3合1 (快捷键 G)"
               >
-                <span className="hud-desktop-only">⚒ 全合(G)</span>
-                <span className="hud-mobile-only">⚒全合</span>
+                <span className="hud-desktop-only">⚒全合(G)</span>
+                <span className="hud-mobile-only">⚒合</span>
               </button>
             </div>
           </section>
@@ -477,7 +512,9 @@ export const App: React.FC = () => {
 
               <button
                 type="button"
-                className={`dock-tab ${activeTab === 'defense' ? 'active' : ''}`}
+                className={`dock-tab ${activeTab === 'defense' ? 'active' : ''} ${
+                  state.gateDangerActive ? 'tab-danger-pulse' : ''
+                }`}
                 onClick={() => setActiveTab('defense')}
               >
                 {renderTabBadge(badges.tabs.defense)}

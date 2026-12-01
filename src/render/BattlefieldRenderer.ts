@@ -4,6 +4,7 @@ import {
   PREP_GRID_RECT,
   ROAD_WAYPOINTS,
   ROAD_WIDTH,
+  TOWER_SPEC_CONFIGS,
   WORLD_HEIGHT,
   WORLD_WIDTH,
 } from '../core/constants';
@@ -12,6 +13,7 @@ import { getEvoAppearance } from '../core/evoAppearance';
 import { getVisualRangeRadius } from '../core/formulas';
 import { EQUIP_TIERS } from '../core/stage2Data';
 import type { Enemy, SpriteKey } from '../core/types';
+import { drawDistinctMonster } from './drawDistinctMonster';
 import { drawEvolvedThief } from './drawThiefEvolution';
 import { SpriteAtlas } from './SpriteAtlas';
 
@@ -233,8 +235,10 @@ export class BattlefieldRenderer {
       ctx.drawImage(this.terrainCache, 0, 0);
     }
 
-    // 2. Animated Frost Auras & Thief Range Ring (ground decals) + Live 6x4 Yellow-Brick Items
+    // 2. Animated Frost Auras & Thief Range Ring (ground decals) + Boss Red-Circle Slam Telegraph + Gate Aegis + Live 6x4 Yellow-Brick Items
     this.drawGroundAuras(ctx, engine);
+    this.drawGateAegisMarker(ctx, engine);
+    this.drawBossSlamTelegraph(ctx, engine);
     this.drawPrepGridItems(ctx, engine);
 
     // 3. Draw Buildings (Gold Mine & 2 Guard Towers)
@@ -319,6 +323,11 @@ export class BattlefieldRenderer {
 
     // 10. Pooled Floating Gold & Damage Popups
     this.drawFloatingTexts(ctx, engine);
+
+    // 10.5. Base Gate Danger Crimson Edge Vignette!
+    if (state.gateDangerActive && state.phase === 'playing') {
+      this.drawGateDangerVignette(ctx, state.gateDangerLevel);
+    }
 
     // 11. Subtle bottom-left range/spot or Plaza badge
     if (state.phase === 'plaza') {
@@ -465,41 +474,330 @@ export class BattlefieldRenderer {
   }
 
   private drawTower(ctx: CanvasRenderingContext2D, tower: GameEngine['state']['towers'][0], selected: boolean) {
+    const t = this.animClock;
+    const specCfg = TOWER_SPEC_CONFIGS.find((s) => s.id === tower.spec) ?? TOWER_SPEC_CONFIGS[0];
+
     ctx.save();
     // Contact shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.42)';
+    ctx.fillStyle = 'rgba(0,0,0,0.46)';
     ctx.beginPath();
-    ctx.ellipse(tower.x, tower.y + 34, 34, 14, 0, 0, Math.PI * 2);
+    ctx.ellipse(tower.x, tower.y + 34, 36, 14, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    if (selected) {
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.ellipse(tower.x, tower.y + 30, 44, 18, 0, 0, Math.PI * 2);
-      ctx.stroke();
-    }
+    // Spec ambient floor ring
+    ctx.save();
+    ctx.translate(tower.x, tower.y + 28);
+    ctx.scale(1, 0.45);
+    ctx.strokeStyle = `${specCfg.color}99`;
+    ctx.lineWidth = selected ? 3.2 : 2.0;
+    ctx.beginPath();
+    ctx.arc(0, 0, selected ? 44 : 36, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
 
-    this.drawSpriteCentered(ctx, 'arrow_tower', tower.x, tower.y - 4, 96, 1, 1, 1, 'none');
+    ctx.save();
+    ctx.translate(tower.x, tower.y);
 
-    // Skill status badges
-    const badges: string[] = [];
-    if (tower.hasFrostAura) badges.push('❄减速');
-    if (tower.hasStormBolt) badges.push('⚡风暴锤');
-    const label = badges.length > 0 ? badges.join(' ') : `${tower.name} (点选)`;
-
-    const w = badges.length > 0 ? 104 : 96;
-    ctx.fillStyle = 'rgba(12, 16, 26, 0.85)';
-    ctx.strokeStyle = tower.hasStormBolt ? '#facc15' : tower.hasFrostAura ? '#38bdf8' : '#64748b';
-    ctx.lineWidth = 1.3;
-    this.roundRect(ctx, tower.x - w / 2, tower.y + 36, w, 20, 10);
+    // Shared fortified stone base pedestal
+    ctx.fillStyle = '#334155';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(-24, 32);
+    ctx.lineTo(-19, -4);
+    ctx.lineTo(19, -4);
+    ctx.lineTo(24, 32);
+    ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = badges.length > 0 ? '#e0f2fe' : '#cbd5e1';
+    // Masonry trim band
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(-21, 14, 42, 6);
+    ctx.strokeStyle = specCfg.color;
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(-18, -3, 36, 6);
+
+    if (tower.spec === 'frost_tower') {
+      // ❄️ 寒霜凝滞塔: Crystalline sapphire spire + levitating rotating ice prism!
+      ctx.fillStyle = '#0369a1';
+      ctx.strokeStyle = '#7dd3fc';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-16, -4);
+      ctx.lineTo(-10, -26);
+      ctx.lineTo(10, -26);
+      ctx.lineTo(16, -4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Side frost wings
+      ctx.fillStyle = '#38bdf8';
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(side * 12, -8);
+        ctx.lineTo(side * 25, -22);
+        ctx.lineTo(side * 14, -22);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Levitating rotating diamond crystal atop spire
+      const bob = Math.sin(t * 4.5 + tower.id) * 4;
+      ctx.save();
+      ctx.translate(0, -40 + bob);
+      ctx.shadowColor = '#38bdf8';
+      ctx.shadowBlur = 14;
+      ctx.fillStyle = '#e0f2fe';
+      ctx.strokeStyle = '#0ea5e9';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -14);
+      ctx.lineTo(9, 0);
+      ctx.lineTo(0, 14);
+      ctx.lineTo(-9, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    } else if (tower.spec === 'cannon_tower') {
+      // 💥 碎甲重炮塔: Heavy bronze-iron siege turret + molten heavy mortar barrel!
+      ctx.fillStyle = '#44403c';
+      ctx.strokeStyle = '#fb923c';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-22, -20, 44, 18, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // Heavy angled siege cannon barrel
+      ctx.save();
+      ctx.translate(0, -18);
+      ctx.rotate(-0.22 + Math.sin(t * 2 + tower.id) * 0.08);
+      ctx.fillStyle = '#1c1917';
+      ctx.strokeStyle = '#f97316';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.roundRect(-14, -12, 36, 17, 4);
+      ctx.fill();
+      ctx.stroke();
+      // Glowing molten muzzle ring
+      ctx.fillStyle = '#fef08a';
+      ctx.shadowColor = '#ea580c';
+      ctx.shadowBlur = 12;
+      ctx.fillRect(19, -9, 5, 11);
+      ctx.restore();
+
+      // Bronze rivets & blast shield
+      ctx.fillStyle = '#b45309';
+      ctx.beginPath();
+      ctx.arc(-13, -10, 3.2, 0, Math.PI * 2);
+      ctx.arc(13, -10, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // ⚡ 雷霆电塔: Copper-brass Tesla spire + crackling violet electric orb & arcs!
+      ctx.fillStyle = '#4c1d95';
+      ctx.strokeStyle = '#c084fc';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-12, -4);
+      ctx.lineTo(-5, -36);
+      ctx.lineTo(5, -36);
+      ctx.lineTo(12, -4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 3 Copper Tesla coil rings
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 3.2;
+      for (const cy of [-12, -20, -28]) {
+        const rw = 16 + (cy + 12) * 0.25;
+        ctx.beginPath();
+        ctx.moveTo(-rw, cy);
+        ctx.lineTo(rw, cy);
+        ctx.stroke();
+      }
+
+      // Crackling violet-white plasma orb
+      const pulse = 9 + Math.sin(t * 14 + tower.id) * 2;
+      ctx.save();
+      ctx.shadowColor = '#a855f7';
+      ctx.shadowBlur = 16;
+      ctx.fillStyle = '#f3e8ff';
+      ctx.strokeStyle = '#c084fc';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, -42, pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Tiny animated arcs
+      ctx.strokeStyle = '#e9d5ff';
+      ctx.lineWidth = 1.6;
+      for (let k = 0; k < 3; k++) {
+        const a = t * 8 + k * 2.1 + tower.id;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * pulse, -42 + Math.sin(a) * pulse);
+        ctx.lineTo(Math.cos(a + 0.3) * (pulse + 9), -42 + Math.sin(a + 0.3) * (pulse + 9));
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    ctx.restore();
+
+    // Skill & Spec status pill badge
+    const extras: string[] = [];
+    if (tower.hasFrostAura) extras.push('❄环');
+    if (tower.hasStormBolt) extras.push('⚡锤');
+    const label = `${specCfg.emoji}${specCfg.shortName} Lv.${tower.level}${extras.length ? ` ${extras.join('')}` : ''}`;
+
     ctx.font = 'bold 11px sans-serif';
+    const w = Math.max(106, ctx.measureText(label).width + 16);
+    ctx.fillStyle = 'rgba(12, 16, 26, 0.9)';
+    ctx.strokeStyle = specCfg.borderColor;
+    ctx.lineWidth = 1.5;
+    this.roundRect(ctx, tower.x - w / 2, tower.y + 36, w, 21, 10.5);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'center';
     ctx.fillText(label, tower.x, tower.y + 50);
+    ctx.restore();
+  }
+
+  private drawGateAegisMarker(ctx: CanvasRenderingContext2D, engine: GameEngine) {
+    const { gateAegis } = engine.state;
+    const gate = ROAD_WAYPOINTS[ROAD_WAYPOINTS.length - 1];
+    const ready = gateAegis.cooldown <= 0;
+    const t = this.animClock;
+
+    ctx.save();
+    if (ready) {
+      const pulse = 0.5 + Math.sin(t * 5) * 0.25;
+      ctx.strokeStyle = `rgba(253, 224, 71, ${pulse + 0.25})`;
+      ctx.shadowColor = '#facc15';
+      ctx.shadowBlur = 14;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(gate.x, gate.y, 44 + Math.sin(t * 4) * 3, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    } else {
+      const pct = 1 - gateAegis.cooldown / Math.max(1, gateAegis.maxCooldown);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(gate.x, gate.y, 42, -Math.PI / 2, -Math.PI / 2 + pct * Math.PI * 2);
+      ctx.stroke();
+    }
+
+    const label = ready
+      ? `🏰 守门圣盾Lv.${gateAegis.level} 就绪`
+      : `🏰 圣盾 ${Math.ceil(gateAegis.cooldown)}s`;
+    ctx.font = 'bold 11px sans-serif';
+    const w = ctx.measureText(label).width + 14;
+    ctx.fillStyle = ready ? 'rgba(66, 32, 6, 0.92)' : 'rgba(15, 23, 42, 0.88)';
+    ctx.strokeStyle = ready ? '#facc15' : '#38bdf8';
+    ctx.lineWidth = 1.4;
+    this.roundRect(ctx, gate.x - w / 2, gate.y + 38, w, 20, 10);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = ready ? '#fef08a' : '#bae6fd';
+    ctx.textAlign = 'center';
+    ctx.fillText(label, gate.x, gate.y + 52);
+    ctx.restore();
+  }
+
+  private drawBossSlamTelegraph(ctx: CanvasRenderingContext2D, engine: GameEngine) {
+    const slam = engine.state.bossSlam;
+    if (!slam.active) return;
+
+    const ratio = Math.min(1, slam.elapsed / Math.max(0.01, slam.duration));
+    const rem = Math.max(0, slam.duration - slam.elapsed);
+    const pulse = 0.55 + Math.sin(this.animClock * 26) * 0.25;
+
+    ctx.save();
+    // Pulsing crimson hazard zone
+    const grad = ctx.createRadialGradient(slam.x, slam.y, 6, slam.x, slam.y, slam.radius);
+    grad.addColorStop(0, `rgba(239, 68, 68, ${0.18 + ratio * 0.35})`);
+    grad.addColorStop(0.75, `rgba(220, 38, 38, ${0.26 + ratio * 0.3})`);
+    grad.addColorStop(1, 'rgba(239, 68, 68, 0.65)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(slam.x, slam.y, slam.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Outer dashed crimson boundary
+    ctx.strokeStyle = `rgba(254, 202, 202, ${0.75 + pulse * 0.25})`;
+    ctx.shadowColor = '#ef4444';
+    ctx.shadowBlur = 16;
+    ctx.lineWidth = 3.2;
+    ctx.setLineDash([10, 6]);
+    ctx.beginPath();
+    ctx.arc(slam.x, slam.y, slam.radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Shrinking inner countdown ring (closes to center right at detonation!)
+    const shrinkR = Math.max(4, slam.radius * (1 - ratio));
+    ctx.strokeStyle = '#fef08a';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.arc(slam.x, slam.y, shrinkR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Crosshair target
+    ctx.strokeStyle = 'rgba(254, 226, 226, 0.5)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(slam.x - 16, slam.y);
+    ctx.lineTo(slam.x + 16, slam.y);
+    ctx.moveTo(slam.x, slam.y - 16);
+    ctx.lineTo(slam.x, slam.y + 16);
+    ctx.stroke();
+
+    // Urgent warning callout pill
+    const txt = slam.dodged
+      ? `✅ 已闪出红圈 (${rem.toFixed(1)}s)`
+      : `🔴 毁灭红圈 ${rem.toFixed(1)}s · 快点击瞬移闪避!`;
+    ctx.shadowBlur = 0;
+    ctx.font = 'bold 12px sans-serif';
+    const tw = ctx.measureText(txt).width + 18;
+    ctx.fillStyle = slam.dodged ? 'rgba(6, 78, 59, 0.92)' : 'rgba(127, 29, 29, 0.95)';
+    ctx.strokeStyle = slam.dodged ? '#34d399' : '#fde047';
+    ctx.lineWidth = 1.6;
+    this.roundRect(ctx, slam.x - tw / 2, slam.y - slam.radius - 26, tw, 22, 11);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.fillText(txt, slam.x, slam.y - slam.radius - 11);
+    ctx.restore();
+  }
+
+  private drawGateDangerVignette(ctx: CanvasRenderingContext2D, level: number) {
+    const pulse = (0.28 + Math.sin(this.animClock * 10) * 0.16) * (0.65 + level * 0.35);
+    ctx.save();
+    ctx.strokeStyle = `rgba(239, 68, 68, ${pulse + 0.25})`;
+    ctx.lineWidth = 14;
+    ctx.strokeRect(7, 7, WORLD_WIDTH - 14, WORLD_HEIGHT - 14);
+
+    // Inner radial crimson vignette around edges
+    const grad = ctx.createRadialGradient(
+      WORLD_WIDTH * 0.5,
+      WORLD_HEIGHT * 0.5,
+      WORLD_HEIGHT * 0.34,
+      WORLD_WIDTH * 0.5,
+      WORLD_HEIGHT * 0.5,
+      WORLD_WIDTH * 0.62
+    );
+    grad.addColorStop(0, 'rgba(220, 38, 38, 0)');
+    grad.addColorStop(1, `rgba(220, 38, 38, ${pulse * 0.65})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
     ctx.restore();
   }
 
@@ -621,6 +919,31 @@ export class BattlefieldRenderer {
     ctx.fillStyle = pal.nameColor;
     ctx.textAlign = 'center';
     ctx.fillText(titleText, thief.x, bannerY + 2.5);
+
+    // Perfect Dodge Haste Aura Glow around Thief!
+    if (thief.dodgeBuffTimer > 0) {
+      ctx.strokeStyle = '#7dd3fc';
+      ctx.shadowColor = '#38bdf8';
+      ctx.shadowBlur = 14;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(thief.x, thief.y - 4, 38 + Math.sin(this.animClock * 16) * 3, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+
+    // Stunned Stars overhead if hit by Boss Red-Circle Slam!
+    if (thief.stunTimer > 0) {
+      const sy = bannerY - 18;
+      for (let k = 0; k < 3; k++) {
+        const a = this.animClock * 8 + (k * Math.PI * 2) / 3;
+        this.drawMiniStar(ctx, thief.x + Math.cos(a) * 20, sy + Math.sin(a) * 5, 6, '#fde047');
+      }
+      ctx.fillStyle = '#f87171';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.fillText(`💫 眩晕 ${thief.stunTimer.toFixed(1)}s`, thief.x, sy - 10);
+    }
+
     ctx.restore();
   }
 
@@ -883,51 +1206,44 @@ export class BattlefieldRenderer {
 
   private drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy) {
     const isPig = e.kind === 'gold_pig';
+    const isTreasureGoblin = e.kind === 'treasure_goblin';
     const isBoss =
       e.kind === 'stage_boss' || e.kind === 'final_boss' || e.kind === 'phantom_beast';
     const drawSize = 62 * e.scale;
 
     ctx.save();
-    // Golden Pig radiant jackpot halo / Boss crimson halo / Distinct Wave Theme Ground Halo
-    if (isPig) {
+    // Golden Pig / Treasure Goblin radiant halo / Boss halo / Distinct Wave Theme Ground Ring
+    if (isPig || isTreasureGoblin) {
       const pulse = 36 + Math.sin(this.animClock * 9) * 6;
       const g = ctx.createRadialGradient(e.x, e.y, 6, e.x, e.y, pulse);
-      g.addColorStop(0, 'rgba(254, 240, 138, 0.75)');
-      g.addColorStop(0.55, 'rgba(245, 158, 11, 0.32)');
+      g.addColorStop(0, 'rgba(254, 240, 138, 0.78)');
+      g.addColorStop(0.55, 'rgba(245, 158, 11, 0.35)');
       g.addColorStop(1, 'rgba(245, 158, 11, 0)');
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.arc(e.x, e.y, pulse, 0, Math.PI * 2);
       ctx.fill();
     } else if (isBoss) {
-      const g = ctx.createRadialGradient(e.x, e.y + 8, 6, e.x, e.y + 8, 46);
-      g.addColorStop(0, e.themeColor ? `${e.themeColor}88` : 'rgba(239, 68, 68, 0.5)');
+      const g = ctx.createRadialGradient(e.x, e.y + 8, 6, e.x, e.y + 8, 52);
+      g.addColorStop(0, e.bossEnraged ? 'rgba(250, 204, 21, 0.65)' : e.themeColor ? `${e.themeColor}88` : 'rgba(239, 68, 68, 0.5)');
       g.addColorStop(1, 'rgba(239, 68, 68, 0)');
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(e.x, e.y + 8, 46, 0, Math.PI * 2);
+      ctx.arc(e.x, e.y + 8, 52, 0, Math.PI * 2);
       ctx.fill();
     } else if (e.themeColor) {
-      // Per-wave distinct colored ground aura ring so every wave pops differently on the track
       ctx.save();
       ctx.translate(e.x, e.y + drawSize * 0.25);
       ctx.scale(1, 0.45);
-      ctx.strokeStyle = `${e.themeColor}aa`;
-      ctx.lineWidth = 2.0;
+      ctx.strokeStyle = `${e.themeColor}99`;
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.arc(0, 0, e.radius * 1.15, 0, Math.PI * 2);
+      ctx.arc(0, 0, e.radius * 1.12, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
 
-    // Shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.45)';
-    ctx.beginPath();
-    ctx.ellipse(e.x, e.y + drawSize * 0.28, e.radius * 0.95, e.radius * 0.42, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Hit Squash & Walk Bounce
-    const walkBob = e.stunTimer > 0 ? 0 : Math.abs(Math.sin(this.animClock * 9 + e.id)) * 3.5;
+    // Hit Squash
     let sx = 1;
     let sy = 1;
     if (e.squashTimer > 0) {
@@ -939,47 +1255,50 @@ export class BattlefieldRenderer {
     const wp = ROAD_WAYPOINTS[e.waypointIndex];
     const facing: 1 | -1 = wp && wp.x < e.x ? -1 : 1;
 
-    // Phantom buff subtle shimmer
-    if (e.buffMechanic === 'phantom') {
-      ctx.globalAlpha = 0.72 + Math.sin(this.animClock * 10 + e.id) * 0.22;
+    if (isPig) {
+      // Keep the iconic cute Golden Pig sprite
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.beginPath();
+      ctx.ellipse(e.x, e.y + drawSize * 0.28, e.radius * 0.95, e.radius * 0.42, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const walkBob = Math.abs(Math.sin(this.animClock * 9 + e.id)) * 3.5;
+      const tint = e.hitFlashTimer > 0 ? 'white' : 'none';
+      this.drawSpriteCentered(ctx, 'gold_pig', e.x, e.y - walkBob, drawSize, facing, sx, sy, tint);
+    } else {
+      // 12 Full-Body Distinct Animated Creature Species (NO creep_gnoll clones!)
+      drawDistinctMonster({
+        ctx,
+        enemy: e,
+        drawSize,
+        facing,
+        animClock: this.animClock,
+        sx,
+        sy,
+      });
     }
 
-    // Back-layer procedural equipment/anatomy (wings, spider legs, crystal spines, blade mantle, gold sack)
-    if (e.visualOverlay) {
-      this.drawMonsterOverlay(ctx, e, drawSize, facing, walkBob, 'back');
-    }
+    const walkBob = e.stunTimer > 0 ? 0 : Math.abs(Math.sin(this.animClock * 9 + e.id)) * 3.5;
 
-    // 40ms White Hit-Flash takes priority over Frost Cyan tint
-    const tint = e.hitFlashTimer > 0 ? 'white' : e.slowTimer > 0 ? 'frost' : 'none';
-    this.drawSpriteCentered(ctx, e.sprite, e.x, e.y - walkBob, drawSize, facing, sx, sy, tint);
-
-    // Front-layer procedural equipment/anatomy (helms, crowns, bone shields, magma core, gears, vines)
-    if (e.visualOverlay) {
-      this.drawMonsterOverlay(ctx, e, drawSize, facing, walkBob, 'front');
-    }
-    ctx.globalAlpha = 1;
-
-    // Subtle Visual Buff & Debuff Indicators
-    // 1. Frost Slow Rim (from Frost Aura or Frost Tower)
+    // 1. Frost Slow Rim
     if (e.slowTimer > 0) {
       ctx.save();
       ctx.strokeStyle = 'rgba(125, 211, 252, 0.85)';
       ctx.lineWidth = 2.0;
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
-      ctx.arc(e.x, e.y - walkBob, e.radius * 1.15, 0, Math.PI * 2);
+      ctx.arc(e.x, e.y - walkBob, e.radius * 1.18, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.restore();
     }
 
-    // 2. Wave Buff: 护盾 (Absorb Barrier Ring)
+    // 2. Absorb Barrier Ring (Blue Glacial/Arcane OR Golden Raid Boss Enrage Shield!)
     if (e.barrierHp > 0) {
-      const br = Math.max(20, e.radius * 1.28);
+      const br = Math.max(21, e.radius * 1.32);
       ctx.save();
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
-      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = e.isGoldenShield ? 'rgba(250, 204, 21, 0.95)' : 'rgba(56, 189, 248, 0.92)';
+      ctx.fillStyle = e.isGoldenShield ? 'rgba(250, 204, 21, 0.16)' : 'rgba(56, 189, 248, 0.14)';
+      ctx.lineWidth = e.isGoldenShield ? 3.0 : 2.2;
       ctx.beginPath();
       ctx.arc(e.x, e.y - walkBob, br, 0, Math.PI * 2);
       ctx.fill();
@@ -987,56 +1306,25 @@ export class BattlefieldRenderer {
       ctx.restore();
     }
 
-    // 3. Wave Buff: 再生 (Green Regen Cross)
-    if (e.buffMechanic === 'regen' && !isPig) {
-      const ry = e.y - drawSize * 0.25 - ((this.animClock * 16 + e.id * 5) % 14);
-      const rx = e.x + Math.sin(this.animClock * 4 + e.id) * 10;
-      ctx.fillStyle = '#4ade80';
-      ctx.fillRect(rx - 3.5, ry - 1, 7, 2);
-      ctx.fillRect(rx - 1, ry - 3.5, 2, 7);
-    }
-
-    // 4. Wave Buff: 疾行 / 余烬加速 (Wind Streaks)
-    if (e.buffMechanic === 'swift' || e.hasteTimer > 0) {
-      ctx.strokeStyle = e.hasteTimer > 0 ? 'rgba(251, 146, 60, 0.8)' : 'rgba(125, 211, 252, 0.72)';
-      ctx.lineWidth = 1.6;
+    // 3. Haste / Venom Sprint / Overdrive streaks
+    if (e.hasteTimer > 0 || e.frenzied || e.overdriveActive) {
+      ctx.strokeStyle = e.overdriveActive ? 'rgba(239, 68, 68, 0.9)' : e.frenzied ? 'rgba(163, 230, 53, 0.85)' : 'rgba(251, 146, 60, 0.85)';
+      ctx.lineWidth = 1.8;
       const dir = -facing;
       for (let k = -1; k <= 1; k++) {
         const lx = e.x + dir * (e.radius + 4);
         const ly = e.y - 2 + k * 7;
         ctx.beginPath();
         ctx.moveTo(lx, ly);
-        ctx.lineTo(lx + dir * 10, ly);
+        ctx.lineTo(lx + dir * 11, ly);
         ctx.stroke();
       }
     }
 
-    // 5. Wave Buff: 狂怒 (Crimson Rage Pulse)
-    if (e.frenzied) {
-      ctx.strokeStyle = 'rgba(244, 63, 94, 0.85)';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.arc(e.x, e.y - walkBob, e.radius * 1.2 + Math.sin(this.animClock * 16) * 2.5, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    // 6. Wave Buff: 藏宝 (Golden Glint)
-    if (e.buffMechanic === 'treasure') {
-      const ga = this.animClock * 4 + e.id;
-      this.drawFourPointStar(
-        ctx,
-        e.x + Math.cos(ga) * (e.radius * 0.9),
-        e.y - drawSize * 0.28 + Math.sin(ga) * 4,
-        4.2,
-        '#fef08a',
-        '#f59e0b'
-      );
-    }
-
-    // 7. Crit Aura Armor Shred indicator
-    if (e.armorShredTimer > 0 && !isPig) {
-      ctx.strokeStyle = 'rgba(251, 113, 133, 0.75)';
-      ctx.lineWidth = 1.5;
+    // 4. Armor Shred (Crit Aura / Cannon Tower)
+    if ((e.armorShredTimer > 0 || e.cannonShredTimer > 0) && !isPig) {
+      ctx.strokeStyle = e.cannonShredTimer > 0 ? 'rgba(251, 146, 60, 0.9)' : 'rgba(251, 113, 133, 0.8)';
+      ctx.lineWidth = 1.7;
       ctx.beginPath();
       ctx.moveTo(e.x - 6, e.y + drawSize * 0.22);
       ctx.lineTo(e.x + 6, e.y + drawSize * 0.34);
@@ -1061,19 +1349,12 @@ export class BattlefieldRenderer {
       ctx.arc(e.x, e.y - 2, shieldR, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-
-      // Glint arc
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.arc(e.x, e.y - 2, shieldR - 4, -2.3, -1.4);
-      ctx.stroke();
       ctx.restore();
     }
 
     // Spinning Yellow Stun Stars
     if (e.stunTimer > 0) {
-      const starY = e.y - drawSize * 0.46;
+      const starY = e.y - drawSize * 0.48;
       for (let k = 0; k < 3; k++) {
         const a = this.animClock * 6.5 + (k * Math.PI * 2) / 3;
         const starX = e.x + Math.cos(a) * 18;
@@ -1082,13 +1363,14 @@ export class BattlefieldRenderer {
       }
     }
 
-    // HP Bar or Golden Pig 30s Countdown Bar
-    const barW = isBoss || isPig ? 60 : 38;
-    const barH = isBoss || isPig ? 7 : 5;
+    // HP Bar + Ice/Golden Shield Bar + Treasure Goblin Pulsing Callout!
+    const hoverOffset = e.species === 'gargoyle' ? 14 : e.species === 'necromancer' ? 6 : 0;
+    const barW = isBoss || isPig || isTreasureGoblin ? 64 : 38;
+    const barH = isBoss || isPig || isTreasureGoblin ? 7 : 5;
     const barX = e.x - barW / 2;
-    const barY = e.y - drawSize * 0.52 - 6;
+    const barY = e.y - drawSize * 0.54 - 6 - hoverOffset;
 
-    ctx.fillStyle = 'rgba(10, 10, 15, 0.85)';
+    ctx.fillStyle = 'rgba(10, 10, 15, 0.88)';
     ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
 
     if (isPig) {
@@ -1101,290 +1383,40 @@ export class BattlefieldRenderer {
       ctx.fillText(`无敌金猪 ${e.lifetime.toFixed(1)}s`, e.x, barY - 4);
     } else {
       const ratio = Math.max(0, Math.min(1, e.hp / Math.max(1, e.maxHp)));
-      ctx.fillStyle = isBoss ? '#ef4444' : e.isChallenge ? '#c084fc' : '#22c55e';
+      ctx.fillStyle = isTreasureGoblin ? '#facc15' : isBoss ? '#ef4444' : e.isChallenge ? '#c084fc' : '#22c55e';
       ctx.fillRect(barX, barY, barW * ratio, barH);
 
       if (e.barrierHp > 0 && e.maxBarrierHp > 0) {
         const bRatio = Math.max(0, Math.min(1, e.barrierHp / e.maxBarrierHp));
-        ctx.fillStyle = '#38bdf8';
-        ctx.fillRect(barX, barY - 2, barW * bRatio, 2);
+        ctx.fillStyle = 'rgba(10, 10, 15, 0.85)';
+        ctx.fillRect(barX - 1, barY - 5, barW + 2, 4);
+        ctx.fillStyle = e.isGoldenShield ? '#fde047' : '#38bdf8';
+        ctx.fillRect(barX, barY - 4, barW * bRatio, 3);
       }
 
-      if (isBoss) {
-        ctx.fillStyle = '#fecaca';
+      if (isTreasureGoblin) {
+        const bounce = Math.sin(this.animClock * 12) * 3;
+        const callout = '🌟【点击暴击夺宝!】';
+        ctx.font = 'bold 12px sans-serif';
+        const cw = ctx.measureText(callout).width + 14;
+        ctx.fillStyle = 'rgba(120, 53, 15, 0.95)';
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 1.6;
+        this.roundRect(ctx, e.x - cw / 2, barY - 26 + bounce, cw, 20, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        ctx.textAlign = 'center';
+        ctx.fillText(callout, e.x, barY - 12 + bounce);
+      } else if (isBoss) {
+        ctx.fillStyle = e.bossEnraged ? '#fef08a' : '#fecaca';
         ctx.font = 'bold 11px sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(
-          `${e.name}${e.buffTag ? ` [${e.buffTag}]` : ''} · 甲${e.armor}`,
+          `${e.name}${e.bossEnraged ? ' [狂暴]' : ''} · 甲${e.armor}`,
           e.x,
-          barY - 5
+          barY - (e.barrierHp > 0 ? 8 : 5)
         );
-      }
-    }
-
-    ctx.restore();
-  }
-
-  private drawMonsterOverlay(
-    ctx: CanvasRenderingContext2D,
-    e: Enemy,
-    drawSize: number,
-    facing: 1 | -1,
-    walkBob: number,
-    layer: 'back' | 'front'
-  ) {
-    const s = drawSize * 0.5;
-    const primary = e.themeColor ?? '#f59e0b';
-    const accent = e.accentColor ?? '#fef08a';
-    const t = this.animClock;
-
-    ctx.save();
-    ctx.translate(e.x, e.y - walkBob);
-    ctx.scale(facing, 1);
-
-    const style = e.visualOverlay;
-
-    if (layer === 'back') {
-      if (style === 'gold_sack') {
-        // Bulging stolen gold sack strapped to back
-        ctx.fillStyle = primary;
-        ctx.strokeStyle = '#78350f';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.ellipse(-s * 0.42, -s * 0.05, s * 0.34, s * 0.42, -0.35, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = accent;
-        ctx.beginPath();
-        ctx.arc(-s * 0.46, -s * 0.38, s * 0.14, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (style === 'spider_legs') {
-        // 6 articulated glowing arachnid legs
-        ctx.strokeStyle = primary;
-        ctx.lineWidth = 2.4;
-        ctx.lineCap = 'round';
-        for (let k = 0; k < 3; k++) {
-          const swing = Math.sin(t * 14 + e.id + k * 1.4) * 3.5;
-          const yOff = (k - 1) * s * 0.28;
-          // Left legs
-          ctx.beginPath();
-          ctx.moveTo(-s * 0.25, yOff);
-          ctx.lineTo(-s * 0.72, yOff - s * 0.22 + swing);
-          ctx.lineTo(-s * 0.96, yOff + s * 0.28 + swing);
-          ctx.stroke();
-          // Right legs
-          ctx.beginPath();
-          ctx.moveTo(s * 0.25, yOff);
-          ctx.lineTo(s * 0.72, yOff - s * 0.22 - swing);
-          ctx.lineTo(s * 0.96, yOff + s * 0.28 - swing);
-          ctx.stroke();
-        }
-      } else if (style === 'crystal_back') {
-        // Jagged crystal spires sprouting from back
-        ctx.fillStyle = primary;
-        ctx.strokeStyle = accent;
-        ctx.lineWidth = 1.4;
-        for (let k = -1; k <= 1; k++) {
-          ctx.beginPath();
-          ctx.moveTo(-s * 0.35 + k * s * 0.22, -s * 0.15);
-          ctx.lineTo(-s * 0.48 + k * s * 0.34, -s * 0.92 + Math.abs(k) * s * 0.18);
-          ctx.lineTo(-s * 0.12 + k * s * 0.22, -s * 0.15);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-        }
-      } else if (style === 'void_wings' || style === 'abyss_crown') {
-        // Flapping shadow/demon wings
-        const flap = Math.sin(t * 10 + e.id) * 0.24;
-        ctx.fillStyle = `${primary}bb`;
-        ctx.strokeStyle = accent;
-        ctx.lineWidth = 1.5;
-        for (const side of [-1, 1]) {
-          ctx.save();
-          ctx.scale(side, 1);
-          ctx.rotate(flap);
-          ctx.beginPath();
-          ctx.moveTo(s * 0.15, -s * 0.1);
-          ctx.lineTo(s * 1.05, -s * 0.72);
-          ctx.lineTo(s * 0.82, -s * 0.12);
-          ctx.lineTo(s * 0.96, s * 0.18);
-          ctx.lineTo(s * 0.22, s * 0.12);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-          ctx.restore();
-        }
-      } else if (style === 'blade_mantle') {
-        // Crossed glowing twin blades behind shoulders
-        ctx.strokeStyle = accent;
-        ctx.fillStyle = primary;
-        ctx.lineWidth = 2.2;
-        for (const ang of [-0.65, 0.65]) {
-          ctx.save();
-          ctx.rotate(ang);
-          ctx.beginPath();
-          ctx.moveTo(0, -s * 0.95);
-          ctx.lineTo(s * 0.14, -s * 0.2);
-          ctx.lineTo(0, s * 0.55);
-          ctx.lineTo(-s * 0.14, -s * 0.2);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-          ctx.restore();
-        }
-      } else if (style === 'arcane_halo') {
-        // Floating runic halo ring behind head
-        ctx.strokeStyle = accent;
-        ctx.shadowColor = primary;
-        ctx.shadowBlur = 8;
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.arc(0, -s * 0.35, s * 0.65, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-    } else {
-      // Front-layer overlays
-      if (style === 'horned_helm') {
-        // Curved warrior horns & iron helm brow
-        ctx.strokeStyle = accent;
-        ctx.fillStyle = primary;
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.arc(0, -s * 0.45, s * 0.34, Math.PI, 0);
-        ctx.fill();
-        ctx.stroke();
-        // Curved horns
-        for (const side of [-1, 1]) {
-          ctx.beginPath();
-          ctx.moveTo(side * s * 0.26, -s * 0.52);
-          ctx.quadraticCurveTo(side * s * 0.62, -s * 0.72, side * s * 0.52, -s * 0.98);
-          ctx.stroke();
-        }
-      } else if (style === 'bark_vines') {
-        // Forest/toxic leaf crown & twisting vines
-        ctx.strokeStyle = primary;
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.arc(0, -s * 0.46, s * 0.4, Math.PI * 1.05, -0.05);
-        ctx.stroke();
-        ctx.fillStyle = accent;
-        for (let k = -2; k <= 2; k++) {
-          ctx.beginPath();
-          ctx.ellipse(k * s * 0.17, -s * 0.78 + Math.abs(k) * 2.5, 3.8, 2.2, k * 0.35, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      } else if (style === 'stone_armor') {
-        // Craggy rock shoulder pauldrons & crest
-        ctx.fillStyle = primary;
-        ctx.strokeStyle = accent;
-        ctx.lineWidth = 1.6;
-        for (const side of [-1, 1]) {
-          ctx.beginPath();
-          ctx.moveTo(side * s * 0.25, -s * 0.25);
-          ctx.lineTo(side * s * 0.68, -s * 0.38);
-          ctx.lineTo(side * s * 0.74, s * 0.05);
-          ctx.lineTo(side * s * 0.34, s * 0.15);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-        }
-      } else if (style === 'war_crown' || style === 'abyss_crown') {
-        // Spiked golden/crimson warlord crown
-        ctx.fillStyle = style === 'abyss_crown' ? '#facc15' : primary;
-        ctx.strokeStyle = accent;
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(-s * 0.38, -s * 0.55);
-        ctx.lineTo(-s * 0.44, -s * 0.96);
-        ctx.lineTo(-s * 0.16, -s * 0.72);
-        ctx.lineTo(0, -s * 1.05);
-        ctx.lineTo(s * 0.16, -s * 0.72);
-        ctx.lineTo(s * 0.44, -s * 0.96);
-        ctx.lineTo(s * 0.38, -s * 0.55);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      } else if (style === 'bone_shield') {
-        // Floating necromantic bone shield on front arm
-        ctx.fillStyle = '#e7e5e4';
-        ctx.strokeStyle = primary;
-        ctx.lineWidth = 2.0;
-        ctx.beginPath();
-        ctx.ellipse(s * 0.44, s * 0.04, s * 0.22, s * 0.36, 0.15, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#1e293b';
-        ctx.beginPath();
-        ctx.arc(s * 0.44, s * 0.04, s * 0.08, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (style === 'frost_spikes') {
-        // Icy crown spikes & cold glint
-        ctx.fillStyle = accent;
-        ctx.strokeStyle = primary;
-        ctx.lineWidth = 1.4;
-        for (let k = -1; k <= 1; k++) {
-          ctx.beginPath();
-          ctx.moveTo(k * s * 0.24 - 4, -s * 0.52);
-          ctx.lineTo(k * s * 0.28, -s * 0.98 + Math.abs(k) * 4);
-          ctx.lineTo(k * s * 0.24 + 4, -s * 0.52);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-        }
-      } else if (style === 'magma_core') {
-        // Glowing molten chest core + orbiting embers
-        const pulse = 0.75 + Math.sin(t * 10 + e.id) * 0.25;
-        ctx.fillStyle = '#fef08a';
-        ctx.shadowColor = primary;
-        ctx.shadowBlur = 10;
-        ctx.beginPath();
-        ctx.arc(s * 0.08, s * 0.02, s * 0.22 * pulse, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = primary;
-        ctx.beginPath();
-        ctx.arc(Math.cos(t * 5 + e.id) * s * 0.65, Math.sin(t * 5 + e.id) * s * 0.45, 3.2, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (style === 'plague_cloud') {
-        // Bubbling toxic spore orbs
-        for (let k = 0; k < 3; k++) {
-          const a = t * 3.5 + e.id + (k * Math.PI * 2) / 3;
-          ctx.fillStyle = k % 2 === 0 ? primary : accent;
-          ctx.globalAlpha = 0.75;
-          ctx.beginPath();
-          ctx.arc(Math.cos(a) * s * 0.68, Math.sin(a) * s * 0.42 - s * 0.1, 3.8, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      } else if (style === 'mech_gears') {
-        // Spinning brass clockwork gear on shoulder
-        ctx.save();
-        ctx.translate(-s * 0.36, -s * 0.42);
-        ctx.rotate(t * 4.5);
-        ctx.strokeStyle = accent;
-        ctx.fillStyle = primary;
-        ctx.lineWidth = 2.0;
-        ctx.beginPath();
-        ctx.arc(0, 0, s * 0.22, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        for (let k = 0; k < 6; k++) {
-          const a = (k * Math.PI) / 3;
-          ctx.beginPath();
-          ctx.moveTo(Math.cos(a) * s * 0.18, Math.sin(a) * s * 0.18);
-          ctx.lineTo(Math.cos(a) * s * 0.32, Math.sin(a) * s * 0.32);
-          ctx.stroke();
-        }
-        ctx.restore();
-      } else if (style === 'arcane_halo') {
-        // Orbiting arcane orbs in front
-        for (let k = 0; k < 2; k++) {
-          const a = t * 4.2 + e.id + k * Math.PI;
-          ctx.fillStyle = accent;
-          ctx.shadowColor = primary;
-          ctx.shadowBlur = 6;
-          ctx.beginPath();
-          ctx.arc(Math.cos(a) * s * 0.62, -s * 0.15 + Math.sin(a) * s * 0.22, 3.6, 0, Math.PI * 2);
-          ctx.fill();
-        }
       }
     }
 
@@ -1567,6 +1599,45 @@ export class BattlefieldRenderer {
         ctx.lineWidth = 0.85;
         ctx.strokeRect(-2.3, -2.3, 4.6, 4.6);
         ctx.restore();
+      } else if (p.kind === 'frost_shard') {
+        // ❄️ Frost Tower Ice Crystal Shard + Icy Trail
+        const grad = ctx.createLinearGradient(-22, 0, 10, 0);
+        grad.addColorStop(0, 'rgba(56, 189, 248, 0)');
+        grad.addColorStop(1, 'rgba(186, 230, 253, 0.95)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(11, 0);
+        ctx.lineTo(-4, -5.5);
+        ctx.lineTo(-22, 0);
+        ctx.lineTo(-4, 5.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#e0f2fe';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+      } else if (p.kind === 'cannon_ball') {
+        // 💥 Cannon Tower Molten Siege Shell + Fiery Trail
+        const tGrad = ctx.createLinearGradient(-26, 0, 0, 0);
+        tGrad.addColorStop(0, 'rgba(249, 115, 22, 0)');
+        tGrad.addColorStop(0.6, 'rgba(249, 115, 22, 0.55)');
+        tGrad.addColorStop(1, 'rgba(254, 240, 138, 0.95)');
+        ctx.fillStyle = tGrad;
+        ctx.beginPath();
+        ctx.moveTo(0, -6);
+        ctx.lineTo(-26, -1);
+        ctx.lineTo(-26, 1);
+        ctx.lineTo(0, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#1c1917';
+        ctx.strokeStyle = '#fb923c';
+        ctx.shadowColor = '#ea580c';
+        ctx.shadowBlur = 10;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
       } else {
         // Tower arrow
         ctx.strokeStyle = p.color;

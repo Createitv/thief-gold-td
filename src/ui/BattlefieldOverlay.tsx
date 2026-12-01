@@ -2,8 +2,11 @@ import React from 'react';
 import {
   DIFFICULTY_PRESETS,
   GOLD_MINE_LEVELS,
+  MAX_TOWER_LV,
   TOWER_FROST_AURA_COST,
+  TOWER_SPEC_CONFIGS,
   TOWER_STORM_BOLT_COST,
+  TOWER_UPGRADE_COSTS,
 } from '../core/constants';
 import type { GameEngine } from '../core/engine';
 import { formatExactCost, formatNumber, formatTime } from '../core/format';
@@ -13,12 +16,16 @@ import { GameIcon } from './GameIcon';
 interface Props {
   engine: GameEngine;
   onEnterPlazaTab?: () => void;
+  onJumpDefense?: () => void;
 }
 
-export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab }) => {
-  const { state } = engine;
+export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab, onJumpDefense }) => {
+  const { state, derived } = engine;
   const selected = state.selectedWorldEntity;
   const bg = metaStore.data.beginner;
+  const boss = state.raidBossHud;
+  const combo = state.thief.comboCount;
+  const comboPct = Math.round(derived.comboGoldBonusPct * 100);
 
   const activeGuide: {
     step: 1 | 2 | 3 | 4;
@@ -37,8 +44,95 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab })
 
   return (
     <>
-      {/* Top Floating Banners */}
+      {/* Top Floating Banners + Dramatic Raid Boss HUD Bar */}
       <div className="bf-banner-top">
+        {/* Epic Top-Center Raid Boss Health / Shield / Skill Cast Bar */}
+        {boss.active && state.phase === 'playing' && (
+          <div className={`raid-boss-hud ${boss.enraged ? 'enraged' : ''}`}>
+            <div className="raid-boss-header">
+              <div className="raid-boss-title">
+                <span>💀</span>
+                <span>{boss.name}</span>
+                {boss.enraged && <span className="raid-tag-enrage">狂暴护盾</span>}
+              </div>
+              <div className="raid-boss-meta">
+                <span>甲 {boss.armor}</span>
+                <span style={{ color: '#fef08a' }}>
+                  {formatNumber(boss.hp)} / {formatNumber(boss.maxHp)}
+                </span>
+              </div>
+            </div>
+
+            {/* HP + Overlaid Shield Bar */}
+            <div className="raid-hp-track">
+              <div
+                className="raid-hp-fill"
+                style={{ width: `${Math.max(0, Math.min(100, (boss.hp / Math.max(1, boss.maxHp)) * 100))}%` }}
+              />
+              {boss.barrierHp > 0 && boss.maxBarrierHp > 0 && (
+                <div
+                  className={`raid-shield-fill ${boss.isGoldenShield ? 'gold' : 'ice'}`}
+                  style={{
+                    width: `${Math.max(0, Math.min(100, (boss.barrierHp / Math.max(1, boss.maxBarrierHp)) * 100))}%`,
+                  }}
+                />
+              )}
+              {boss.barrierHp > 0 && (
+                <span className="raid-shield-label">
+                  🛡️ 护盾 {formatNumber(boss.barrierHp)}
+                </span>
+              )}
+            </div>
+
+            {/* Live Skill Cast Bar */}
+            <div className="raid-cast-row">
+              <span className="raid-cast-text" style={{ color: boss.castingSlam ? '#fef08a' : '#fca5a5' }}>
+                {boss.castingSlam
+                  ? '🔴 毁灭红圈蓄力中 — 点击战场瞬移闪避触发极限反击！'
+                  : '⚡ 下一次【毁灭红圈重击】充能中...'}
+              </span>
+              <div className="raid-cast-track">
+                <div
+                  className={`raid-cast-fill ${boss.castingSlam ? 'casting' : ''}`}
+                  style={{ width: `${Math.round(boss.nextSkillProgress * 100)}%` }}
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Base Gate Danger Alarm Banner */}
+        {state.gateDangerActive && state.phase === 'playing' && (
+          <div className="bf-pill bf-pill-danger">
+            <span>🚨 防线告急！敌军逼近基地大门！</span>
+            <button
+              type="button"
+              className="danger-cta-btn"
+              onClick={() => engine.castStomp()}
+              disabled={state.thief.stompCooldown > 0}
+            >
+              {state.thief.stompCooldown > 0
+                ? `震地 ${Math.ceil(state.thief.stompCooldown)}s`
+                : '⚡ 震地眩晕(Z)'}
+            </button>
+            <button
+              type="button"
+              className="danger-cta-btn aegis"
+              onClick={() => engine.castGateAegis(false)}
+              disabled={state.gateAegis.cooldown > 0}
+            >
+              {state.gateAegis.cooldown > 0
+                ? `圣盾 ${Math.ceil(state.gateAegis.cooldown)}s`
+                : '🏰 守门圣盾'}
+            </button>
+            {onJumpDefense && (
+              <button type="button" className="danger-cta-btn" onClick={onJumpDefense}>
+                城防
+              </button>
+            )}
+          </div>
+        )}
+
         {state.phase === 'countdown' && (
           <div className="bf-pill bf-pill-countdown">
             <span>⏳ 备战 {Math.ceil(state.countdownTimer)}s · 已就位★黄金角 · 金辉光环生效</span>
@@ -84,8 +178,8 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab })
           </div>
         )}
 
-        {/* 4-Step Beginner Guide Compact HUD */}
-        {activeGuide && state.phase !== 'victory' && state.phase !== 'defeat' && (
+        {/* 4-Step Beginner Guide Compact HUD (hides cleanly during active Boss Raid to keep vision clear) */}
+        {activeGuide && !boss.active && state.phase !== 'victory' && state.phase !== 'defeat' && (
           <div
             className="bf-pill"
             style={{
@@ -135,7 +229,7 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab })
           </div>
         )}
 
-        {state.waveBannerText && (
+        {state.waveBannerText && !boss.active && (
           <div
             className="bf-pill"
             style={{
@@ -152,10 +246,29 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab })
           </div>
         )}
 
-        {state.bossWarningText && (
+        {state.bossWarningText && !boss.active && (
           <div className="bf-pill bf-pill-boss">⚠️ {state.bossWarningText}</div>
         )}
       </div>
+
+      {/* Live Steal/Hit Combo Meter & Perfect Dodge Buff Badge (Bottom-Right Corner above Hotbar) */}
+      {(combo >= 5 || state.thief.dodgeBuffTimer > 0) &&
+        state.phase !== 'victory' &&
+        state.phase !== 'defeat' && (
+          <div className="bf-combo-stack">
+            {state.thief.dodgeBuffTimer > 0 && (
+              <div className="bf-dodge-pill">
+                ⚡ 极限闪避 · 攻速 +60% ({state.thief.dodgeBuffTimer.toFixed(1)}s)
+              </div>
+            )}
+            {combo >= 5 && (
+              <div className={`bf-combo-pill ${combo >= 100 ? 'hot' : ''}`}>
+                <span>🔥 {combo} 连击</span>
+                <span className="bf-combo-bonus">· 偷金暴走 +{comboPct}%</span>
+              </div>
+            )}
+          </div>
+        )}
 
       {/* Bottom Toast */}
       {state.toastText && <div className="bf-toast">{state.toastText}</div>}
@@ -193,10 +306,13 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab })
 
       {(selected === 'tower1' || selected === 'tower2') && (() => {
         const tower = state.towers[selected === 'tower1' ? 0 : 1];
+        const nextLvCost = tower.level < MAX_TOWER_LV ? TOWER_UPGRADE_COSTS[tower.level] : null;
         return (
           <div className="world-popover">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-              <span className="card-title" style={{ color: '#7dd3fc' }}>{tower.name}</span>
+              <span className="card-title" style={{ color: '#7dd3fc' }}>
+                {tower.name} · Lv.{tower.level}/{MAX_TOWER_LV}
+              </span>
               <button
                 type="button"
                 onClick={() => engine.dismissWorldSelection()}
@@ -205,7 +321,39 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab })
                 ✕
               </button>
             </div>
+            {/* 3 Tactical Specializations Instant Switch */}
+            <div className="grid-3" style={{ marginBottom: 8 }}>
+              {TOWER_SPEC_CONFIGS.map((sp) => {
+                const active = tower.spec === sp.id;
+                return (
+                  <button
+                    key={sp.id}
+                    type="button"
+                    className={`df-btn ${active ? 'df-btn-primary' : ''}`}
+                    style={{
+                      padding: '5px 4px',
+                      fontSize: 'var(--fs-xs)',
+                      borderColor: active ? sp.color : undefined,
+                    }}
+                    onClick={() => engine.setTowerSpec(tower.id, sp.id)}
+                  >
+                    {sp.emoji} {sp.shortName}
+                  </button>
+                );
+              })}
+            </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <button
+                type="button"
+                className={`df-btn ${nextLvCost !== null && state.gold >= nextLvCost ? 'df-btn-primary' : ''}`}
+                disabled={nextLvCost === null || state.gold < nextLvCost}
+                onClick={() => engine.upgradeTowerLevel(tower.id)}
+                style={{ width: '100%' }}
+              >
+                {nextLvCost !== null
+                  ? `⬆ 强化至 Lv.${tower.level + 1} (+35%伤) · ${formatExactCost(nextLvCost)}`
+                  : '已强化至满级 Lv.10'}
+              </button>
               <button
                 type="button"
                 className={`df-btn ${!tower.hasFrostAura && state.gold >= TOWER_FROST_AURA_COST ? 'df-btn-frost' : ''}`}

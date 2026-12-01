@@ -1,5 +1,10 @@
 import { sfx } from '../audio/sfx';
 import {
+  BOSS_MAX_SINGLE_HIT_PCT,
+  BOSS_SLAM_CD,
+  BOSS_SLAM_DURATION,
+  BOSS_SLAM_RADIUS,
+  BOSS_SLAM_STUN,
   CHALLENGE_META,
   COMBAT_AURAS,
   COURTYARD_BOUNDS,
@@ -7,6 +12,10 @@ import {
   CREEPS_PER_WAVE,
   DIFFICULTY_PRESETS,
   GAMBLE_COSTS,
+  GATE_AEGIS_BASE_CD,
+  GATE_AEGIS_PUSHBACK,
+  GATE_AEGIS_UPGRADE_COSTS,
+  GATE_DANGER_PROGRESS,
   GOLD_MINE_LEVELS,
   GOLD_MINE_POS,
   GOLD_PIG_DURATION,
@@ -17,8 +26,11 @@ import {
   INITIAL_START_GOLD,
   MAX_ASPD_LV,
   MAX_AURA_LV,
+  MAX_GATE_AEGIS_LV,
   MAX_MULTISHOT_LV,
   MAX_RANGE_LV,
+  MAX_TOWER_LV,
+  PERFECT_DODGE_BUFF_DURATION,
   PRE_GAME_COUNTDOWN,
   RES_TECH_CONFIGS,
   ROAD_WAYPOINTS,
@@ -33,9 +45,12 @@ import {
   TOWER_CONFIG,
   TOWER_FROST_AURA_COST,
   TOWER_FROST_SLOW,
+  TOWER_SPEC_CONFIGS,
   TOWER_STORM_BOLT_CD,
   TOWER_STORM_BOLT_COST,
   TOWER_STORM_BOLT_STUN,
+  TOWER_UPGRADE_COSTS,
+  TREASURE_GOBLIN_INTERVAL,
   WAVE_DURATION,
 } from './constants';
 import { getEvoAppearance } from './evoAppearance';
@@ -105,6 +120,7 @@ import type {
   LightPillarVfx,
   LightningChainVfx,
   LuckyStatKey,
+  MonsterSpecies,
   Particle,
   PhantomBeastId,
   Projectile,
@@ -116,9 +132,50 @@ import type {
   TalentId,
   TianShuSkillId,
   TierMultiplier,
+  TowerSpec,
   TreasureId,
   TrialId,
 } from './types';
+
+// Precomputed corridor polyline lengths for exact 0..1 track progress, Shadow Blink & Gate Aegis knockback
+const ROAD_SEG_LENGTHS: number[] = [];
+const ROAD_SEG_CUM: number[] = [0];
+let TOTAL_ROAD_LENGTH = 0;
+for (let i = 0; i < ROAD_WAYPOINTS.length - 1; i++) {
+  const len = Math.hypot(
+    ROAD_WAYPOINTS[i + 1].x - ROAD_WAYPOINTS[i].x,
+    ROAD_WAYPOINTS[i + 1].y - ROAD_WAYPOINTS[i].y
+  );
+  ROAD_SEG_LENGTHS.push(len);
+  TOTAL_ROAD_LENGTH += len;
+  ROAD_SEG_CUM.push(TOTAL_ROAD_LENGTH);
+}
+
+export function getTrackProgress(x: number, y: number, waypointIndex: number): number {
+  const seg = Math.max(0, Math.min(ROAD_SEG_LENGTHS.length - 1, waypointIndex - 1));
+  const a = ROAD_WAYPOINTS[seg];
+  const distOnSeg = Math.min(ROAD_SEG_LENGTHS[seg], Math.hypot(x - a.x, y - a.y));
+  return Math.max(0, Math.min(1, (ROAD_SEG_CUM[seg] + distOnSeg) / Math.max(1, TOTAL_ROAD_LENGTH)));
+}
+
+function getPointAtTrackProgress(progress: number): { x: number; y: number; waypointIndex: number } {
+  const clamped = Math.max(0.005, Math.min(0.985, progress));
+  const targetDist = clamped * TOTAL_ROAD_LENGTH;
+  for (let seg = 0; seg < ROAD_SEG_LENGTHS.length; seg++) {
+    if (targetDist <= ROAD_SEG_CUM[seg + 1] || seg === ROAD_SEG_LENGTHS.length - 1) {
+      const segLen = Math.max(1, ROAD_SEG_LENGTHS[seg]);
+      const localT = Math.max(0, Math.min(1, (targetDist - ROAD_SEG_CUM[seg]) / segLen));
+      const a = ROAD_WAYPOINTS[seg];
+      const b = ROAD_WAYPOINTS[seg + 1];
+      return {
+        x: a.x + (b.x - a.x) * localT,
+        y: a.y + (b.y - a.y) * localT,
+        waypointIndex: seg + 1,
+      };
+    }
+  }
+  return { x: ROAD_WAYPOINTS[0].x, y: ROAD_WAYPOINTS[0].y, waypointIndex: 1 };
+}
 
 // Zero-GC 60fps Pool Capacities
 const MAX_ENEMIES = 160;
@@ -222,11 +279,22 @@ export class GameEngine {
         isChallenge: false,
         goldStealMult: 1,
         waveNum: 0,
+        species: 'slime',
+        isSplitChild: false,
         barrierHp: 0,
         maxBarrierHp: 0,
+        isGoldenShield: false,
         hasteTimer: 0,
         frenzied: false,
         armorShredTimer: 0,
+        cannonShredTimer: 0,
+        speciesTimer: 0,
+        undyingTriggered: false,
+        undyingTimer: 0,
+        shadowBlinkTriggered: false,
+        overdriveActive: false,
+        bossEnraged: false,
+        trackProgress: 0,
       });
     }
     for (let i = 0; i < MAX_PROJECTILES; i++) {
@@ -431,6 +499,10 @@ export class GameEngine {
         blinkPauseTimer: 0,
         attackAnimTimer: 0,
         stompCooldown: 0,
+        stunTimer: 0,
+        dodgeBuffTimer: 0,
+        comboCount: 0,
+        comboTimer: 0,
         agiGambleLevel: 0,
         intGambleLevel: 0,
         affixes: [],
@@ -460,6 +532,8 @@ export class GameEngine {
           x: TOWER_CONFIG[0].x,
           y: TOWER_CONFIG[0].y,
           range: TOWER_CONFIG[0].range,
+          spec: TOWER_CONFIG[0].defaultSpec,
+          level: 1,
           hasFrostAura: false,
           hasStormBolt: false,
           attackCooldown: 0,
@@ -472,6 +546,8 @@ export class GameEngine {
           x: TOWER_CONFIG[1].x,
           y: TOWER_CONFIG[1].y,
           range: TOWER_CONFIG[1].range,
+          spec: TOWER_CONFIG[1].defaultSpec,
+          level: 1,
           hasFrostAura: false,
           hasStormBolt: false,
           attackCooldown: 0,
@@ -479,6 +555,45 @@ export class GameEngine {
           pulseTimer: 0,
         },
       ],
+      gateAegis: {
+        level: 1,
+        cooldown: 0,
+        maxCooldown: GATE_AEGIS_BASE_CD,
+        autoTrigger: true,
+        blastCount: 0,
+      },
+      bossSlam: {
+        active: false,
+        bossId: 0,
+        bossName: '',
+        x: 0,
+        y: 0,
+        radius: BOSS_SLAM_RADIUS,
+        elapsed: 0,
+        duration: BOSS_SLAM_DURATION,
+        thiefStartedInside: false,
+        dodged: false,
+      },
+      raidBossHud: {
+        active: false,
+        id: 0,
+        name: '',
+        waveNum: 0,
+        hp: 0,
+        maxHp: 1,
+        barrierHp: 0,
+        maxBarrierHp: 0,
+        isGoldenShield: false,
+        armor: 0,
+        enraged: false,
+        nextSkillProgress: 0,
+        castingSlam: false,
+        slamProgress: 0,
+      },
+      gateDangerActive: false,
+      gateDangerLevel: 0,
+      treasureGoblinTimer: 14,
+      activeTreasureGoblinId: null,
       challenges: {
         cooldowns: {
           gold: 0,
@@ -534,6 +649,7 @@ export class GameEngine {
       },
       settings: {
         muted: sfx.isMuted(),
+        bgmMuted: sfx.isBgmMuted(),
         autoEvolve: false,
         autoMergeEquip: false,
         showRangeRing: true,
@@ -891,7 +1007,9 @@ export class GameEngine {
       if (state.waveSpawnTimer <= 0) {
         const waveDef = getWaveDefinition(state.wave);
         const interval =
-          waveDef.buff.mechanic === 'swarm' ? CREEP_SPAWN_INTERVAL * 0.72 : CREEP_SPAWN_INTERVAL;
+          waveDef.species === 'spider' || waveDef.species === 'goblin'
+            ? CREEP_SPAWN_INTERVAL * 0.82
+            : CREEP_SPAWN_INTERVAL;
         state.waveSpawnTimer += interval;
         state.waveCreepsRemaining--;
         this.spawnWaveCreep(state.wave);
@@ -902,6 +1020,15 @@ export class GameEngine {
             this.spawnWaveBoss(state.wave);
           }
         }
+      }
+    }
+
+    // Interactive Map Event: 🌟 Bonus Treasure Goblin spawns every ~28s during active waves!
+    if (state.wave >= 1) {
+      state.treasureGoblinTimer -= dt;
+      if (state.treasureGoblinTimer <= 0) {
+        state.treasureGoblinTimer = TREASURE_GOBLIN_INTERVAL;
+        this.spawnTreasureGoblin();
       }
     }
 
@@ -958,43 +1085,55 @@ export class GameEngine {
     this.notify();
   }
 
+  private computeWaveCreepBaseHp(wave: number, presetHpMult: number): number {
+    // Smoothly matches Thief's real early-mid ATK/ASPD ramp so Waves 1-40 march around the full U-corridor
+    return (340 + (wave - 1) * 260) * Math.pow(1.26, wave - 1) * presetHpMult;
+  }
+
   private spawnWaveCreep(wave: number) {
     const preset = this.getDifficultyPreset();
     const waveDef = getWaveDefinition(wave);
+    const species = waveDef.species;
     const mech = waveDef.buff.mechanic;
 
     let speedMult = this.state.activeTrials.includes('trial1') ? 1.25 : 1.0;
-    let baseHp = 80 * Math.pow(1.27, wave - 1) * preset.hpMult;
-    let armor = Math.floor(wave * 0.9 + preset.armorBonus);
-    let scale = waveDef.scale;
+    let baseHp = this.computeWaveCreepBaseHp(wave, preset.hpMult);
+    let armor = Math.floor(wave * 1.1 + preset.armorBonus);
+    const scale = waveDef.scale;
     let goldStealMult = 1.0;
-    let rewardGold = Math.round(38 * Math.pow(1.16, Math.min(wave - 1, 60)));
+    let rewardGold = Math.round(48 * Math.pow(1.16, Math.min(wave - 1, 60)));
     let barrierHp = 0;
 
-    if (mech === 'swift') speedMult *= 1.22;
-    else if (mech === 'ironclad') armor += 5 + Math.floor(wave * 0.4);
-    else if (mech === 'bone_guard') armor += 6 + Math.floor(wave * 0.35);
-    else if (mech === 'colossus') {
-      baseHp *= 1.4;
+    if (species === 'goblin') {
+      speedMult *= 1.18;
+      goldStealMult = 1.4;
+      rewardGold = Math.round(rewardGold * 1.5);
+    } else if (species === 'golem') {
+      baseHp *= 1.25;
       speedMult *= 0.88;
-      scale = Math.min(1.35, scale * 1.1);
-    } else if (mech === 'barrier') {
-      barrierHp = Math.round(baseHp * 0.15);
-    } else if (mech === 'treasure') {
-      goldStealMult = 1.35;
-      rewardGold = Math.round(rewardGold * 1.4);
-    } else if (mech === 'swarm') {
+      armor += 4 + Math.floor(wave * 0.35);
+    } else if (species === 'mammoth') {
+      baseHp *= 1.2;
+      speedMult *= 0.9;
+      barrierHp = Math.round(baseHp * 0.3); // 30% MaxHP Glacial Barrier!
+    } else if (species === 'gargoyle') {
+      speedMult *= 1.1;
+    } else if (species === 'spider') {
       speedMult *= 1.08;
+    } else if (species === 'mech') {
+      baseHp *= 1.15;
+      armor += 3 + Math.floor(wave * 0.3);
     }
 
     this.allocEnemy({
       kind: 'creep',
       sprite: waveDef.sprite,
+      species,
       name: waveDef.name,
       hp: baseHp,
       armor,
-      baseSpeed: (56 + Math.min(26, wave * 0.52)) * speedMult,
-      radius: Math.round(16 * Math.max(0.9, scale)),
+      baseSpeed: (58 + Math.min(24, wave * 0.5)) * speedMult,
+      radius: Math.round(17 * Math.max(0.9, scale)),
       scale,
       invulnerable: false,
       lifetime: 0,
@@ -1008,70 +1147,108 @@ export class GameEngine {
       isChallenge: false,
       goldStealMult,
       waveNum: wave,
-      visualOverlay: waveDef.overlay,
       themeColor: waveDef.themeColor,
       accentColor: waveDef.accentColor,
       buffMechanic: mech,
       buffTag: waveDef.buff.tag,
       barrierHp,
+      speciesTimer: species === 'treant' ? 2.5 : species === 'necromancer' ? 3.5 : 0,
     });
   }
 
   private spawnWaveBoss(wave: number) {
     const preset = this.getDifficultyPreset();
     const waveDef = getWaveDefinition(wave);
+    const bossSpecies = waveDef.bossSpecies ?? waveDef.species;
     const mech = waveDef.buff.mechanic;
     const isFinal = wave === this.state.maxWaves;
 
-    let speedMult = this.state.activeTrials.includes('trial1') ? 1.25 : 1.0;
-    const bossHpMult = isFinal ? 48 : wave <= 5 ? 14 : wave <= 10 ? 18 : 22;
-    let baseHp = 80 * Math.pow(1.27, wave - 1) * preset.hpMult * bossHpMult;
-    let armor = Math.floor(wave * 1.4 + preset.armorBonus * 1.5 + (isFinal ? 30 : 4));
-    let goldStealMult = 1.6;
-    let barrierHp = 0;
+    // Epic Raid Boss HP: 16x-28x over boosted creep HP + 8% MaxHP per-hit cap -> 18-35s corridor raid!
+    let speedMult = this.state.activeTrials.includes('trial1') ? 1.2 : 1.0;
+    const bossHpMult = isFinal ? 32 : Math.min(28, 16 + Math.floor(wave / 5) * 1.8);
+    const baseHp = this.computeWaveCreepBaseHp(wave, preset.hpMult) * bossHpMult;
+    const armor = Math.floor(8 + wave * 1.5 + preset.armorBonus * 1.5 + (isFinal ? 28 : 4));
+    const goldStealMult = 1.9;
+    const barrierHp = bossSpecies === 'mammoth' ? Math.round(baseHp * 0.25) : 0;
 
-    if (mech === 'swift') speedMult *= 1.15;
-    else if (mech === 'ironclad') armor += 6 + Math.floor(wave * 0.35);
-    else if (mech === 'bone_guard') armor += 7 + Math.floor(wave * 0.3);
-    else if (mech === 'colossus') {
-      baseHp *= 1.25;
-      speedMult *= 0.9;
-    } else if (mech === 'barrier') {
-      barrierHp = Math.round(baseHp * 0.15);
-    } else if (mech === 'treasure') {
-      goldStealMult = 2.1;
-    }
+    if (bossSpecies === 'golem' || bossSpecies === 'mammoth') speedMult *= 0.94;
 
-    const crystalDrop = Math.round(25 * (wave / 5)) + this.state.archiveHook.crystalBonus;
+    const crystalDrop = Math.round(30 * (wave / 5)) + this.state.archiveHook.crystalBonus;
 
     this.allocEnemy({
       kind: isFinal ? 'final_boss' : 'stage_boss',
       sprite: waveDef.bossSprite ?? (isFinal ? 'beast_mammoth' : 'boss_demon'),
+      species: bossSpecies,
       name: waveDef.bossName ?? (isFinal ? '[终极魔王] 灭世深渊领主' : `[首领] 第${wave}波魔王`),
       hp: baseHp,
       armor,
-      baseSpeed: (isFinal ? 38 : 43) * speedMult,
-      radius: isFinal ? 30 : 25,
-      scale: isFinal ? 1.48 : 1.28,
+      baseSpeed: (isFinal ? 34 : 38) * speedMult,
+      radius: isFinal ? 32 : 27,
+      scale: isFinal ? 1.55 : 1.38,
       invulnerable: false,
       lifetime: 0,
       leakDamage: isFinal ? this.state.maxBaseHp : 10,
-      rewardGold: Math.round(14_000 * Math.pow(1.32, Math.min(wave / 5, 16))),
-      rewardWood: Math.round(160 * (wave / 5)),
-      rewardKills: 15,
+      rewardGold: Math.round(18_000 * Math.pow(1.32, Math.min(wave / 5, 16))),
+      rewardWood: Math.round(220 * (wave / 5)),
+      rewardKills: 18,
       rewardKillsIgnoreEff: false,
       rewardPop: 0,
       rewardCrystals: crystalDrop,
       isChallenge: false,
       goldStealMult,
       waveNum: wave,
-      visualOverlay: waveDef.overlay,
       themeColor: waveDef.themeColor,
       accentColor: waveDef.accentColor,
       buffMechanic: mech,
       buffTag: waveDef.buff.tag,
       barrierHp,
+      speciesTimer: 3.4, // First Red-Circle Slam comes quickly!
     });
+  }
+
+  public spawnTreasureGoblin() {
+    const { state } = this;
+    // Only 1 active treasure goblin at a time
+    if (this.enemies.some((e) => e.active && e.kind === 'treasure_goblin')) return;
+
+    const waveRef = Math.max(1, state.wave);
+    const preset = this.getDifficultyPreset();
+    const hp = Math.max(520, this.computeWaveCreepBaseHp(waveRef, preset.hpMult) * 2.4);
+
+    const g = this.allocEnemy({
+      kind: 'treasure_goblin',
+      sprite: 'creep_gnoll',
+      species: 'goblin',
+      name: '🌟 黄金盗宝哥布林',
+      hp,
+      armor: 0,
+      baseSpeed: 96,
+      radius: 22,
+      scale: 1.12,
+      invulnerable: false,
+      lifetime: 0,
+      leakDamage: 0, // escapes harmlessly if missed!
+      rewardGold: Math.round(12_000 * Math.pow(1.24, Math.min(waveRef - 1, 35))),
+      rewardWood: Math.round(120 + waveRef * 28),
+      rewardKills: 5,
+      rewardKillsIgnoreEff: false,
+      rewardPop: 0,
+      rewardCrystals: Math.max(8, Math.round(8 + waveRef * 1.4)),
+      isChallenge: false,
+      goldStealMult: 8.0,
+      waveNum: waveRef,
+      themeColor: '#facc15',
+      accentColor: '#fef9c3',
+      buffTag: '夺宝',
+    });
+
+    if (g) {
+      state.activeTreasureGoblinId = g.id;
+      sfx.playTreasureGoblin();
+      this.spawnShockwave(g.x, g.y, 68, '#fde047');
+      this.showToast('🌟 黄金盗宝哥布林现身！直接点击它触发【暴击夺宝】！');
+      this.notify();
+    }
   }
 
   private updateChallengesAndAutomation(dt: number) {
@@ -1124,7 +1301,18 @@ export class GameEngine {
 
     if (thief.stompCooldown > 0) thief.stompCooldown = Math.max(0, thief.stompCooldown - dt);
     if (thief.attackAnimTimer > 0) thief.attackAnimTimer = Math.max(0, thief.attackAnimTimer - dt);
+    if (thief.dodgeBuffTimer > 0) thief.dodgeBuffTimer = Math.max(0, thief.dodgeBuffTimer - dt);
+    if (thief.comboTimer > 0) {
+      thief.comboTimer = Math.max(0, thief.comboTimer - dt);
+      if (thief.comboTimer === 0) thief.comboCount = 0;
+    }
     if (mine.hitFlashTimer > 0) mine.hitFlashTimer = Math.max(0, mine.hitFlashTimer - dt);
+
+    // Boss Red-Circle Slam Stun prevents Thief from attacking (huge incentive to Blink dodge!)
+    if (thief.stunTimer > 0) {
+      thief.stunTimer = Math.max(0, thief.stunTimer - dt);
+      return;
+    }
 
     const rangePx = getVisualRangeRadius(derived.attackRange);
 
@@ -1169,13 +1357,15 @@ export class GameEngine {
     inRange.sort((a, b) => {
       if (a.kind === 'gold_pig' && b.kind !== 'gold_pig') return -1;
       if (b.kind === 'gold_pig' && a.kind !== 'gold_pig') return 1;
+      if (a.kind === 'treasure_goblin' && b.kind !== 'treasure_goblin') return -1;
+      if (b.kind === 'treasure_goblin' && a.kind !== 'treasure_goblin') return 1;
       const aBoss =
         a.kind === 'final_boss' || a.kind === 'stage_boss' || a.kind === 'phantom_beast';
       const bBoss =
         b.kind === 'final_boss' || b.kind === 'stage_boss' || b.kind === 'phantom_beast';
       if (aBoss && !bBoss) return -1;
       if (bBoss && !aBoss) return 1;
-      return b.waypointIndex - a.waypointIndex;
+      return b.trackProgress - a.trackProgress;
     });
 
     const maxTargets = derived.multishotTargets;
@@ -1398,7 +1588,11 @@ export class GameEngine {
   }
 
   private updateTowers(dt: number) {
-    const { towers } = this.state;
+    const { towers, gateAegis } = this.state;
+
+    if (gateAegis.cooldown > 0) {
+      gateAegis.cooldown = Math.max(0, gateAegis.cooldown - dt);
+    }
 
     for (let tIdx = 0; tIdx < towers.length; tIdx++) {
       const tower = towers[tIdx];
@@ -1406,14 +1600,16 @@ export class GameEngine {
       if (tower.attackCooldown > 0) tower.attackCooldown -= dt;
       if (tower.stormBoltCooldown > 0) tower.stormBoltCooldown -= dt;
 
+      const effRange = Math.min(240, tower.range + (tower.level - 1) * 4);
+
       if (tower.hasFrostAura) {
         for (let i = 0; i < this.enemies.length; i++) {
           const e = this.enemies[i];
           if (!e.active) continue;
           const d = Math.hypot(e.x - tower.x, e.y - tower.y);
-          if (d <= tower.range) {
+          if (d <= effRange) {
             e.slowTimer = Math.max(e.slowTimer, 0.35);
-            e.slowFactor = TOWER_FROST_SLOW;
+            e.slowFactor = Math.max(e.slowFactor, TOWER_FROST_SLOW);
           }
         }
       }
@@ -1422,13 +1618,16 @@ export class GameEngine {
       let bestScore = -1;
       for (let i = 0; i < this.enemies.length; i++) {
         const e = this.enemies[i];
-        if (!e.active) continue;
+        if (!e.active || e.invulnerable) continue;
         const d = Math.hypot(e.x - tower.x, e.y - tower.y);
-        if (d > tower.range) continue;
-        let score = e.waypointIndex * 100;
-        if (e.kind === 'final_boss' || e.kind === 'stage_boss' || e.kind === 'phantom_beast') score += 5000;
-        else if (e.kind === 'gold_pig') score += 4500;
-        if (e.stunTimer <= 0) score += 800;
+        if (d > effRange + e.radius) continue;
+        let score = e.trackProgress * 1200;
+        if (e.kind === 'vanguard_raider') score += 3000;
+        else if (e.kind === 'final_boss' || e.kind === 'stage_boss' || e.kind === 'phantom_beast') score += 2400;
+        else if (e.kind === 'treasure_goblin') score += 2000;
+        // Cannon prioritizes shielded / armored enemies!
+        if (tower.spec === 'cannon_tower' && (e.barrierHp > 0 || e.species === 'golem')) score += 1600;
+        if (e.stunTimer <= 0) score += 350;
         if (score > bestScore) {
           bestScore = score;
           best = e;
@@ -1446,7 +1645,7 @@ export class GameEngine {
           y: tower.y - 24,
           targetId: best.id,
           angle: Math.atan2(best.y - tower.y, best.x - tower.x),
-          damage: Math.max(280, this.derived.totalAtk * 0.45),
+          damage: Math.max(420, this.derived.totalAtk * 0.65 * (1 + (tower.level - 1) * 0.2)),
           isCrit: false,
           ignoresArmor: true,
           damageType: 'magic',
@@ -1458,23 +1657,77 @@ export class GameEngine {
       }
 
       if (tower.attackCooldown <= 0) {
-        const towerHaste = 1 + this.derived.auraHasteBonusPct;
-        tower.attackCooldown = 0.85 / towerHaste;
-        this.spawnProjectile({
-          kind: 'tower_arrow',
-          x: tower.x,
-          y: tower.y - 22,
-          targetId: best.id,
-          angle: Math.atan2(best.y - tower.y, best.x - tower.x),
-          damage: 45 + this.state.wave * 35 + Math.floor(this.derived.totalAtk * 0.12),
-          isCrit: false,
-          ignoresArmor: false,
-          damageType: 'basic',
-          speed: 620,
-          maxLife: 1.0,
-          stunDuration: 0,
-          color: tower.hasFrostAura ? '#38bdf8' : '#cbd5e1',
-        });
+        const specCfg = TOWER_SPEC_CONFIGS.find((s) => s.id === tower.spec) ?? TOWER_SPEC_CONFIGS[0];
+        const towerHaste = (1 + this.derived.auraHasteBonusPct) * (1 + (tower.level - 1) * 0.08);
+        tower.attackCooldown = specCfg.attackCd / towerHaste;
+
+        const levelScale = 1 + (tower.level - 1) * 0.28;
+        const baseTowerDmg =
+          (55 + this.state.wave * 42 + Math.floor(this.derived.totalAtk * 0.18)) *
+          specCfg.dmgMult *
+          levelScale;
+
+        if (tower.spec === 'tesla_tower') {
+          // ⚡ 雷霆电塔: Instant crackling Chain Lightning jumping across 5 targets!
+          const hitSet = new Set<number>();
+          const points: Array<{ x: number; y: number }> = [{ x: tower.x, y: tower.y - 30 }];
+          let current: Enemy | null = best;
+          for (let hop = 0; hop < 5 && current; hop++) {
+            hitSet.add(current.id);
+            points.push({ x: current.x, y: current.y - 6 });
+            this.applyDamageToEnemy(current, baseTowerDmg, true, false, '#c084fc', 'magic');
+            this.spawnBurstParticles(current.x, current.y, '#d8b4fe', 4);
+
+            let nearest: Enemy | null = null;
+            let bestDist = 210;
+            for (let i = 0; i < this.enemies.length; i++) {
+              const cand = this.enemies[i];
+              if (!cand.active || cand.invulnerable || hitSet.has(cand.id)) continue;
+              const dist = Math.hypot(cand.x - current.x, cand.y - current.y);
+              if (dist < bestDist) {
+                bestDist = dist;
+                nearest = cand;
+              }
+            }
+            current = nearest;
+          }
+          this.spawnLightningChain(points, '#c084fc');
+          sfx.playWaveProc('int');
+        } else if (tower.spec === 'frost_tower') {
+          // ❄️ 寒霜凝滞塔: Fires AoE Ice Shards slowing enemies by 35% for 2.5s!
+          this.spawnProjectile({
+            kind: 'frost_shard',
+            x: tower.x,
+            y: tower.y - 26,
+            targetId: best.id,
+            angle: Math.atan2(best.y - tower.y, best.x - tower.x),
+            damage: baseTowerDmg,
+            isCrit: false,
+            ignoresArmor: true,
+            damageType: 'magic',
+            speed: 580,
+            maxLife: 1.0,
+            stunDuration: 0,
+            color: '#38bdf8',
+          });
+        } else {
+          // 💥 碎甲重炮塔: Explosive Cannonball (3x dmg to Shields + 30% Armor Shred 4s + Splash!)
+          this.spawnProjectile({
+            kind: 'cannon_ball',
+            x: tower.x,
+            y: tower.y - 24,
+            targetId: best.id,
+            angle: Math.atan2(best.y - tower.y, best.x - tower.x),
+            damage: baseTowerDmg,
+            isCrit: false,
+            ignoresArmor: true,
+            damageType: 'phys',
+            speed: 480,
+            maxLife: 1.2,
+            stunDuration: 0,
+            color: '#fb923c',
+          });
+        }
       }
     }
   }
@@ -1543,6 +1796,46 @@ export class GameEngine {
         p.active = false;
         if (p.kind === 'coin' || p.kind === 'dagger') {
           this.onThiefHitEnemy(target, p.damage);
+        } else if (p.kind === 'frost_shard') {
+          // ❄️ Frost Tower AoE Ice Shards: 35% slow for 2.5s + splash damage!
+          const cx = target.x;
+          const cy = target.y;
+          this.spawnShockwave(cx, cy, 74, '#38bdf8');
+          this.spawnBurstParticles(cx, cy, '#7dd3fc', 8);
+          for (let j = 0; j < this.enemies.length; j++) {
+            const e = this.enemies[j];
+            if (!e.active) continue;
+            if (Math.hypot(e.x - cx, e.y - cy) <= 74 + e.radius) {
+              e.slowTimer = Math.max(e.slowTimer, 2.5);
+              e.slowFactor = Math.max(e.slowFactor, 0.35);
+              if (!e.invulnerable && e.shieldActiveTimer <= 0) {
+                this.applyDamageToEnemy(e, p.damage, true, false, '#38bdf8', 'magic');
+              }
+            }
+          }
+        } else if (p.kind === 'cannon_ball') {
+          // 💥 Cannon Tower AoE Blast: 3x damage to Shields + 30% Armor Shred 4s + splash!
+          const cx = target.x;
+          const cy = target.y;
+          this.spawnShockwave(cx, cy, 88, '#fb923c');
+          this.spawnBurstParticles(cx, cy, '#fdba74', 12);
+          for (let j = 0; j < this.enemies.length; j++) {
+            const e = this.enemies[j];
+            if (!e.active || e.invulnerable || e.shieldActiveTimer > 0) continue;
+            if (Math.hypot(e.x - cx, e.y - cy) <= 88 + e.radius) {
+              e.cannonShredTimer = Math.max(e.cannonShredTimer, 4.0);
+              const isPrimary = e.id === target.id;
+              this.applyDamageToEnemy(
+                e,
+                isPrimary ? p.damage : p.damage * 0.72,
+                true,
+                false,
+                '#fb923c',
+                'phys',
+                3.0 // 3x shield-breaker multiplier!
+              );
+            }
+          }
         } else if (p.kind === 'storm_bolt') {
           target.stunTimer = Math.max(target.stunTimer, p.stunDuration);
           this.spawnShockwave(target.x, target.y, 48, '#facc15');
@@ -1569,6 +1862,8 @@ export class GameEngine {
     state.gold += stolen;
     state.thief.totalGoldStolen += stolen;
     state.thief.totalHits++;
+    state.thief.comboCount++;
+    state.thief.comboTimer = 5.0;
     state.mine.hitFlashTimer = 0.07;
 
     if (derived.woodPerHit > 0) {
@@ -1592,6 +1887,8 @@ export class GameEngine {
   private onThiefHitEnemy(enemy: Enemy, rawWhiteDmg: number) {
     const { state, derived } = this;
     state.thief.totalHits++;
+    state.thief.comboCount++;
+    state.thief.comboTimer = 5.0;
 
     const isPig = enemy.kind === 'gold_pig';
     const stolen = isPig
@@ -1657,7 +1954,8 @@ export class GameEngine {
     ignoresArmor: boolean,
     isCrit: boolean,
     color: string,
-    damageType: 'basic' | 'phys' | 'magic' = 'basic'
+    damageType: 'basic' | 'phys' | 'magic' = 'basic',
+    shieldMult = 1.0
   ) {
     if (!enemy.active || enemy.invulnerable) return;
 
@@ -1669,40 +1967,99 @@ export class GameEngine {
       return;
     }
 
-    // Wave Buff: 幻影 (15% dodge damage while still having yielded stolen gold!)
-    if (enemy.buffMechanic === 'phantom' && Math.random() < 0.15) {
-      this.spawnFloatingText(enemy.x, enemy.y - 18, '闪避', '#67e8f9', 0.82, false, false);
+    // Species 6 (Skeleton): Undying Bone 1.0s invulnerable soul-fire phase!
+    if (enemy.undyingTimer > 0) {
+      if (Math.random() < 0.35) {
+        this.spawnFloatingText(enemy.x, enemy.y - 20, '不屈锁血', '#22d3ee', 0.85, false, false);
+      }
+      return;
+    }
+
+    // Species 7 (Gargoyle): Airborne 18% basic attack dodge!
+    if (enemy.species === 'gargoyle' && damageType === 'basic' && Math.random() < 0.18) {
+      this.spawnFloatingText(enemy.x, enemy.y - 18, '浮空闪避', '#c084fc', 0.82, false, false);
       return;
     }
 
     let dmg = damage;
-    // Wave Buff: 魔抗鳞 (-25% magic dmg) / 物抗骨 (+25% magic dmg taken)
-    if (damageType === 'magic') {
-      if (enemy.buffMechanic === 'spell_ward') dmg *= 0.75;
-      else if (enemy.buffMechanic === 'bone_guard') dmg *= 1.25;
+
+    // Species 4 (Golem): Front Shield blocks 65% of white basic-attack damage!
+    if (enemy.species === 'golem' && damageType === 'basic' && !ignoresArmor) {
+      dmg *= 0.35;
+      if (Math.random() < 0.2) {
+        this.spawnFloatingText(enemy.x, enemy.y - 20, '巨盾格挡', '#94a3b8', 0.82, false, false);
+      }
     }
 
-    const effectiveArmor =
-      enemy.armorShredTimer > 0 ? enemy.armor * (1 - this.derived.auraArmorShredPct) : enemy.armor;
-    const finalDmg = ignoresArmor ? dmg : dmg * (1 - getArmorReduction(effectiveArmor));
+    let armorFactor = 1.0;
+    if (enemy.armorShredTimer > 0) armorFactor -= this.derived.auraArmorShredPct;
+    if (enemy.cannonShredTimer > 0) armorFactor -= 0.3;
+    const effectiveArmor = Math.max(0, enemy.armor * Math.max(0.15, armorFactor));
+    let finalDmg = ignoresArmor ? dmg : dmg * (1 - getArmorReduction(effectiveArmor));
 
-    // Wave Buff: 护盾 absorbs damage into barrierHp first
+    // Raid Boss Per-Hit Soft Cap: max single-hit damage = 8% of Boss MaxHP!
+    const isRaidBoss = enemy.kind === 'stage_boss' || enemy.kind === 'final_boss';
+    if (isRaidBoss) {
+      const cap = Math.max(1, enemy.maxHp * BOSS_MAX_SINGLE_HIT_PCT);
+      if (finalDmg > cap) finalDmg = cap;
+    }
+
+    // Absorb Shield (Glacial Barrier / Arcane Ward / Boss Golden Enrage Shield)
     if (enemy.barrierHp > 0) {
-      if (enemy.barrierHp >= finalDmg) {
-        enemy.barrierHp -= finalDmg;
+      const shieldDmg = finalDmg * shieldMult;
+      if (enemy.barrierHp > shieldDmg) {
+        enemy.barrierHp -= shieldDmg;
       } else {
-        const overflow = finalDmg - enemy.barrierHp;
+        const overflow = Math.max(0, finalDmg - enemy.barrierHp / shieldMult);
         enemy.barrierHp = 0;
+        enemy.isGoldenShield = false;
+        sfx.playShieldShatter();
+        this.spawnShockwave(enemy.x, enemy.y, 52, '#38bdf8');
+        this.spawnFloatingText(enemy.x, enemy.y - 28, '💥破盾!', '#7dd3fc', 1.02, true, false);
         enemy.hp -= overflow;
       }
     } else {
       enemy.hp -= finalDmg;
     }
 
-    // Wave Buff: 狂怒 triggers below 40% HP
-    if (enemy.buffMechanic === 'frenzy' && !enemy.frenzied && enemy.hp > 0 && enemy.hp / enemy.maxHp <= 0.4) {
+    // Species 6 (Skeleton): Undying Bone locks first fatal blow at 1 HP for 1.0s!
+    if (enemy.species === 'skeleton' && !enemy.undyingTriggered && enemy.hp <= 0) {
+      enemy.hp = 1;
+      enemy.undyingTriggered = true;
+      enemy.undyingTimer = 1.0;
+      this.spawnShockwave(enemy.x, enemy.y, 44, '#22d3ee');
+      this.spawnFloatingText(enemy.x, enemy.y - 26, '💀不屈锁血 1s!', '#67e8f9', 0.96, true, false);
+    }
+
+    // Species 5 (Spider): Venom Sprint below 50% HP (+45% move speed!)
+    if (enemy.species === 'spider' && !enemy.frenzied && enemy.hp > 0 && enemy.hp / enemy.maxHp <= 0.5) {
       enemy.frenzied = true;
-      this.spawnFloatingText(enemy.x, enemy.y - 26, '狂怒!', '#fb7185', 0.9, false, false);
+      this.spawnFloatingText(enemy.x, enemy.y - 24, '毒血狂奔!', '#a3e635', 0.9, false, false);
+    }
+
+    // Species 8 (Assassin): Shadow Blink below 65% HP (+0.08 forward along track!)
+    if (
+      enemy.species === 'assassin' &&
+      !enemy.shadowBlinkTriggered &&
+      enemy.hp > 0 &&
+      enemy.hp / enemy.maxHp <= 0.65 &&
+      enemy.kind !== 'vanguard_raider'
+    ) {
+      enemy.shadowBlinkTriggered = true;
+      this.spawnBurstParticles(enemy.x, enemy.y, '#c026d3', 10);
+      const nextProg = Math.min(0.95, enemy.trackProgress + 0.08);
+      const pt = getPointAtTrackProgress(nextProg);
+      enemy.x = pt.x;
+      enemy.y = pt.y;
+      enemy.waypointIndex = pt.waypointIndex;
+      enemy.trackProgress = nextProg;
+      this.spawnShockwave(enemy.x, enemy.y, 38, '#e879f9');
+      this.spawnFloatingText(enemy.x, enemy.y - 26, '⚡暗影突进!', '#f0abfc', 0.92, false, false);
+    }
+
+    // Raid Boss 50% HP Enrage Shield (35% MaxHP Golden Shield) + 3 Vanguard Raiders!
+    if (isRaidBoss && !enemy.bossEnraged && enemy.hp > 0 && enemy.hp / enemy.maxHp <= 0.5) {
+      this.triggerBossEnrage(enemy);
     }
 
     enemy.hitFlashTimer = 0.045;
@@ -1723,6 +2080,62 @@ export class GameEngine {
     if (enemy.hp <= 0) {
       this.onEnemyKilled(enemy);
     }
+  }
+
+  private triggerBossEnrage(boss: Enemy) {
+    boss.bossEnraged = true;
+    const shieldAmt = Math.round(boss.maxHp * 0.35);
+    boss.barrierHp += shieldAmt;
+    boss.maxBarrierHp = Math.max(boss.maxBarrierHp, boss.barrierHp);
+    boss.isGoldenShield = true;
+
+    sfx.playBossHorn();
+    this.triggerHaptic('heavy');
+    this.triggerScreenShake(7.0, 0.38);
+    this.spawnLightPillar(boss.x, boss.y, 92, '#facc15', 'saint');
+    this.spawnShockwave(boss.x, boss.y, 145, '#facc15');
+    this.spawnFloatingText(boss.x, boss.y - 46, '🛡️ 狂暴护盾+35% · 召唤先锋!', '#fef08a', 1.22, true, false);
+    this.showToast(`🛡️ ${boss.name} 激活【35%狂暴金盾】并召唤 3 名疾行冲门先锋！`);
+
+    // Spawn 3 fast Vanguard Raiders right ahead of the Boss!
+    const preset = this.getDifficultyPreset();
+    const waveRef = Math.max(1, boss.waveNum || this.state.wave);
+    const raiderHp = Math.max(420, this.computeWaveCreepBaseHp(waveRef, preset.hpMult) * 0.72);
+    const offsets = [0.03, 0.055, 0.08];
+    for (const off of offsets) {
+      const pt = getPointAtTrackProgress(Math.min(0.92, boss.trackProgress + off));
+      this.allocEnemy({
+        kind: 'vanguard_raider',
+        sprite: 'creep_gnoll',
+        species: 'assassin',
+        name: '疾行冲门先锋',
+        hp: raiderHp,
+        armor: Math.floor(waveRef * 0.8),
+        baseSpeed: 94,
+        radius: 15,
+        scale: 0.9,
+        invulnerable: false,
+        lifetime: 0,
+        leakDamage: 2,
+        rewardGold: Math.round(450 * Math.pow(1.18, Math.min(waveRef, 30))),
+        rewardWood: 12,
+        rewardKills: 2,
+        rewardKillsIgnoreEff: false,
+        rewardPop: 0,
+        rewardCrystals: 0,
+        isChallenge: false,
+        goldStealMult: 1.4,
+        waveNum: waveRef,
+        themeColor: '#f43f5e',
+        accentColor: '#fde047',
+        buffTag: '冲门先锋',
+        startX: pt.x,
+        startY: pt.y,
+        startWaypoint: pt.waypointIndex,
+      });
+      this.spawnShockwave(pt.x, pt.y, 40, '#f43f5e');
+    }
+    this.notify();
   }
 
   private onEnemyKilled(enemy: Enemy) {
@@ -1796,16 +2209,97 @@ export class GameEngine {
     if (derived.killAgiGain > 0) state.thief.baseAgi += derived.killAgiGain;
     if (derived.killIntGain > 0) state.thief.baseInt += derived.killIntGain;
 
-    // Wave Buff: 余烬 death pulse hastes nearby creeps for 2.5s
-    if (enemy.buffMechanic === 'ember') {
-      this.spawnShockwave(enemy.x, enemy.y, 88, '#fb923c');
+    // Species 1 (Slime): Death Split into 2 nimble mini-slimes at that exact track progress!
+    if (enemy.species === 'slime' && !enemy.isSplitChild && enemy.kind === 'creep') {
+      for (const offset of [-0.012, 0.012]) {
+        const pt = getPointAtTrackProgress(Math.max(0.01, Math.min(0.96, enemy.trackProgress + offset)));
+        this.allocEnemy({
+          kind: 'creep',
+          sprite: enemy.sprite,
+          species: 'slime',
+          isSplitChild: true,
+          name: `迷你${enemy.name}`,
+          hp: Math.max(45, enemy.maxHp * 0.34),
+          armor: Math.max(0, enemy.armor - 1),
+          baseSpeed: enemy.baseSpeed * 1.32,
+          radius: 12,
+          scale: 0.68,
+          invulnerable: false,
+          lifetime: 0,
+          leakDamage: 1,
+          rewardGold: Math.round(enemy.rewardGold * 0.35),
+          rewardWood: 0,
+          rewardKills: 1,
+          rewardKillsIgnoreEff: false,
+          rewardPop: 0,
+          rewardCrystals: 0,
+          isChallenge: false,
+          goldStealMult: 0.85,
+          waveNum: enemy.waveNum,
+          themeColor: enemy.themeColor,
+          accentColor: enemy.accentColor,
+          buffTag: '分裂体',
+          startX: pt.x,
+          startY: pt.y,
+          startWaypoint: pt.waypointIndex,
+        });
+      }
+      this.spawnShockwave(enemy.x, enemy.y, 44, enemy.themeColor ?? '#38bdf8');
+    }
+
+    // Species 9 (Magma): Death Eruption gives nearby creeps +30% speed for 2.5s!
+    if (enemy.species === 'magma' || enemy.buffMechanic === 'ember') {
+      this.spawnShockwave(enemy.x, enemy.y, 96, '#fb923c');
       for (let i = 0; i < this.enemies.length; i++) {
         const other = this.enemies[i];
         if (!other.active || other.kind === 'gold_pig') continue;
-        if (Math.hypot(other.x - enemy.x, other.y - enemy.y) <= 135) {
+        if (Math.hypot(other.x - enemy.x, other.y - enemy.y) <= 145) {
           other.hasteTimer = Math.max(other.hasteTimer, 2.5);
         }
       }
+    }
+
+    // Bonus Treasure Goblin Kill: Giant Loot Shower + Free Equipment Drop!
+    if (enemy.kind === 'treasure_goblin') {
+      state.activeTreasureGoblinId = null;
+      sfx.playBossVictory();
+      this.triggerScreenShake(5.5, 0.25);
+      this.spawnLightPillar(enemy.x, enemy.y, 76, '#facc15', 'saint');
+      this.spawnShockwave(enemy.x, enemy.y, 120, '#fde047');
+      this.spawnCoinSparks(enemy.x, enemy.y, 24);
+      for (let c = 0; c < 5; c++) this.spawnFlyingCoin(enemy.x, enemy.y, true);
+      // Free Equipment drop into empty bag slot!
+      const freeIdx = state.equipment.bag.findIndex((s) => s === null);
+      if (freeIdx !== -1) {
+        const dropTier = state.wave >= 8 ? 1 : 0; // R or N tier
+        const randomKind = EQUIP_DEFS[Math.floor(Math.random() * EQUIP_DEFS.length)].kind;
+        state.equipment.bag[freeIdx] = {
+          uid: `eq_${this.nextEquipId++}`,
+          kind: randomKind,
+          tierIndex: dropTier,
+        };
+        this.showToast(
+          `🌟 击杀黄金盗宝哥布林！爆出 ${formatNumber(enemy.rewardGold)}金 + ${enemy.rewardWood}木 + ${enemy.rewardCrystals}水晶 + 免费【${EQUIP_TIERS[dropTier].label}级装备】！`
+        );
+      } else {
+        this.showToast(
+          `🌟 击杀黄金盗宝哥布林！爆出 ${formatNumber(enemy.rewardGold)}金 + ${enemy.rewardWood}木 + ${enemy.rewardCrystals}水晶！`
+        );
+      }
+      this.notify();
+    }
+
+    // Raid Boss Defeated: Triumphant Fanfare & Clear active Boss Slam!
+    if (enemy.kind === 'stage_boss' || enemy.kind === 'final_boss') {
+      if (state.bossSlam.active && state.bossSlam.bossId === enemy.id) {
+        state.bossSlam.active = false;
+      }
+      sfx.playBossVictory();
+      this.triggerScreenShake(6.5, 0.32);
+      this.spawnLightPillar(enemy.x, enemy.y, 96, '#fde047', 'saint');
+      this.spawnCoinSparks(enemy.x, enemy.y, 22);
+      this.showToast(`🏆 史诗首领【${enemy.name}】已被讨伐！获得巨额赏金与水晶！`);
+      this.notify();
     }
 
     this.spawnBurstParticles(enemy.x, enemy.y, enemy.isChallenge ? '#c084fc' : enemy.themeColor ?? '#f87171', 8);
@@ -1817,6 +2311,10 @@ export class GameEngine {
     let aliveCount = 0;
     let pigActive = false;
     let pigRemaining = 0;
+    let activeGoblinId: number | null = null;
+    let activeBoss: Enemy | null = null;
+    let maxDangerProg = 0;
+    let needAutoAegis = false;
 
     for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
@@ -1831,10 +2329,41 @@ export class GameEngine {
       if (e.stunTimer > 0) e.stunTimer = Math.max(0, e.stunTimer - dt);
       if (e.hasteTimer > 0) e.hasteTimer = Math.max(0, e.hasteTimer - dt);
       if (e.armorShredTimer > 0) e.armorShredTimer = Math.max(0, e.armorShredTimer - dt);
+      if (e.cannonShredTimer > 0) e.cannonShredTimer = Math.max(0, e.cannonShredTimer - dt);
+      if (e.undyingTimer > 0) e.undyingTimer = Math.max(0, e.undyingTimer - dt);
 
-      // Wave Buff: 再生 (2% maxHP/s regeneration)
-      if (e.buffMechanic === 'regen' && !e.invulnerable && e.hp > 0 && e.hp < e.maxHp) {
-        e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.02 * dt);
+      // Species 3 (Treant): Forest Heal Pulse every 2.5s (heals nearby creeps 5% MaxHP!)
+      if (e.species === 'treant' && e.stunTimer <= 0 && !e.invulnerable) {
+        e.speciesTimer -= dt;
+        if (e.speciesTimer <= 0) {
+          e.speciesTimer = 2.5;
+          this.spawnShockwave(e.x, e.y, 118, '#4ade80');
+          for (let j = 0; j < this.enemies.length; j++) {
+            const ally = this.enemies[j];
+            if (!ally.active || ally.invulnerable || ally.kind === 'gold_pig') continue;
+            if (Math.hypot(ally.x - e.x, ally.y - e.y) <= 125) {
+              ally.hp = Math.min(ally.maxHp, ally.hp + ally.maxHp * 0.05);
+            }
+          }
+        }
+      }
+
+      // Species 11 (Necromancer): Arcane Ward every 3.5s (grants nearby creeps 20% MaxHP absorb shield!)
+      if (e.species === 'necromancer' && e.stunTimer <= 0 && !e.invulnerable) {
+        e.speciesTimer -= dt;
+        if (e.speciesTimer <= 0) {
+          e.speciesTimer = 3.5;
+          this.spawnShockwave(e.x, e.y, 125, '#facc15');
+          for (let j = 0; j < this.enemies.length; j++) {
+            const ally = this.enemies[j];
+            if (!ally.active || ally.invulnerable || ally.kind === 'gold_pig') continue;
+            if (Math.hypot(ally.x - e.x, ally.y - e.y) <= 130) {
+              const grant = Math.round(ally.maxHp * 0.2);
+              ally.barrierHp = Math.min(ally.maxHp * 0.5, ally.barrierHp + grant);
+              ally.maxBarrierHp = Math.max(ally.maxBarrierHp, ally.barrierHp);
+            }
+          }
+        }
       }
 
       // Trial 6: Periodic Golden Invulnerability Bubble Shield (2.0s every 8.0s)
@@ -1860,14 +2389,24 @@ export class GameEngine {
         }
         pigActive = true;
         pigRemaining = Math.max(pigRemaining, e.lifetime);
+      } else if (e.kind === 'treasure_goblin') {
+        activeGoblinId = e.id;
+      } else if (e.kind === 'stage_boss' || e.kind === 'final_boss') {
+        if (!activeBoss || e.kind === 'final_boss' || e.maxHp > activeBoss.maxHp) {
+          activeBoss = e;
+        }
       }
 
       aliveCount++;
 
       if (e.stunTimer <= 0) {
-        const frenzyMult = e.frenzied ? 1.35 : 1.0;
-        const hasteMult = e.hasteTimer > 0 ? 1.2 : 1.0;
-        const speed = e.baseSpeed * frenzyMult * hasteMult * (1 - Math.min(0.7, e.slowFactor));
+        const frenzyMult = e.frenzied ? (e.species === 'spider' ? 1.45 : 1.35) : 1.0;
+        const hasteMult = e.hasteTimer > 0 ? 1.3 : 1.0;
+        const overdriveMult = e.overdriveActive ? 1.35 : 1.0;
+        // Species 7 (Gargoyle): Airborne 50% slow resistance!
+        const rawSlow = Math.min(0.7, e.slowFactor);
+        const effSlow = e.species === 'gargoyle' ? rawSlow * 0.5 : rawSlow;
+        const speed = e.baseSpeed * frenzyMult * hasteMult * overdriveMult * (1 - effSlow);
         const wp = ROAD_WAYPOINTS[e.waypointIndex];
         if (wp) {
           const dx = wp.x - e.x;
@@ -1885,6 +2424,7 @@ export class GameEngine {
               } else {
                 this.onEnemyLeaked(e);
                 aliveCount--;
+                continue;
               }
             }
           } else {
@@ -1893,11 +2433,163 @@ export class GameEngine {
           }
         }
       }
+
+      e.trackProgress = getTrackProgress(e.x, e.y, e.waypointIndex);
+
+      // Species 12 (Mech): Overdrive activates past 50% track progress (+35% speed & armor + red siren!)
+      if (e.species === 'mech' && !e.overdriveActive && e.trackProgress >= 0.5) {
+        e.overdriveActive = true;
+        e.armor = Math.round(e.armor * 1.35) + 4;
+        this.spawnShockwave(e.x, e.y, 46, '#ef4444');
+        this.spawnFloatingText(e.x, e.y - 26, '🔴 过载加速!', '#f87171', 0.95, true, false);
+      }
+
+      // Track Base Gate Danger Alarm (>= 72% corridor) & Gate Aegis Auto-Clutch Trigger (>= 88%)
+      if (e.leakDamage > 0) {
+        if (e.trackProgress > maxDangerProg) maxDangerProg = e.trackProgress;
+        if (e.trackProgress >= 0.88 && state.gateAegis.autoTrigger && state.gateAegis.cooldown <= 0) {
+          needAutoAegis = true;
+        }
+      }
     }
 
+    // Auto-trigger Gate Aegis clutch knockback save if an enemy is about to leak!
+    if (needAutoAegis) {
+      this.castGateAegis(true);
+    }
+
+    // Update Raid Boss Active Skills (Red-Circle Slam Telegraph every ~7s) & Top Raid HUD!
+    if (activeBoss) {
+      const hud = state.raidBossHud;
+      hud.active = true;
+      hud.id = activeBoss.id;
+      hud.name = activeBoss.name;
+      hud.waveNum = activeBoss.waveNum;
+      hud.hp = Math.max(0, activeBoss.hp);
+      hud.maxHp = activeBoss.maxHp;
+      hud.barrierHp = Math.max(0, activeBoss.barrierHp);
+      hud.maxBarrierHp = activeBoss.maxBarrierHp;
+      hud.isGoldenShield = activeBoss.isGoldenShield;
+      hud.armor = activeBoss.armor;
+      hud.enraged = activeBoss.bossEnraged;
+      hud.species = activeBoss.species;
+      hud.themeColor = activeBoss.themeColor;
+
+      if (!state.bossSlam.active && activeBoss.stunTimer <= 0) {
+        activeBoss.speciesTimer -= dt;
+        hud.nextSkillProgress = Math.max(0, Math.min(1, 1 - activeBoss.speciesTimer / BOSS_SLAM_CD));
+        hud.castingSlam = false;
+        hud.slamProgress = 0;
+
+        if (activeBoss.speciesTimer <= 0) {
+          activeBoss.speciesTimer = BOSS_SLAM_CD;
+          const tx = state.thief.x;
+          const ty = state.thief.y;
+          state.bossSlam = {
+            active: true,
+            bossId: activeBoss.id,
+            bossName: activeBoss.name,
+            x: tx,
+            y: ty,
+            radius: BOSS_SLAM_RADIUS,
+            elapsed: 0,
+            duration: BOSS_SLAM_DURATION,
+            thiefStartedInside: true,
+            dodged: false,
+          };
+          sfx.playRedCircleWarning();
+          this.triggerHaptic('warning');
+          this.spawnFloatingText(tx, ty - 56, '⚠️ 毁灭红圈! 点击瞬移闪避!', '#f87171', 1.15, true, false);
+        }
+      }
+    } else {
+      state.raidBossHud.active = false;
+    }
+
+    // Tick Active Boss Red-Circle Slam Telegraph Countdown & Detonation
+    if (state.bossSlam.active) {
+      state.bossSlam.elapsed += dt;
+      state.raidBossHud.castingSlam = true;
+      state.raidBossHud.slamProgress = Math.min(1, state.bossSlam.elapsed / state.bossSlam.duration);
+      state.raidBossHud.nextSkillProgress = state.raidBossHud.slamProgress;
+
+      if (state.bossSlam.elapsed >= state.bossSlam.duration) {
+        const slam = state.bossSlam;
+        slam.active = false;
+        state.raidBossHud.castingSlam = false;
+
+        this.spawnShockwave(slam.x, slam.y, slam.radius + 16, '#ef4444');
+        this.spawnBurstParticles(slam.x, slam.y, '#ef4444', 18);
+        this.triggerScreenShake(6.0, 0.28);
+
+        const dist = Math.hypot(state.thief.x - slam.x, state.thief.y - slam.y);
+        if (dist <= slam.radius) {
+          // Hit! Thief stunned 2.2s, Combo breaks, Boss surges!
+          state.thief.stunTimer = BOSS_SLAM_STUN;
+          state.thief.comboCount = 0;
+          state.thief.comboTimer = 0;
+          const bossRef = this.findEnemyById(slam.bossId);
+          if (bossRef) bossRef.hasteTimer = Math.max(bossRef.hasteTimer, 2.0);
+          sfx.playStomp();
+          this.triggerHaptic('heavy');
+          this.spawnFloatingText(
+            state.thief.x,
+            state.thief.y - 46,
+            '💥 眩晕禁锢 2.2s! 连击中断',
+            '#f87171',
+            1.2,
+            true,
+            false
+          );
+          this.showToast('💥 未能躲开首领毁灭红圈！小偷眩晕 2.2s，连击清零！');
+        } else if (slam.thiefStartedInside && !slam.dodged) {
+          this.grantPerfectDodgeReward();
+        }
+      }
+    }
+
+    // Update Gate Danger Alarm & Dynamic Adaptive BGM (Normal 112 BPM <-> Boss/Danger 136 BPM)
+    const dangerNow = maxDangerProg >= GATE_DANGER_PROGRESS;
+    state.gateDangerActive = dangerNow;
+    state.gateDangerLevel = dangerNow
+      ? Math.min(1, (maxDangerProg - GATE_DANGER_PROGRESS) / (1 - GATE_DANGER_PROGRESS))
+      : 0;
+    if (dangerNow) {
+      sfx.playDangerAlarm();
+    }
+    sfx.setBgmMode(activeBoss !== null || dangerNow ? 'boss' : 'normal');
+
+    state.activeTreasureGoblinId = activeGoblinId;
     state.enemiesAlive = aliveCount;
     state.activePig.active = pigActive;
     state.activePig.remaining = pigRemaining;
+  }
+
+  private grantPerfectDodgeReward() {
+    const { state, derived } = this;
+    state.thief.dodgeBuffTimer = PERFECT_DODGE_BUFF_DURATION;
+    const bonusGold = Math.max(2_500, Math.round(derived.goldStealCreep * 18));
+    state.gold += bonusGold;
+    state.thief.totalGoldStolen += bonusGold;
+    state.thief.comboCount += 15;
+    state.thief.comboTimer = 5.0;
+
+    sfx.playPerfectDodge();
+    this.triggerHaptic('success');
+    this.spawnShockwave(state.thief.x, state.thief.y, 92, '#38bdf8');
+    this.spawnCoinSparks(state.thief.x, state.thief.y, 14);
+    this.spawnFlyingCoin(state.thief.x, state.thief.y - 10, true);
+    this.spawnFlyingCoin(state.thief.x + 10, state.thief.y - 6, true);
+    this.spawnFloatingText(
+      state.thief.x,
+      state.thief.y - 54,
+      `⚡极限闪避! 攻速+60%(4s) +${formatNumber(bonusGold)}金`,
+      '#7dd3fc',
+      1.22,
+      true,
+      true
+    );
+    this.showToast(`⚡ 极限闪避红圈！攻速 +60% (4s) + 赏金爆发 +${formatNumber(bonusGold)} 金币！`);
   }
 
   private onEnemyLeaked(enemy: Enemy) {
@@ -2027,12 +2719,15 @@ export class GameEngine {
     goldStealMult: number;
     phantomBeastId?: PhantomBeastId;
     waveNum?: number;
+    species?: MonsterSpecies;
+    isSplitChild?: boolean;
     visualOverlay?: string;
     themeColor?: string;
     accentColor?: string;
     buffMechanic?: string;
     buffTag?: string;
     barrierHp?: number;
+    speciesTimer?: number;
     startX?: number;
     startY?: number;
     startWaypoint?: number;
@@ -2077,6 +2772,8 @@ export class GameEngine {
         e.goldStealMult = cfg.goldStealMult;
         e.phantomBeastId = cfg.phantomBeastId;
         e.waveNum = cfg.waveNum ?? 0;
+        e.species = cfg.species ?? 'slime';
+        e.isSplitChild = cfg.isSplitChild ?? false;
         e.visualOverlay = cfg.visualOverlay;
         e.themeColor = cfg.themeColor;
         e.accentColor = cfg.accentColor;
@@ -2084,9 +2781,18 @@ export class GameEngine {
         e.buffTag = cfg.buffTag;
         e.barrierHp = cfg.barrierHp ?? 0;
         e.maxBarrierHp = cfg.barrierHp ?? 0;
+        e.isGoldenShield = false;
         e.hasteTimer = 0;
         e.frenzied = false;
         e.armorShredTimer = 0;
+        e.cannonShredTimer = 0;
+        e.speciesTimer = cfg.speciesTimer ?? 0;
+        e.undyingTriggered = false;
+        e.undyingTimer = 0;
+        e.shadowBlinkTriggered = false;
+        e.overdriveActive = false;
+        e.bossEnraged = false;
+        e.trackProgress = getTrackProgress(e.x, e.y, e.waypointIndex);
         return e;
       }
     }
@@ -2338,6 +3044,48 @@ export class GameEngine {
     sfx.unlock();
     const { mine, towers } = this.state;
 
+    // 1. Interactive Map Event: Tapping near 🌟 黄金盗宝哥布林 fires a free instant Assassin Strike!
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      if (!e.active || e.kind !== 'treasure_goblin') continue;
+      if (Math.hypot(worldX - e.x, worldY - e.y) <= 68) {
+        const bonusGold = Math.max(1200, Math.round(this.derived.goldStealCreep * 10));
+        const bonusWood = 25 + this.state.wave * 4;
+        this.state.gold += bonusGold;
+        this.state.wood += bonusWood;
+        this.state.thief.totalGoldStolen += bonusGold;
+        this.state.thief.comboCount += 5;
+        this.state.thief.comboTimer = 5.0;
+
+        const strikeDmg = Math.max(this.derived.totalAtk * 5, e.maxHp * 0.28);
+        this.spawnSlashArc(e.x, e.y, Math.random() * Math.PI * 2, '#fde047');
+        this.spawnShockwave(e.x, e.y, 58, '#facc15');
+        this.spawnCoinSparks(e.x, e.y, 12);
+        this.spawnFlyingCoin(e.x, e.y - 10, true);
+        this.spawnFloatingText(
+          e.x,
+          e.y - 38,
+          `⚡暴击夺宝! +${formatNumber(bonusGold)}金`,
+          '#fef08a',
+          1.2,
+          true,
+          true
+        );
+        sfx.playCoin(true);
+        this.triggerHaptic('medium');
+        this.applyDamageToEnemy(e, strikeDmg, true, true, '#fde047', 'phys');
+        this.notify();
+        return;
+      }
+    }
+
+    // 2. Direct Tap on 基地大门 triggers Gate Aegis Knockback Blast if ready!
+    const gate = ROAD_WAYPOINTS[ROAD_WAYPOINTS.length - 1];
+    if (Math.hypot(worldX - gate.x, worldY - gate.y) <= 52) {
+      this.castGateAegis(false);
+      return;
+    }
+
     if (Math.hypot(worldX - mine.x, worldY - mine.y) <= mine.radius + 14) {
       this.state.selectedWorldEntity =
         this.state.selectedWorldEntity === 'mine' ? null : 'mine';
@@ -2371,7 +3119,7 @@ export class GameEngine {
   }
 
   public blinkTo(worldX: number, worldY: number) {
-    const { thief } = this.state;
+    const { thief, bossSlam } = this.state;
     const clampedX = Math.max(COURTYARD_BOUNDS.minX, Math.min(COURTYARD_BOUNDS.maxX, worldX));
     const clampedY = Math.max(COURTYARD_BOUNDS.minY, Math.min(COURTYARD_BOUNDS.maxY, worldY));
 
@@ -2394,6 +3142,16 @@ export class GameEngine {
     this.spawnShockwave(clampedX, clampedY, 38, '#38bdf8');
     this.spawnBurstParticles(clampedX, clampedY, '#38bdf8', 7);
     sfx.playBlink();
+
+    // Check Perfect Dodge out of Boss Red-Circle Slam Telegraph!
+    if (bossSlam.active && bossSlam.thiefStartedInside && !bossSlam.dodged) {
+      const distOut = Math.hypot(clampedX - bossSlam.x, clampedY - bossSlam.y);
+      if (distOut > bossSlam.radius) {
+        bossSlam.dodged = true;
+        this.grantPerfectDodgeReward();
+      }
+    }
+
     this.notify();
   }
 
@@ -2722,9 +3480,24 @@ export class GameEngine {
       ghoul: 'elite_ghoul',
     };
 
+    const challengeSpeciesMap: Record<ChallengeKey, { species: MonsterSpecies; color: string; accent: string }> = {
+      gold: { species: 'goblin', color: '#facc15', accent: '#fef08a' },
+      wood: { species: 'treant', color: '#22c55e', accent: '#86efac' },
+      kill: { species: 'skeleton', color: '#22d3ee', accent: '#f8fafc' },
+      pop: { species: 'slime', color: '#60a5fa', accent: '#dbeafe' },
+      ogre: { species: 'golem', color: '#f97316', accent: '#fed7aa' },
+      warlock: { species: 'necromancer', color: '#a855f7', accent: '#fde047' },
+      dreadlord: { species: 'gargoyle', color: '#e11d48', accent: '#fecdd3' },
+      ghoul: { species: 'magma', color: '#ef4444', accent: '#fef08a' },
+    };
+    const chVis = challengeSpeciesMap[key];
+
     this.allocEnemy({
       kind: challengeKindMap[key],
       sprite: meta.sprite,
+      species: chVis.species,
+      themeColor: chVis.color,
+      accentColor: chVis.accent,
       name: meta.name,
       hp,
       armor,
@@ -3027,6 +3800,160 @@ export class GameEngine {
     sfx.playEvolution();
     this.notify();
     return true;
+  }
+
+  public setTowerSpec(towerId: 1 | 2, spec: TowerSpec): boolean {
+    sfx.unlock();
+    const tower = this.state.towers[towerId - 1];
+    if (!tower || tower.spec === spec) return false;
+    const cfg = TOWER_SPEC_CONFIGS.find((s) => s.id === spec);
+    if (!cfg) return false;
+    tower.spec = spec;
+    this.spawnShockwave(tower.x, tower.y, 78, cfg.borderColor);
+    this.spawnBurstParticles(tower.x, tower.y, cfg.color, 12);
+    sfx.playUpgrade();
+    this.showToast(`${tower.name} 已切换专精：【${cfg.emoji} ${cfg.name}】！`);
+    this.notify();
+    return true;
+  }
+
+  public upgradeTowerLevel(towerId: 1 | 2): boolean {
+    sfx.unlock();
+    const { state } = this;
+    const tower = state.towers[towerId - 1];
+    if (!tower || tower.level >= MAX_TOWER_LV) {
+      sfx.playError();
+      return false;
+    }
+    const nextLv = tower.level + 1;
+    const cost = TOWER_UPGRADE_COSTS[nextLv - 1] ?? Infinity;
+    if (state.gold < cost) {
+      sfx.playError();
+      this.showToast(`金币不足（升级 ${tower.name} Lv.${nextLv} 需 ${formatNumber(cost)}）`);
+      this.notify();
+      return false;
+    }
+    state.gold -= cost;
+    tower.level = nextLv;
+    const cfg = TOWER_SPEC_CONFIGS.find((s) => s.id === tower.spec) ?? TOWER_SPEC_CONFIGS[0];
+    this.spawnShockwave(tower.x, tower.y, 85, cfg.borderColor);
+    this.spawnBurstParticles(tower.x, tower.y, cfg.color, 14);
+    sfx.playUpgrade();
+    this.showToast(`${tower.name} 强化至 Lv.${nextLv}（伤害+35% / 攻速+8%）！`);
+    this.notify();
+    return true;
+  }
+
+  public castGateAegis(isAuto = false): boolean {
+    if (!isAuto) sfx.unlock();
+    const { gateAegis } = this.state;
+    if (gateAegis.cooldown > 0) {
+      if (!isAuto) {
+        sfx.playError();
+        this.showToast(`守门圣盾充能中（剩 ${Math.ceil(gateAegis.cooldown)}s）`);
+        this.notify();
+      }
+      return false;
+    }
+
+    const gate = ROAD_WAYPOINTS[ROAD_WAYPOINTS.length - 1];
+    const stunDur = 1.5 + (gateAegis.level - 1) * 0.3;
+    const holyDmg = Math.max(450, this.derived.totalAtk * (1.8 + gateAegis.level * 0.6));
+    let affected = 0;
+
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      if (!e.active || e.invulnerable || e.leakDamage <= 0) continue;
+      const distGate = Math.hypot(e.x - gate.x, e.y - gate.y);
+      if (e.trackProgress >= 0.62 || distGate <= 280) {
+        const nextProg = Math.max(0.05, e.trackProgress - GATE_AEGIS_PUSHBACK);
+        const pt = getPointAtTrackProgress(nextProg);
+        e.x = pt.x;
+        e.y = pt.y;
+        e.waypointIndex = pt.waypointIndex;
+        e.trackProgress = nextProg;
+        e.stunTimer = Math.max(e.stunTimer, stunDur);
+        this.applyDamageToEnemy(e, holyDmg, true, false, '#fde047', 'magic', 2.5);
+        affected++;
+      }
+    }
+
+    if (affected === 0 && isAuto) return false;
+
+    gateAegis.maxCooldown = Math.max(25, GATE_AEGIS_BASE_CD - (gateAegis.level - 1) * 5);
+    gateAegis.cooldown = gateAegis.maxCooldown;
+    gateAegis.blastCount++;
+
+    sfx.playGateAegis();
+    this.triggerHaptic('heavy');
+    this.triggerScreenShake(7.5, 0.35);
+    this.spawnLightPillar(gate.x, gate.y, 110, '#fde047', 'saint');
+    this.spawnShockwave(gate.x, gate.y, 260, '#38bdf8');
+    this.spawnShockwave(gate.x, gate.y, 180, '#fde047');
+    this.spawnBurstParticles(gate.x, gate.y, '#fef08a', 26);
+    this.spawnFloatingText(
+      gate.x - 40,
+      gate.y - 48,
+      `🏰 守门圣盾! 击退15% + 眩晕${stunDur.toFixed(1)}s (${affected}敌)`,
+      '#fef08a',
+      1.22,
+      true,
+      false
+    );
+    this.showToast(
+      isAuto
+        ? `🏰 危急救场！基地守门圣盾自动爆发，击退 ${affected} 名敌军 15% 路程！`
+        : `🏰 基地守门圣盾爆发！击退 ${affected} 名敌军并眩晕 ${stunDur.toFixed(1)}s！`
+    );
+    this.notify();
+    return true;
+  }
+
+  public upgradeGateAegis(): boolean {
+    sfx.unlock();
+    const { state } = this;
+    const { gateAegis } = state;
+    if (gateAegis.level >= MAX_GATE_AEGIS_LV) {
+      sfx.playError();
+      return false;
+    }
+    const nextLv = gateAegis.level + 1;
+    const cost = GATE_AEGIS_UPGRADE_COSTS[nextLv - 1] ?? Infinity;
+    if (state.gold < cost) {
+      sfx.playError();
+      this.showToast(`金币不足（升级守门圣盾 Lv.${nextLv} 需 ${formatNumber(cost)}）`);
+      this.notify();
+      return false;
+    }
+    state.gold -= cost;
+    gateAegis.level = nextLv;
+    gateAegis.maxCooldown = Math.max(25, GATE_AEGIS_BASE_CD - (nextLv - 1) * 5);
+    gateAegis.cooldown = Math.min(gateAegis.cooldown, gateAegis.maxCooldown);
+    sfx.playEvolution();
+    const gate = ROAD_WAYPOINTS[ROAD_WAYPOINTS.length - 1];
+    this.spawnShockwave(gate.x, gate.y, 120, '#fde047');
+    this.showToast(`🏰 基地守门圣盾升至 Lv.${nextLv}（冷却 ${gateAegis.maxCooldown}s / 眩晕 ${(1.5 + (nextLv - 1) * 0.3).toFixed(1)}s）！`);
+    this.notify();
+    return true;
+  }
+
+  public toggleGateAegisAuto() {
+    sfx.unlock();
+    this.state.gateAegis.autoTrigger = !this.state.gateAegis.autoTrigger;
+    sfx.playUpgrade();
+    this.showToast(
+      this.state.gateAegis.autoTrigger
+        ? '🏰 守门圣盾：已开启【防漏自动救场】'
+        : '🏰 守门圣盾：已切为【手动释放】'
+    );
+    this.notify();
+  }
+
+  public toggleBgm() {
+    sfx.unlock();
+    const next = !this.state.settings.bgmMuted;
+    this.updateSetting('bgmMuted', next);
+    this.showToast(next ? '🔇 已关闭背景音乐' : '🎵 已开启暗黑史诗背景音乐');
   }
 
   // ============================================================
@@ -3848,9 +4775,20 @@ export class GameEngine {
     const preset = this.getDifficultyPreset();
     const baseHp = 95 * Math.pow(1.29, 39) * preset.hpMult * 18 * def.hpScale;
 
+    const beastSpeciesMap: Record<PhantomBeastId, MonsterSpecies> = {
+      boar_king: 'mammoth',
+      earth_ogre: 'golem',
+      shadow_hydra: 'assassin',
+      ice_overlord: 'necromancer',
+      frost_mammoth: 'mammoth',
+    };
+
     this.allocEnemy({
       kind: 'phantom_beast',
       sprite: def.sprite,
+      species: beastSpeciesMap[beastId] ?? 'mammoth',
+      themeColor: '#38bdf8',
+      accentColor: '#fef08a',
       name: def.name,
       hp: baseHp,
       armor: def.armor + preset.armorBonus,
@@ -3942,6 +4880,7 @@ export class GameEngine {
 
   public updateSetting<K extends keyof GameState['settings']>(key: K, val: GameState['settings'][K]) {
     if (key === 'muted') sfx.setMuted(Boolean(val));
+    if (key === 'bgmMuted') sfx.setBgmMuted(Boolean(val));
     this.state.settings[key] = val;
     this.notify();
   }
