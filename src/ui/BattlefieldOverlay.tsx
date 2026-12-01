@@ -20,7 +20,6 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab })
   const selected = state.selectedWorldEntity;
   const bg = metaStore.data.beginner;
 
-  // Determine current active step of the 4-Step Beginner Guide HUD
   const activeGuide: {
     step: 1 | 2 | 3 | 4;
     label: string;
@@ -42,7 +41,7 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab })
       <div className="bf-banner-top">
         {state.phase === 'countdown' && (
           <div className="bf-pill bf-pill-countdown">
-            <span>⏳ 备战 {Math.ceil(state.countdownTimer)}s · 已就位★黄金角 · 脚下金辉光环生效</span>
+            <span>⏳ 备战 {Math.ceil(state.countdownTimer)}s · 已就位★黄金角 · 金辉光环生效</span>
             <select
               value={state.difficulty}
               onChange={(e) => engine.setDifficulty(Number(e.target.value))}
@@ -51,9 +50,9 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab })
                 color: '#fef08a',
                 border: '1px solid #eab308',
                 borderRadius: 6,
-                fontSize: 11,
+                fontSize: 'var(--fs-xs)',
                 fontWeight: 800,
-                padding: '1px 4px',
+                padding: '2px 6px',
               }}
             >
               {Array.from(
@@ -72,11 +71,11 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab })
               style={{
                 background: '#ca8a04',
                 border: 'none',
-                borderRadius: 5,
+                borderRadius: 6,
                 color: '#fffbeb',
-                fontSize: 10,
-                fontWeight: 800,
-                padding: '2px 6px',
+                fontSize: 'var(--fs-xs)',
+                fontWeight: 900,
+                padding: '3px 9px',
                 cursor: 'pointer',
               }}
             >
@@ -90,10 +89,9 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab })
           <div
             className="bf-pill"
             style={{
-              background: activeGuide.ready ? 'rgba(20, 83, 45, 0.92)' : 'rgba(17, 14, 30, 0.88)',
-              border: `1px solid ${activeGuide.ready ? '#4ade80' : 'rgba(251,191,36,0.45)'}`,
-              color: '#f8fafc',
-              fontSize: 10.5,
+              background: activeGuide.ready ? 'rgba(20, 83, 45, 0.94)' : 'rgba(18, 15, 34, 0.92)',
+              border: `1.5px solid ${activeGuide.ready ? '#4ade80' : 'rgba(250,204,21,0.58)'}`,
+              color: '#ffffff',
             }}
           >
             <span>{activeGuide.label}</span>
@@ -106,16 +104,16 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab })
                   border: '1px solid #86efac',
                   borderRadius: 6,
                   color: '#fff',
-                  fontSize: 10,
+                  fontSize: 'var(--fs-xs)',
                   fontWeight: 900,
-                  padding: '2px 7px',
+                  padding: '3px 9px',
                   cursor: 'pointer',
                 }}
               >
                 {activeGuide.reward}
               </button>
             ) : (
-              <span style={{ color: '#fde047', fontSize: 10 }}>{activeGuide.reward}</span>
+              <span style={{ color: '#fde047', fontWeight: 900 }}>{activeGuide.reward}</span>
             )}
           </div>
         )}
@@ -130,7 +128,7 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab })
 
         {state.activePig.active && (
           <div className="bf-pill bf-pill-pig">
-            <GameIcon name="gold_pig" size={16} />
+            <GameIcon name="gold_pig" size="var(--icon-sm)" />
             <span>
               无敌金猪 {engine.derived.pigStealMult}×暴富中！剩余 {state.activePig.remaining.toFixed(1)}s
             </span>
@@ -141,16 +139,15 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab })
           <div
             className="bf-pill"
             style={{
-              background: 'rgba(14, 12, 26, 0.9)',
-              border: `1px solid ${state.waveBannerColor}`,
-              color: '#f8fafc',
-              fontSize: 10,
-              gap: 6,
+              background: 'rgba(15, 13, 28, 0.94)',
+              border: `1.5px solid ${state.waveBannerColor}`,
+              color: '#ffffff',
+              gap: 8,
             }}
           >
             <span style={{ color: state.waveBannerColor, fontWeight: 900 }}>{state.waveBannerText}</span>
             {state.waveBannerSub && (
-              <span style={{ color: '#cbd5e1', fontSize: 9.5 }}>{state.waveBannerSub}</span>
+              <span style={{ color: '#e2e8f0' }}>{state.waveBannerSub}</span>
             )}
           </div>
         )}
@@ -169,14 +166,14 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab })
         const next = state.mine.level < GOLD_MINE_LEVELS.length ? GOLD_MINE_LEVELS[state.mine.level] : null;
         return (
           <div className="world-popover">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-              <span style={{ fontSize: 12, fontWeight: 800, color: '#fef08a' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <span className="card-title" style={{ color: '#fef08a' }}>
                 金矿 Lv.{state.mine.level} ({cur.label})
               </span>
               <button
                 type="button"
                 onClick={() => engine.dismissWorldSelection()}
-                style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', fontWeight: 800 }}
+                style={{ background: 'none', border: 'none', color: '#cbd5e1', cursor: 'pointer', fontSize: 'var(--fs-lg)', fontWeight: 800 }}
               >
                 ✕
               </button>
@@ -186,7 +183,7 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab })
               className={`df-btn ${next && state.gold >= next.cost ? 'df-btn-primary' : ''}`}
               disabled={!next || state.gold < next.cost}
               onClick={() => engine.upgradeGoldMine()}
-              style={{ width: '100%', fontSize: 11, padding: '5px 8px' }}
+              style={{ width: '100%' }}
             >
               {next ? `升级 Lv.${next.level} (${next.label}) · ${formatExactCost(next.cost)}` : '已满级 Lv.5'}
             </button>
@@ -198,23 +195,23 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab })
         const tower = state.towers[selected === 'tower1' ? 0 : 1];
         return (
           <div className="world-popover">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 5 }}>
-              <span style={{ fontSize: 12, fontWeight: 800, color: '#7dd3fc' }}>{tower.name}</span>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <span className="card-title" style={{ color: '#7dd3fc' }}>{tower.name}</span>
               <button
                 type="button"
                 onClick={() => engine.dismissWorldSelection()}
-                style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', fontWeight: 800 }}
+                style={{ background: 'none', border: 'none', color: '#cbd5e1', cursor: 'pointer', fontSize: 'var(--fs-lg)', fontWeight: 800 }}
               >
                 ✕
               </button>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <button
                 type="button"
                 className={`df-btn ${!tower.hasFrostAura && state.gold >= TOWER_FROST_AURA_COST ? 'df-btn-frost' : ''}`}
                 disabled={tower.hasFrostAura || state.gold < TOWER_FROST_AURA_COST}
                 onClick={() => engine.buyTowerSkill(tower.id, 'frost')}
-                style={{ width: '100%', fontSize: 10.5, padding: '5px 6px' }}
+                style={{ width: '100%' }}
               >
                 {tower.hasFrostAura ? '❄ 减速光环 (-45%) 已习得' : '❄ 减速光环 · 200万'}
               </button>
@@ -223,7 +220,7 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab })
                 className={`df-btn ${!tower.hasStormBolt && state.gold >= TOWER_STORM_BOLT_COST ? 'df-btn-primary' : ''}`}
                 disabled={tower.hasStormBolt || state.gold < TOWER_STORM_BOLT_COST}
                 onClick={() => engine.buyTowerSkill(tower.id, 'storm')}
-                style={{ width: '100%', fontSize: 10.5, padding: '5px 6px' }}
+                style={{ width: '100%' }}
               >
                 {tower.hasStormBolt ? '⚡ 风暴之锤 (2.5s晕) 已习得' : '⚡ 风暴之锤 · 200万'}
               </button>
@@ -235,17 +232,17 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab })
       {/* Victory / Defeat Full Summary Overlay */}
       {(state.phase === 'victory' || state.phase === 'defeat') && (
         <div className="modal-backdrop">
-          <div className="modal-card modal-wide" style={{ textAlign: 'center', maxWidth: 460 }}>
-            <div style={{ fontSize: 22, fontWeight: 900, color: state.phase === 'victory' ? '#fef08a' : '#f87171' }}>
+          <div className="modal-card modal-wide" style={{ textAlign: 'center', maxWidth: 540 }}>
+            <div style={{ fontSize: 'calc(24px * var(--ui-scale))', fontWeight: 900, color: state.phase === 'victory' ? '#fef08a' : '#f87171' }}>
               {state.phase === 'victory' ? '🏆 战役通关！' : '💀 防线失守'}
             </div>
-            <div style={{ fontSize: 12, color: '#cbd5e1', marginTop: 4 }}>
+            <div className="card-desc" style={{ marginTop: 6 }}>
               N{state.difficulty}×T{state.tierMult} · 第 {state.wave}/{state.maxWaves} 波 · 用时{' '}
               {formatTime(state.elapsedTime)}
             </div>
 
             {state.phase === 'victory' && state.activeTrials.length > 0 && (
-              <div style={{ fontSize: 11, color: '#4ade80', fontWeight: 800, marginTop: 4 }}>
+              <div style={{ fontSize: 'var(--fs-md)', color: '#4ade80', fontWeight: 800, marginTop: 6 }}>
                 ✦ 已点亮 {state.activeTrials.length} 件试炼圣器永久存档！
               </div>
             )}
@@ -253,11 +250,11 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab })
             <div
               className="grid-2"
               style={{
-                marginTop: 12,
+                marginTop: 14,
                 textAlign: 'left',
-                fontSize: 11.5,
-                background: 'rgba(10, 9, 18, 0.7)',
-                padding: 10,
+                fontSize: 'var(--fs-md)',
+                background: 'rgba(10, 9, 18, 0.78)',
+                padding: 12,
                 borderRadius: 10,
               }}
             >
@@ -283,7 +280,7 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab })
                   engine.enterArchivePlaza();
                   onEnterPlazaTab?.();
                 }}
-                style={{ width: '100%', marginTop: 12, padding: '10px', fontSize: 12.5 }}
+                style={{ width: '100%', marginTop: 14, padding: '10px 14px', fontSize: 'var(--fs-md)' }}
               >
                 🏛 进入中央广场挑战幻兽 (刷F4永久存档)
               </button>
@@ -293,7 +290,7 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab })
               type="button"
               className="df-btn df-btn-primary"
               onClick={() => engine.restart(state.difficulty)}
-              style={{ width: '100%', marginTop: 8, padding: '10px' }}
+              style={{ width: '100%', marginTop: 10, padding: '10px 14px', fontSize: 'var(--fs-md)' }}
             >
               再来一局 (N{state.difficulty})
             </button>

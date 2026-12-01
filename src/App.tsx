@@ -23,7 +23,19 @@ import { RoguelikePanel } from './ui/RoguelikePanel';
 import { SettingsModal } from './ui/SettingsModal';
 import { TechHubPanel, type TechSubTab } from './ui/TechHubPanel';
 import { ThiefPanel } from './ui/ThiefPanel';
-import { TopHud } from './ui/TopHud';
+import { TopHud, type UiFontSizeMode } from './ui/TopHud';
+
+const FONT_MODE_STORAGE_KEY = 'thief_gold_td_font_mode_v1';
+
+function readInitialFontMode(): UiFontSizeMode {
+  try {
+    const saved = localStorage.getItem(FONT_MODE_STORAGE_KEY);
+    if (saved === 'normal' || saved === 'large' || saved === 'xlarge') return saved;
+  } catch {
+    // Ignore storage restriction
+  }
+  return 'large';
+}
 
 const TAB_TITLES: Record<BottomTab, string> = {
   thief: '小偷面板 · 常驻光环 / 进化 / 词条',
@@ -60,6 +72,36 @@ export const App: React.FC = () => {
   const isAutoRotated = viewport.w < viewport.h;
   const isAutoRotatedRef = useRef(isAutoRotated);
   isAutoRotatedRef.current = isAutoRotated;
+
+  const [fontSizeMode, setFontSizeMode] = useState<UiFontSizeMode>(readInitialFontMode);
+  const cycleFontSize = () => {
+    setFontSizeMode((prev) => {
+      const next: UiFontSizeMode =
+        prev === 'normal' ? 'large' : prev === 'large' ? 'xlarge' : 'normal';
+      try {
+        localStorage.setItem(FONT_MODE_STORAGE_KEY, next);
+      } catch {
+        // Ignore storage error
+      }
+      return next;
+    });
+  };
+
+  const stageW = isAutoRotated ? viewport.h : viewport.w;
+  const stageH = isAutoRotated ? viewport.w : viewport.h;
+  const isDesktopStage = stageW >= 1100 && stageH >= 540;
+  const vpBaseScale = isDesktopStage
+    ? Math.min(1.42, Math.max(1.18, 1.12 + ((stageW - 1100) / 1460) * 0.3))
+    : 1.0;
+  const fontPrefMult =
+    fontSizeMode === 'normal'
+      ? isDesktopStage
+        ? 0.88
+        : 0.96
+      : fontSizeMode === 'xlarge'
+      ? 1.14
+      : 1.0;
+  const uiScale = Number((vpBaseScale * fontPrefMult).toFixed(3));
 
   const [activeTab, setActiveTab] = useState<BottomTab>('thief');
   const [techSubTab, setTechSubTab] = useState<TechSubTab>('attr');
@@ -256,11 +298,15 @@ export const App: React.FC = () => {
       <div
         className={`app-landscape-stage ${isAutoRotated ? 'auto-rotated' : ''}`}
         data-landscape-rotated={isAutoRotated ? 'true' : 'false'}
+        data-stage-size={isDesktopStage ? 'desktop' : 'mobile'}
+        style={{ '--ui-scale': uiScale } as React.CSSProperties}
       >
-        {/* Top Compact Single-Row Landscape HUD (~34-38px) */}
+        {/* Top Single-Row Landscape HUD */}
         <TopHud
           state={state}
           f4BadgeCount={badges.f4Count}
+          fontSizeMode={fontSizeMode}
+          onCycleFontSize={cycleFontSize}
           onCycleSpeed={() => engine.cycleSpeed()}
           onTogglePause={() => engine.togglePause()}
           onOpenGuide={() => setGuideOpen(true)}
@@ -269,7 +315,7 @@ export const App: React.FC = () => {
           onOpenHiddenStats={() => setHiddenStatsOpen(true)}
         />
 
-        {/* Main Landscape Split: Left Widescreen Battlefield (~56-58%) | Right 8-Tab Command Dock (~42-44%) */}
+        {/* Main Landscape Split: Left Battlefield (50-51%) | Right Command Dock (49-50%) */}
         <div className="landscape-body">
           {/* Left-Center Widescreen Battlefield Pane */}
           <section className="battlefield-pane">
@@ -294,8 +340,9 @@ export const App: React.FC = () => {
                 onClick={() => engine.triggerGoldPig()}
                 title="召唤无敌金猪 (Z) · 30秒30倍偷金"
               >
-                <GameIcon name="gold_pig" size={14} />
-                <span>金猪({state.challenges.pigCharges}/3)</span>
+                <GameIcon name="gold_pig" size="var(--icon-xs)" />
+                <span className="hud-desktop-only">金猪({state.challenges.pigCharges}/3)</span>
+                <span className="hud-mobile-only">猪{state.challenges.pigCharges}/3</span>
               </button>
 
               <button
@@ -304,8 +351,9 @@ export const App: React.FC = () => {
                 onClick={() => engine.evolveThief()}
                 title="潜能进化 (F) · 消耗木材+金币"
               >
-                <GameIcon name="evolve" size={14} />
-                <span>进化Lv.{state.thief.evoLevel}</span>
+                <GameIcon name="evolve" size="var(--icon-xs)" />
+                <span className="hud-desktop-only">进化Lv.{state.thief.evoLevel}</span>
+                <span className="hud-mobile-only">进{state.thief.evoLevel}</span>
               </button>
 
               <button
@@ -314,8 +362,9 @@ export const App: React.FC = () => {
                 onClick={() => engine.buyEquipBox('N')}
                 title={`金币抽装 · N级装备箱 (${formatExactCost(EQUIP_BUY_N_COST)}金)`}
               >
-                <GameIcon name="orb_verdant" size={14} />
-                <span>N箱2.5w</span>
+                <GameIcon name="orb_verdant" size="var(--icon-xs)" />
+                <span className="hud-desktop-only">N箱2.5w</span>
+                <span className="hud-mobile-only">N箱</span>
               </button>
 
               <button
@@ -324,8 +373,9 @@ export const App: React.FC = () => {
                 onClick={() => engine.buyEquipBox('R')}
                 title={`高阶抽装 · R级装备箱 (${formatExactCost(EQUIP_BUY_R_COST)}金)`}
               >
-                <GameIcon name="orb_omni" size={14} />
-                <span>R箱15w</span>
+                <GameIcon name="orb_omni" size="var(--icon-xs)" />
+                <span className="hud-desktop-only">R箱15w</span>
+                <span className="hud-mobile-only">R箱</span>
               </button>
 
               <button
@@ -343,12 +393,13 @@ export const App: React.FC = () => {
                 onClick={() => engine.mergeAllEquip()}
                 title="全装一键3合1 (快捷键 G)"
               >
-                <span>⚒ 全合(G)</span>
+                <span className="hud-desktop-only">⚒ 全合(G)</span>
+                <span className="hud-mobile-only">⚒全合</span>
               </button>
             </div>
           </section>
 
-          {/* Right Landscape Command Dock (~42-44%) */}
+          {/* Right Landscape Command Dock (49-50%) */}
           <aside className="command-dock">
             {/* Live "🎯 下一暴爽突破" One-Click Milestone Bar */}
             <MilestoneBar
@@ -359,7 +410,7 @@ export const App: React.FC = () => {
               }}
             />
 
-            {/* Compact 8-Tab Navigation Bar with Live Actionable Count Badges */}
+            {/* 8-Tab Navigation Bar with Live Actionable Count Badges */}
             <nav className="dock-tabs">
               <button
                 type="button"
@@ -369,7 +420,7 @@ export const App: React.FC = () => {
                 {renderTabBadge(badges.tabs.thief)}
                 <GameIcon
                   name={state.thief.evoLevel >= 6 || state.archiveHook.activeMaskSkin ? 'thief_evolved' : 'thief_base'}
-                  size={15}
+                  size="var(--icon-sm)"
                 />
                 <span>小偷</span>
               </button>
@@ -380,7 +431,7 @@ export const App: React.FC = () => {
                 onClick={() => setActiveTab('equip')}
               >
                 {renderTabBadge(badges.tabs.equip)}
-                <GameIcon name="orb_omni" size={15} />
+                <GameIcon name="orb_omni" size="var(--icon-sm)" />
                 <span>装备</span>
               </button>
 
@@ -390,7 +441,7 @@ export const App: React.FC = () => {
                 onClick={() => setActiveTab('challenge')}
               >
                 {renderTabBadge(badges.tabs.challenge)}
-                <GameIcon name="gold_pig" size={15} />
+                <GameIcon name="gold_pig" size="var(--icon-sm)" />
                 <span>挑战</span>
               </button>
 
@@ -400,7 +451,7 @@ export const App: React.FC = () => {
                 onClick={() => setActiveTab('tech')}
               >
                 {renderTabBadge(badges.tabs.tech)}
-                <GameIcon name="sword_divine" size={15} />
+                <GameIcon name="sword_divine" size="var(--icon-sm)" />
                 <span>科技</span>
               </button>
 
@@ -410,7 +461,7 @@ export const App: React.FC = () => {
                 onClick={() => setActiveTab('tianshu')}
               >
                 {renderTabBadge(badges.tabs.tianshu)}
-                <GameIcon name="crystal" size={15} />
+                <GameIcon name="crystal" size="var(--icon-sm)" />
                 <span>天书</span>
               </button>
 
@@ -420,7 +471,7 @@ export const App: React.FC = () => {
                 onClick={() => setActiveTab('gamble')}
               >
                 {renderTabBadge(badges.tabs.gamble)}
-                <GameIcon name="crimson_gem" size={15} />
+                <GameIcon name="crimson_gem" size="var(--icon-sm)" />
                 <span>肉鸽</span>
               </button>
 
@@ -430,7 +481,7 @@ export const App: React.FC = () => {
                 onClick={() => setActiveTab('defense')}
               >
                 {renderTabBadge(badges.tabs.defense)}
-                <GameIcon name="gold_mine" size={15} />
+                <GameIcon name="gold_mine" size="var(--icon-sm)" />
                 <span>城防</span>
               </button>
 
@@ -440,7 +491,7 @@ export const App: React.FC = () => {
                 onClick={() => setActiveTab('quests')}
               >
                 {renderTabBadge(badges.tabs.quests)}
-                <GameIcon name="evolve" size={15} />
+                <GameIcon name="evolve" size="var(--icon-sm)" />
                 <span>任务</span>
               </button>
             </nav>

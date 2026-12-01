@@ -78,18 +78,14 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div
-        className="modal-card modal-wide"
-        style={{ padding: '10px 12px' }}
-        onClick={(e) => e.stopPropagation()}
-      >
+      <div className="modal-card modal-wide" onClick={(e) => e.stopPropagation()}>
         {/* Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 8 }}>
           <div>
-            <div style={{ fontSize: 15, fontWeight: 900, color: '#fef08a' }}>
+            <div style={{ fontSize: 'var(--fs-xl)', fontWeight: 900, color: '#fef08a' }}>
               📜 F4 局外存档 · 荣耀与通行证
             </div>
-            <div style={{ fontSize: 10, color: '#cbd5e1' }}>
+            <div className="card-desc" style={{ marginTop: 2 }}>
               荣耀积分 <b style={{ color: '#fde047' }}>{meta.gloryPoints}</b> (三维+{glorySteps * 2}% · 攻击+{glorySteps}%) · 普通券{' '}
               <b style={{ color: '#7dd3fc' }}>{meta.normalTickets}</b> · 红券{' '}
               <b style={{ color: '#fca5a5' }}>{meta.redTickets}</b>
@@ -98,14 +94,14 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
           <button
             type="button"
             onClick={onClose}
-            style={{ background: 'none', border: 'none', color: '#94a3b8', fontSize: 16, cursor: 'pointer' }}
+            style={{ background: 'none', border: 'none', color: '#cbd5e1', fontSize: 'var(--fs-xl)', cursor: 'pointer', fontWeight: 800 }}
           >
             ✕
           </button>
         </div>
 
         {/* 4 Sub-tabs */}
-        <div className="subtab-bar" style={{ marginBottom: 8 }}>
+        <div className="subtab-bar" style={{ marginBottom: 10 }}>
           {(
             [
               ['gacha', '十连抽卡'],
@@ -128,14 +124,14 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
         {statusMsg && (
           <div
             style={{
-              background: 'rgba(133,77,14,0.35)',
-              border: '1px solid rgba(250,204,21,0.55)',
+              background: 'rgba(133,77,14,0.45)',
+              border: '1.5px solid rgba(250,204,21,0.7)',
               color: '#fef08a',
-              borderRadius: 8,
-              padding: '5px 8px',
-              fontSize: 10.5,
-              fontWeight: 700,
-              marginBottom: 8,
+              borderRadius: 9,
+              padding: '7px 11px',
+              fontSize: 'var(--fs-sm)',
+              fontWeight: 800,
+              marginBottom: 10,
             }}
           >
             {statusMsg}
@@ -144,18 +140,18 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
 
         {/* TAB 1: SSR / UR Gacha Hall + Collection + Glory */}
         {tab === 'gacha' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div className="panel-stack">
             <div className="grid-2">
               <div className="df-card" style={{ borderColor: '#38bdf8' }}>
-                <div style={{ fontSize: 11.5, fontWeight: 900, color: '#7dd3fc' }}>普通宝库 (10连必SSR)</div>
-                <div style={{ fontSize: 9.5, color: '#cbd5e1' }}>
+                <div className="card-title" style={{ color: '#7dd3fc' }}>普通宝库 (10连必SSR)</div>
+                <div className="card-desc">
                   持有普通券: <b>{meta.normalTickets}</b> · 保底 {meta.normalPityCounter}/10
                 </div>
-                <div style={{ display: 'flex', gap: 4, marginTop: 4 }}>
+                <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
                   <button
                     type="button"
                     className="df-btn df-btn-frost"
-                    style={{ flex: 1, fontSize: 10, padding: '4px 4px' }}
+                    style={{ flex: 1 }}
                     onClick={() => doPull('normal', 1)}
                   >
                     单抽×1
@@ -163,7 +159,7 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
                   <button
                     type="button"
                     className="df-btn df-btn-primary"
-                    style={{ flex: 1, fontSize: 10, padding: '4px 4px' }}
+                    style={{ flex: 1 }}
                     onClick={() => doPull('normal', 10)}
                   >
                     十连×10
@@ -171,16 +167,16 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
                 </div>
               </div>
 
-              <div className="df-card" style={{ borderColor: '#f87171', background: 'linear-gradient(180deg, rgba(127,29,29,0.45), #16101c)' }}>
-                <div style={{ fontSize: 11.5, fontWeight: 900, color: '#fca5a5' }}>红券UR池 (首十连必UR!)</div>
-                <div style={{ fontSize: 9.5, color: '#fecaca' }}>
+              <div className="df-card" style={{ borderColor: '#f87171', background: 'linear-gradient(180deg, rgba(127,29,29,0.52), #181122)' }}>
+                <div className="card-title" style={{ color: '#fca5a5' }}>红券UR池 (首十连必UR!)</div>
+                <div className="card-desc" style={{ color: '#fecaca' }}>
                   持有红券: <b>{meta.redTickets}</b> · 碎片 {meta.redShards}/3
                 </div>
-                <div style={{ display: 'flex', gap: 4, marginTop: 4 }}>
+                <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
                   <button
                     type="button"
                     className="df-btn"
-                    style={{ flex: 1, fontSize: 10, padding: '4px 4px', borderColor: '#f87171' }}
+                    style={{ flex: 1, borderColor: '#f87171' }}
                     onClick={() => doPull('red', 1)}
                   >
                     红单抽×1
@@ -188,7 +184,7 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
                   <button
                     type="button"
                     className="df-btn df-btn-primary"
-                    style={{ flex: 1, fontSize: 10, padding: '4px 4px', borderColor: '#fca5a5' }}
+                    style={{ flex: 1, borderColor: '#fca5a5' }}
                     onClick={() => doPull('red', 10)}
                   >
                     红十连×10
@@ -198,11 +194,11 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
             </div>
 
             {pullResults.length > 0 && (
-              <div className="df-card" style={{ borderColor: '#facc15', padding: 6 }}>
-                <div style={{ fontSize: 10.5, fontWeight: 800, color: '#fef08a', marginBottom: 4 }}>
+              <div className="df-card" style={{ borderColor: '#facc15' }}>
+                <div className="card-title" style={{ color: '#fef08a', marginBottom: 4 }}>
                   ✨ 本次抽卡结果（重复自动折算荣耀积分）
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 4 }}>
+                <div className="grid-5">
                   {pullResults.map((r, i) => {
                     const gv = GLORY_VALUES[r.item.rarity];
                     return (
@@ -210,17 +206,17 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
                         key={i}
                         style={{
                           background: gv.bg,
-                          border: `1px solid ${gv.color}`,
-                          borderRadius: 6,
-                          padding: '3px 2px',
+                          border: `1.5px solid ${gv.color}`,
+                          borderRadius: 8,
+                          padding: '6px 4px',
                           textAlign: 'center',
                         }}
                       >
-                        <div style={{ fontSize: 8.5, fontWeight: 900, color: gv.color }}>{r.item.rarity}</div>
-                        <div style={{ fontSize: 9, fontWeight: 800, color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        <div style={{ fontSize: 'var(--fs-xs)', fontWeight: 900, color: gv.color }}>{r.item.rarity}</div>
+                        <div style={{ fontSize: 'var(--fs-sm)', fontWeight: 800, color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                           {r.item.name}
                         </div>
-                        <div style={{ fontSize: 8, color: r.isNew ? '#4ade80' : '#fde047' }}>
+                        <div style={{ fontSize: 'var(--fs-xs)', fontWeight: 700, color: r.isNew ? '#4ade80' : '#fde047' }}>
                           {r.isNew ? 'NEW' : '重复'}+{r.gloryAdded}
                         </div>
                       </div>
@@ -243,24 +239,23 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
                     key={item.id}
                     className="df-card"
                     style={{
-                      opacity: owned > 0 ? 1 : 0.45,
-                      borderColor: owned > 0 ? gv.color : 'rgba(148,163,184,0.16)',
+                      opacity: owned > 0 ? 1 : 0.65,
+                      borderColor: owned > 0 ? gv.color : 'rgba(148,163,184,0.28)',
                       background: owned > 0 ? gv.bg : undefined,
-                      padding: '5px 6px',
                     }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                      <GameIcon name={item.iconKey} size={18} />
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <GameIcon name={item.iconKey} size="var(--icon-md)" />
                       <div style={{ minWidth: 0, flex: 1 }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <span style={{ fontSize: 10.5, fontWeight: 800, color: gv.color }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+                          <span className="card-title" style={{ color: gv.color }}>
                             [{item.rarity}] {item.name}
                           </span>
-                          <span style={{ fontSize: 9, color: '#cbd5e1' }}>
+                          <span className="card-sub" style={{ fontWeight: 800 }}>
                             {owned > 0 ? `×${owned}` : '未获'}
                           </span>
                         </div>
-                        <div style={{ fontSize: 9, color: '#e2e8f0' }}>{item.bonusText}</div>
+                        <div className="card-desc">{item.bonusText}</div>
                       </div>
                     </div>
                   </div>
@@ -270,17 +265,17 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
           </div>
         )}
 
-        {/* TAB 2: Phantom Beasts (8/day Cap) & 6 Sacred Relics & Endless */}
+        {/* TAB 2: Phantom Beasts & 6 Sacred Relics */}
         {tab === 'beasts' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-            <div className="df-card" style={{ borderColor: 'rgba(250,204,21,0.4)', padding: '6px 8px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, fontWeight: 800 }}>
+          <div className="panel-stack">
+            <div className="df-card" style={{ borderColor: 'rgba(250,204,21,0.5)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, fontSize: 'var(--fs-md)', fontWeight: 800 }}>
                 <span style={{ color: '#fef08a' }}>
                   首通记录: {meta.firstClears.length > 0 ? meta.firstClears.map((n) => `N${n}`).join(', ') : '暂无'}
                 </span>
-                <span style={{ color: '#c084fc' }}>无尽最高: {meta.endlessBestFloor}/100层</span>
+                <span style={{ color: '#d8b4fe' }}>无尽最高: {meta.endlessBestFloor}/100层</span>
               </div>
-              <div style={{ fontSize: 9.5, color: '#cbd5e1', marginTop: 2 }}>
+              <div className="card-desc" style={{ marginTop: 3 }}>
                 总存档增益: 基础攻+{bonuses.bonusBaseAtk} · 秒攻+{bonuses.bonusAtkPerSec.toFixed(1)} · 偷金+{Math.round(bonuses.bonusGoldPct * 100)}% · 普攻偷金+{bonuses.bonusFixedGoldSteal}
               </div>
             </div>
@@ -288,20 +283,20 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
             <div className="section-label">
               <span>幻兽 BOSS 永久存档（第40波通关后进中央广场挑战 · 每日上限8次）</span>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
               {PHANTOM_BEASTS.map((b) => {
                 const rec = meta.beasts[b.id];
                 return (
-                  <div key={b.id} className="df-card" style={{ padding: '6px 8px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontSize: 11.5, fontWeight: 800, color: '#7dd3fc' }}>
-                        {b.name} <span style={{ fontSize: 9.5, color: '#94a3b8' }}>(推荐N{b.unlockN}+)</span>
+                  <div key={b.id} className="df-card">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <span className="card-title" style={{ color: '#7dd3fc' }}>
+                        {b.name} <span className="card-sub">(推荐N{b.unlockN}+)</span>
                       </span>
                       <span className="badge-mini" style={{ background: '#0c4a6e', color: '#bae6fd' }}>
                         今日 {rec.todayKills}/{b.dailyCap} · 累计 {rec.totalKills}
                       </span>
                     </div>
-                    <div style={{ fontSize: 9.5, color: '#fde047' }}>{b.bonusDesc}</div>
+                    <div className="card-desc" style={{ color: '#fde047' }}>{b.bonusDesc}</div>
                   </div>
                 );
               })}
@@ -318,19 +313,18 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
                     key={t.id}
                     className="df-card"
                     style={{
-                      opacity: unlocked ? 1 : 0.45,
-                      borderColor: unlocked ? '#facc15' : 'rgba(148,163,184,0.18)',
-                      padding: '5px 7px',
+                      opacity: unlocked ? 1 : 0.68,
+                      borderColor: unlocked ? '#facc15' : 'rgba(148,163,184,0.28)',
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontSize: 11, fontWeight: 800, color: unlocked ? '#fef08a' : '#94a3b8' }}>
+                      <span className="card-title" style={{ color: unlocked ? '#fef08a' : '#cbd5e1' }}>
                         {unlocked ? '✦ ' : '🔒 '}
                         {t.relicName}
                       </span>
-                      <span style={{ fontSize: 9, color: '#cbd5e1' }}>试炼{t.num}</span>
+                      <span className="card-sub">试炼{t.num}</span>
                     </div>
-                    <div style={{ fontSize: 9.5, color: '#4ade80' }}>{t.relicBonus}</div>
+                    <div className="card-desc" style={{ color: '#4ade80' }}>{t.relicBonus}</div>
                   </div>
                 );
               })}
@@ -338,16 +332,14 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
           </div>
         )}
 
-        {/* TAB 3: Daily / Weekly Quests, 6-Day Sign-In, S1 Battle Pass Lv.1~30 */}
+        {/* TAB 3: Daily / Weekly Quests, 6-Day Sign-In, S1 Battle Pass */}
         {tab === 'quests' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-            {/* 6-Day Sign-In */}
-            <div className="section-label" style={{ marginTop: 0 }}>
+          <div className="panel-stack">
+            <div className="section-label">
               <span>6日迎新签到 (共送 40普通券 + 5红券)</span>
               <button
                 type="button"
                 className="df-btn df-btn-primary"
-                style={{ fontSize: 10, padding: '2px 8px' }}
                 onClick={() => {
                   const res = metaStore.claimSignIn();
                   setStatusMsg(res.msg);
@@ -358,7 +350,7 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
                 立即签到 ({meta.signInDay}/6)
               </button>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 3 }}>
+            <div className="grid-6-cards">
               {SIGN_IN_REWARDS.map((sr) => {
                 const claimed = meta.signInDay >= sr.day;
                 return (
@@ -366,16 +358,16 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
                     key={sr.day}
                     className="df-card"
                     style={{
-                      padding: '4px 2px',
                       alignItems: 'center',
-                      borderColor: claimed ? '#4ade80' : 'rgba(250,204,21,0.35)',
-                      opacity: claimed ? 0.65 : 1,
+                      textAlign: 'center',
+                      borderColor: claimed ? '#4ade80' : 'rgba(250,204,21,0.45)',
+                      opacity: claimed ? 0.72 : 1,
                     }}
                   >
-                    <span style={{ fontSize: 9, fontWeight: 800, color: '#fde047' }}>第{sr.day}天</span>
-                    <span style={{ fontSize: 8.5, color: '#7dd3fc' }}>普×{sr.normalTickets}</span>
-                    {sr.redTickets > 0 && <span style={{ fontSize: 8.5, color: '#fca5a5' }}>红×{sr.redTickets}</span>}
-                    <span style={{ fontSize: 8, color: claimed ? '#4ade80' : '#94a3b8' }}>
+                    <span style={{ fontSize: 'var(--fs-sm)', fontWeight: 900, color: '#fde047' }}>第{sr.day}天</span>
+                    <span style={{ fontSize: 'var(--fs-xs)', fontWeight: 800, color: '#7dd3fc' }}>普×{sr.normalTickets}</span>
+                    {sr.redTickets > 0 && <span style={{ fontSize: 'var(--fs-xs)', fontWeight: 800, color: '#fca5a5' }}>红×{sr.redTickets}</span>}
+                    <span style={{ fontSize: 'var(--fs-xs)', fontWeight: 800, color: claimed ? '#4ade80' : '#cbd5e1' }}>
                       {claimed ? '已领' : '待领'}
                     </span>
                   </div>
@@ -383,7 +375,6 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
               })}
             </div>
 
-            {/* Daily Quests */}
             <div className="section-label">
               <span>每日任务（零点刷新 · 保底白嫖10连）</span>
             </div>
@@ -399,17 +390,16 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
               <div
                 key={id}
                 className="df-card"
-                style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: '5px 8px' }}
+                style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}
               >
                 <div>
-                  <div style={{ fontSize: 11, fontWeight: 800 }}>{title}</div>
-                  <div style={{ fontSize: 9.5, color: '#fde047' }}>{reward}</div>
+                  <div className="card-title">{title}</div>
+                  <div style={{ fontSize: 'var(--fs-sm)', color: '#fde047', fontWeight: 700 }}>{reward}</div>
                 </div>
                 <button
                   type="button"
                   className={`df-btn ${ready && !claimed ? 'df-btn-primary' : ''}`}
                   disabled={!ready || claimed}
-                  style={{ fontSize: 10, padding: '4px 8px' }}
                   onClick={() => {
                     const res = metaStore.claimDaily(id);
                     setStatusMsg(res.msg);
@@ -422,7 +412,6 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
               </div>
             ))}
 
-            {/* Weekly Quests */}
             <div className="section-label">
               <span>每周任务（核心产出红色UR抽奖券）</span>
             </div>
@@ -435,17 +424,16 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
               <div
                 key={id}
                 className="df-card"
-                style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: '5px 8px' }}
+                style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}
               >
                 <div>
-                  <div style={{ fontSize: 11, fontWeight: 800 }}>{title}</div>
-                  <div style={{ fontSize: 9.5, color: '#fca5a5' }}>{reward}</div>
+                  <div className="card-title">{title}</div>
+                  <div style={{ fontSize: 'var(--fs-sm)', color: '#fca5a5', fontWeight: 700 }}>{reward}</div>
                 </div>
                 <button
                   type="button"
                   className={`df-btn ${ready && !claimed ? 'df-btn-primary' : ''}`}
                   disabled={!ready || claimed}
-                  style={{ fontSize: 10, padding: '4px 8px' }}
                   onClick={() => {
                     const res = metaStore.claimWeekly(id);
                     setStatusMsg(res.msg);
@@ -458,12 +446,11 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
               </div>
             ))}
 
-            {/* S1 Battle Pass Lv.1~30 */}
             <div className="section-label">
               <span>S1 赛季通行证 (Lv.{bpLv}/30 · XP {meta.bpXp % 100}/100)</span>
               <span style={{ color: '#4ade80' }}>Lv.10普攻得木+1 · Lv.15假面</span>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(10, minmax(0, 1fr))', gap: 3 }}>
+            <div className="grid-bp">
               {Array.from({ length: 30 }, (_, i) => i + 1).map((lv) => {
                 const reached = bpLv >= lv;
                 const claimed = meta.bpClaimedLevels.includes(lv);
@@ -485,15 +472,17 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
                       refresh();
                     }}
                     style={{
-                      padding: '3px 2px',
+                      padding: '6px 4px',
                       alignItems: 'center',
-                      opacity: claimed ? 0.45 : reached ? 1 : 0.4,
-                      borderColor:
-                        lv === 10 || lv === 15 || lv === 30 ? '#facc15' : undefined,
+                      textAlign: 'center',
+                      opacity: claimed ? 0.58 : reached ? 1 : 0.65,
+                      borderColor: lv === 10 || lv === 15 || lv === 30 ? '#facc15' : undefined,
                     }}
                   >
-                    <span style={{ fontSize: 8.5, fontWeight: 800, color: '#fef08a' }}>Lv.{lv}</span>
-                    <span style={{ fontSize: 8, color: lv % 5 === 0 ? '#fca5a5' : '#7dd3fc' }}>{milestone}</span>
+                    <span style={{ fontSize: 'var(--fs-xs)', fontWeight: 900, color: '#fef08a' }}>Lv.{lv}</span>
+                    <span style={{ fontSize: 'var(--fs-xs)', fontWeight: 700, color: lv % 5 === 0 ? '#fca5a5' : '#7dd3fc' }}>
+                      {milestone}
+                    </span>
                   </button>
                 );
               })}
@@ -503,11 +492,11 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
 
         {/* TAB 4: Gift Codes, Skins/Auras & Save Management */}
         {tab === 'codes' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <div className="section-label" style={{ marginTop: 0 }}>
+          <div className="panel-stack">
+            <div className="section-label">
               <span>官方福利礼包码</span>
             </div>
-            <div style={{ display: 'flex', gap: 6 }}>
+            <div style={{ display: 'flex', gap: 8 }}>
               <input
                 type="text"
                 value={codeInput}
@@ -516,11 +505,11 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
                 style={{
                   flex: 1,
                   background: '#0d0b16',
-                  border: '1px solid rgba(251,191,36,0.45)',
-                  borderRadius: 8,
-                  padding: '6px 8px',
+                  border: '1.5px solid rgba(251,191,36,0.55)',
+                  borderRadius: 9,
+                  padding: '8px 12px',
                   color: '#fef08a',
-                  fontSize: 12,
+                  fontSize: 'var(--fs-md)',
                 }}
               />
               <button
@@ -531,7 +520,7 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
                 兑换
               </button>
             </div>
-            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {(['xttj666', 'xttj888', 'xttjtd'] as const).map((c) => {
                 const used = meta.redeemedCodes.includes(c);
                 return (
@@ -540,7 +529,6 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
                     type="button"
                     className={`df-btn ${!used ? 'df-btn-frost' : ''}`}
                     disabled={used}
-                    style={{ fontSize: 10, padding: '3px 8px' }}
                     onClick={() => handleRedeem(c)}
                   >
                     {c} {c === 'xttj888' ? '(冰蓝星阵)' : ''} {used ? '✓已领' : '一键兑换'}
@@ -552,9 +540,9 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
             <div className="section-label">
               <span>外观皮肤与脚底光环</span>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-              <label className="df-card" style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: 11, fontWeight: 700, color: '#7dd3fc' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+              <label className="df-card" style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }}>
+                <span className="card-title" style={{ color: '#7dd3fc' }}>
                   ❄ 冰蓝星阵脚底光环 {meta.unlockedIceAura ? '(已解锁)' : '(兑换 xttj888 解锁)'}
                 </span>
                 <input
@@ -566,12 +554,12 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
                     engine.syncArchiveBonuses();
                     refresh();
                   }}
-                  style={{ accentColor: '#38bdf8' }}
+                  style={{ accentColor: '#38bdf8', width: 18, height: 18 }}
                 />
               </label>
 
-              <label className="df-card" style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: 11, fontWeight: 700, color: '#fde047' }}>
+              <label className="df-card" style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }}>
+                <span className="card-title" style={{ color: '#fde047' }}>
                   🎭 暗金羽冠假面皮肤 {bpLv >= 15 ? '(已解锁)' : `(通行证Lv.15解锁 · 当前Lv.${bpLv})`}
                 </span>
                 <input
@@ -583,12 +571,12 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
                     engine.syncArchiveBonuses();
                     refresh();
                   }}
-                  style={{ accentColor: '#fbbf24' }}
+                  style={{ accentColor: '#fbbf24', width: 18, height: 18 }}
                 />
               </label>
 
-              <label className="df-card" style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: 11, fontWeight: 700, color: '#facc15' }}>
+              <label className="df-card" style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }}>
+                <span className="card-title" style={{ color: '#facc15' }}>
                   ✦ S1 绝版暗金光环 {bpLv >= 30 ? '(已解锁)' : `(通行证Lv.30解锁)`}
                 </span>
                 <input
@@ -600,7 +588,7 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
                     engine.syncArchiveBonuses();
                     refresh();
                   }}
-                  style={{ accentColor: '#fbbf24' }}
+                  style={{ accentColor: '#fbbf24', width: 18, height: 18 }}
                 />
               </label>
             </div>
@@ -612,7 +600,6 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
               <button
                 type="button"
                 className="df-btn df-btn-frost"
-                style={{ fontSize: 10, padding: '6px 4px' }}
                 onClick={() => {
                   setJsonText(metaStore.exportJson());
                   setShowJson(true);
@@ -624,7 +611,6 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
               <button
                 type="button"
                 className="df-btn"
-                style={{ fontSize: 10, padding: '6px 4px' }}
                 onClick={() => {
                   setShowJson((v) => !v);
                 }}
@@ -634,7 +620,7 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
               <button
                 type="button"
                 className="df-btn"
-                style={{ fontSize: 10, padding: '6px 4px', borderColor: '#f87171', color: '#fecaca' }}
+                style={{ borderColor: '#f87171', color: '#fecaca' }}
                 onClick={() => {
                   metaStore.resetSave();
                   engine.syncArchiveBonuses();
@@ -647,7 +633,7 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
             </div>
 
             {showJson && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
                 <textarea
                   value={jsonText}
                   onChange={(e) => setJsonText(e.target.value)}
@@ -656,18 +642,17 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
                   style={{
                     width: '100%',
                     background: '#09080f',
-                    border: '1px solid rgba(148,163,184,0.35)',
-                    borderRadius: 8,
-                    color: '#cbd5e1',
-                    fontSize: 10,
-                    padding: 6,
+                    border: '1.5px solid rgba(148,163,184,0.45)',
+                    borderRadius: 9,
+                    color: '#e2e8f0',
+                    fontSize: 'var(--fs-xs)',
+                    padding: 8,
                     fontFamily: 'monospace',
                   }}
                 />
                 <button
                   type="button"
                   className="df-btn df-btn-primary"
-                  style={{ fontSize: 11 }}
                   onClick={() => {
                     const res = metaStore.importJson(jsonText);
                     setStatusMsg(res.msg);

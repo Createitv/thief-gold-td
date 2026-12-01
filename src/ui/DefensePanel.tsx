@@ -24,24 +24,24 @@ export const DefensePanel: React.FC<Props> = ({ engine, onQuickJump }) => {
   const canUpgradeMine = nextMine !== null && state.gold >= nextMine.cost;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+    <div className="panel-stack">
       {/* Upgradable Gold Mine */}
-      <div className="df-card" style={{ borderColor: 'rgba(251, 191, 36, 0.45)', padding: '8px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-          <GameIcon name="gold_mine" size={44} />
+      <div className="df-card" style={{ borderColor: 'rgba(250, 204, 21, 0.55)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <GameIcon name="gold_mine" size="var(--icon-xl)" />
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: 12.5, fontWeight: 800, color: '#fef08a' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 'var(--fs-lg)', fontWeight: 900, color: '#fef08a' }}>
                 可升级金矿 · Lv.{mine.level}/5
               </span>
-              <span className="badge-mini" style={{ background: '#422006', color: '#fde047' }}>
+              <span className="badge-mini" style={{ background: '#422006', color: '#fde047', border: '1px solid #eab308' }}>
                 偷金率 {curMine.label}
               </span>
             </div>
-            <div style={{ fontSize: 10, color: '#cbd5e1', marginTop: 2 }}>
+            <div className="card-desc" style={{ marginTop: 3 }}>
               无限血量常驻目标 · 当前单刀矿金 <b style={{ color: '#fde047' }}>{formatNumber(derived.goldStealMine)}</b>
             </div>
-            <div style={{ fontSize: 9.5, color: '#94a3b8', marginTop: 2 }}>
+            <div className="card-sub" style={{ marginTop: 2 }}>
               Lv.1(100%) → Lv.2(50万/110%) → Lv.3(200万/120%) → Lv.4(800万/130%) → Lv.5(3000万/150%)
             </div>
           </div>
@@ -52,7 +52,7 @@ export const DefensePanel: React.FC<Props> = ({ engine, onQuickJump }) => {
           className={`df-btn ${canUpgradeMine ? 'df-btn-primary' : ''}`}
           disabled={!canUpgradeMine}
           onClick={() => engine.upgradeGoldMine()}
-          style={{ marginTop: 6, width: '100%' }}
+          style={{ marginTop: 4, width: '100%' }}
         >
           {nextMine
             ? `升级至 Lv.${nextMine.level} (${nextMine.label}) · 消耗 ${formatExactCost(nextMine.cost)} 金币`
@@ -63,7 +63,7 @@ export const DefensePanel: React.FC<Props> = ({ engine, onQuickJump }) => {
       {/* 2 Guard Arrow Towers */}
       <div className="section-label">
         <span>2 座固定防御箭塔（控场杀BOSS核心）</span>
-        <span style={{ color: '#38bdf8' }}>双塔交替风暴锤眩晕</span>
+        <span style={{ color: '#7dd3fc' }}>双塔交替风暴锤眩晕</span>
       </div>
 
       <div className="grid-2">
@@ -71,12 +71,12 @@ export const DefensePanel: React.FC<Props> = ({ engine, onQuickJump }) => {
           const canFrost = !tower.hasFrostAura && state.gold >= TOWER_FROST_AURA_COST;
           const canStorm = !tower.hasStormBolt && state.gold >= TOWER_STORM_BOLT_COST;
           return (
-            <div key={tower.id} className="df-card" style={{ padding: '7px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                <GameIcon name="arrow_tower" size={30} />
+            <div key={tower.id} className="df-card">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 4 }}>
+                <GameIcon name="arrow_tower" size="var(--icon-lg)" />
                 <div>
-                  <div style={{ fontSize: 11.5, fontWeight: 800, color: '#f8fafc' }}>{tower.name}</div>
-                  <div style={{ fontSize: 9.5, color: '#94a3b8' }}>
+                  <div className="card-title">{tower.name}</div>
+                  <div className="card-sub">
                     {tower.hasFrostAura ? '❄减速' : '未减速'} ·{' '}
                     {tower.hasStormBolt ? '⚡风暴锤' : '未眩晕'}
                   </div>
@@ -88,9 +88,9 @@ export const DefensePanel: React.FC<Props> = ({ engine, onQuickJump }) => {
                 className={`df-btn ${tower.hasFrostAura ? '' : canFrost ? 'df-btn-frost' : ''}`}
                 disabled={tower.hasFrostAura || !canFrost}
                 onClick={() => engine.buyTowerSkill(tower.id, 'frost')}
-                style={{ width: '100%', padding: '5px 6px', fontSize: 10.5, marginBottom: 4 }}
+                style={{ width: '100%' }}
               >
-                <GameIcon name="frost" size={14} />
+                <GameIcon name="frost" size="var(--icon-xs)" />
                 {tower.hasFrostAura ? '减速光环 (-45%) 已习得' : '减速光环 · 200万金'}
               </button>
 
@@ -99,9 +99,9 @@ export const DefensePanel: React.FC<Props> = ({ engine, onQuickJump }) => {
                 className={`df-btn ${tower.hasStormBolt ? '' : canStorm ? 'df-btn-primary' : ''}`}
                 disabled={tower.hasStormBolt || !canStorm}
                 onClick={() => engine.buyTowerSkill(tower.id, 'storm')}
-                style={{ width: '100%', padding: '5px 6px', fontSize: 10.5 }}
+                style={{ width: '100%' }}
               >
-                <GameIcon name="storm" size={14} />
+                <GameIcon name="storm" size="var(--icon-xs)" />
                 {tower.hasStormBolt ? '风暴之锤 (2.5s晕) 已习得' : '风暴之锤 · 200万金'}
               </button>
             </div>
@@ -130,12 +130,11 @@ export const DefensePanel: React.FC<Props> = ({ engine, onQuickJump }) => {
             style={{
               alignItems: 'center',
               textAlign: 'center',
-              padding: '6px 4px',
             }}
           >
-            <GameIcon name={b.icon} size={22} />
-            <div style={{ fontSize: 10.5, fontWeight: 800, color: '#fef08a' }}>{b.name}</div>
-            <div style={{ fontSize: 8.5, color: '#cbd5e1' }}>{b.desc}</div>
+            <GameIcon name={b.icon} size="var(--icon-lg)" />
+            <div className="card-title" style={{ color: '#fef08a' }}>{b.name}</div>
+            <div className="card-desc">{b.desc}</div>
           </button>
         ))}
       </div>

@@ -54,14 +54,14 @@ export const GuideModal: React.FC<Props> = ({ engine, onClose }) => {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-card modal-wide" onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-          <span style={{ fontSize: 14, fontWeight: 900, color: '#fef08a' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+          <span style={{ fontSize: 'var(--fs-xl)', fontWeight: 900, color: '#fef08a' }}>
             📖 新手指引与横屏快捷操作
           </span>
           <button
             type="button"
             onClick={onClose}
-            style={{ background: 'none', border: 'none', color: '#94a3b8', fontSize: 16, cursor: 'pointer' }}
+            style={{ background: 'none', border: 'none', color: '#cbd5e1', fontSize: 'var(--fs-xl)', cursor: 'pointer', fontWeight: 800 }}
           >
             ✕
           </button>
@@ -69,10 +69,10 @@ export const GuideModal: React.FC<Props> = ({ engine, onClose }) => {
 
         <div className="modal-split-2">
           <div>
-            <div className="section-label" style={{ marginTop: 0 }}>
+            <div className="section-label">
               <span>四步开荒引导（领奖凑首抽十连SSR）</span>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
               {steps.map((s) => (
                 <div
                   key={s.step}
@@ -81,21 +81,20 @@ export const GuideModal: React.FC<Props> = ({ engine, onClose }) => {
                     flexDirection: 'row',
                     justifyContent: 'space-between',
                     alignItems: 'center',
-                    gap: 6,
-                    padding: '5px 7px',
+                    gap: 8,
                     borderColor: s.done && !s.claimed ? '#4ade80' : undefined,
-                    opacity: s.claimed ? 0.6 : 1,
+                    opacity: s.claimed ? 0.65 : 1,
                   }}
                 >
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 10.5, fontWeight: 800, color: '#fef08a' }}>{s.title}</div>
-                    <div style={{ fontSize: 9.2, color: '#cbd5e1' }}>{s.desc}</div>
+                    <div className="card-title" style={{ color: '#fef08a' }}>{s.title}</div>
+                    <div className="card-desc">{s.desc}</div>
                   </div>
                   <button
                     type="button"
                     className={`df-btn ${s.done && !s.claimed ? 'df-btn-primary' : ''}`}
                     disabled={!s.done || s.claimed}
-                    style={{ fontSize: 9.5, padding: '3px 7px', flexShrink: 0 }}
+                    style={{ flexShrink: 0 }}
                     onClick={() => engine.claimBeginnerStep(s.step)}
                   >
                     {s.claimed ? '已领' : s.done ? `领${s.reward}` : s.reward}
@@ -105,22 +104,22 @@ export const GuideModal: React.FC<Props> = ({ engine, onClose }) => {
             </div>
           </div>
 
-          <div>
-            <div className="section-label" style={{ marginTop: 0 }}>
+          <div className="panel-stack">
+            <div className="section-label">
               <span>老手核心精算口诀</span>
             </div>
-            <div className="df-card" style={{ gap: 4, fontSize: 10, color: '#e2e8f0', lineHeight: 1.45 }}>
+            <div className="df-card card-desc" style={{ gap: 6, lineHeight: 1.55 }}>
               <div>• <b style={{ color: '#fde047' }}>两道价格断崖</b>：白字攻击第31级×4倍价；攻速第21级跳800万/级，及时切高档科技！</div>
-              <div>• <b style={{ color: '#fb7185' }}>破甲机制</b>：怪物护甲仅减白字普攻，敏捷物理波 / 智力法术波 / 天书 <b>100%无视护甲</b>！</div>
+              <div>• <b style={{ color: '#fda4af' }}>破甲机制</b>：怪物护甲仅减白字普攻，敏捷物理波 / 智力法术波 / 天书 <b>100%无视护甲</b>！</div>
               <div>• <b style={{ color: '#4ade80' }}>战略放跑BOSS</b>：基地32血，阶段BOSS扣10血，满血可放跑3只保经济（第40波必杀）。</div>
-              <div>• <b style={{ color: '#c084fc' }}>三猪点圣流</b>：12分钟宝物没出3倍金点「放弃+1重Roll」，存满3猪爆发攒1000兆点圣！</div>
+              <div>• <b style={{ color: '#d8b4fe' }}>三猪点圣流</b>：12分钟宝物没出3倍金点「放弃+1重Roll」，存满3猪爆发攒1000兆点圣！</div>
               <div>• <b style={{ color: '#7dd3fc' }}>福利礼包码</b>：F4存档兑换 <code style={{ color: '#fef08a' }}>xttj666</code> / <code style={{ color: '#fef08a' }}>xttj888</code> (冰蓝星阵) / <code style={{ color: '#fef08a' }}>xttjtd</code>。</div>
             </div>
 
             <div className="section-label">
               <span>键盘快捷键 (全触屏同步支持)</span>
             </div>
-            <div className="df-card" style={{ fontSize: 9.5, color: '#cbd5e1', lineHeight: 1.5 }}>
+            <div className="df-card card-desc" style={{ lineHeight: 1.6 }}>
               <div><b>点地图</b>: 瞬移/点选建筑 · <b>Space</b>: 暂停 · <b>F</b>: 进化 · <b>Z</b>: 震地/金猪</div>
               <div><b>X</b>: 自动挑战1 · <b>A</b>: 攻速 · <b>G</b>: 全装合成 · <b>T</b>: ×1/×10批量</div>
               <div><b>TAB</b>: 隐藏乘区 · <b>F4</b>: 局外存档 · <b>1~8</b>: 切换右侧8大指挥面板</div>

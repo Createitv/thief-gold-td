@@ -45,36 +45,22 @@ export const ChallengePanel: React.FC<Props> = ({ engine }) => {
         type="button"
         className={`df-card clickable ${ready ? 'affordable' : 'disabled'}`}
         onClick={() => engine.triggerChallenge(key)}
-        style={{ alignItems: 'center', textAlign: 'center', padding: '6px 4px' }}
+        style={{ alignItems: 'center', textAlign: 'center' }}
       >
-        <GameIcon name={CHALLENGE_ICON[key]} size={24} />
-        <div style={{ fontSize: 10.5, fontWeight: 800, color: '#f8fafc', lineHeight: 1.15 }}>
-          {meta.name}
-        </div>
-        <div style={{ fontSize: 9, color: meta.row === 2 ? '#d8b4fe' : '#cbd5e1', lineHeight: 1.15 }}>
+        <GameIcon name={CHALLENGE_ICON[key]} size="var(--icon-lg)" />
+        <div className="card-title">{meta.name}</div>
+        <div className="card-desc" style={{ color: meta.row === 2 ? '#e9d5ff' : '#e2e8f0' }}>
           {meta.shortDesc}
         </div>
         {meta.row === 2 && (
-          <span
-            className="badge-mini"
-            style={{
-              background: 'rgba(147, 51, 234, 0.35)',
-              color: '#e9d5ff',
-            }}
-          >
-            +{crystalAmt}水晶
-          </span>
+          <span className="cost-pill crystal">+{crystalAmt}水晶</span>
         )}
-        <div
-          style={{
-            marginTop: 'auto',
-            fontSize: 9.5,
-            fontWeight: 800,
-            color: popFull ? '#60a5fa' : ready ? '#4ade80' : '#f87171',
-          }}
+        <span
+          className={`cost-pill ${popFull ? 'cyan' : ready ? 'wood' : 'insufficient'}`}
+          style={{ marginTop: 'auto' }}
         >
           {popFull ? '已满60' : ready ? '可挑战' : `${Math.ceil(cd)}s`}
-        </div>
+        </span>
       </button>
     );
   };
@@ -82,31 +68,30 @@ export const ChallengePanel: React.FC<Props> = ({ engine }) => {
   const pigReady = challenges.pigCharges > 0;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+    <div className="panel-stack">
       {/* Central Archive Plaza: Phantom Beast Summon Bar (unlocked after Wave 40!) */}
       {state.phase === 'plaza' && (
         <div
           className="df-card"
           style={{
             borderColor: '#38bdf8',
-            background: 'linear-gradient(180deg, rgba(12,74,110,0.45) 0%, #111324 100%)',
-            padding: '7px 8px',
+            borderWidth: 2,
+            background: 'linear-gradient(180deg, rgba(12,74,110,0.52) 0%, #14172b 100%)',
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 5 }}>
-            <span style={{ fontSize: 11.5, fontWeight: 900, color: '#7dd3fc' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+            <span className="card-title" style={{ color: '#7dd3fc' }}>
               🏛 中央存档广场 · 幻兽BOSS挑战 (每日上限8次)
             </span>
             <button
               type="button"
               className="df-btn"
-              style={{ fontSize: 9.5, padding: '2px 7px' }}
               onClick={() => engine.restart(state.difficulty)}
             >
               开新局
             </button>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 4 }}>
+          <div className="grid-5">
             {PHANTOM_BEASTS.map((b) => {
               const rec = metaStore.data.beasts[b.id];
               const capped = rec.todayKills >= b.dailyCap;
@@ -116,16 +101,14 @@ export const ChallengePanel: React.FC<Props> = ({ engine }) => {
                   type="button"
                   className={`df-card clickable ${capped ? 'disabled' : 'affordable'}`}
                   onClick={() => engine.summonPhantomBeast(b.id)}
-                  style={{ padding: '4px 3px', alignItems: 'center', textAlign: 'center' }}
+                  style={{ alignItems: 'center', textAlign: 'center' }}
                   title={b.bonusDesc}
                 >
-                  <GameIcon name={b.sprite} size={22} />
-                  <div style={{ fontSize: 9, fontWeight: 800, color: '#f8fafc', lineHeight: 1.1 }}>
-                    {b.name.slice(0, 4)}
-                  </div>
-                  <div style={{ fontSize: 8.5, color: capped ? '#f87171' : '#4ade80', fontWeight: 800 }}>
+                  <GameIcon name={b.sprite} size="var(--icon-md)" />
+                  <div className="card-title">{b.name.slice(0, 4)}</div>
+                  <span className={`cost-pill ${capped ? 'insufficient' : 'wood'}`}>
                     {rec.todayKills}/{b.dailyCap}
-                  </div>
+                  </span>
                 </button>
               );
             })}
@@ -134,7 +117,7 @@ export const ChallengePanel: React.FC<Props> = ({ engine }) => {
       )}
 
       {/* Row 1: Basic Resource Challenges */}
-      <div className="section-label" style={{ marginTop: 0 }}>
+      <div className="section-label">
         <span>第1排 · 基础资源挑战（自动挑战1）</span>
         <span style={{ color: '#93c5fd' }}>
           已获人口 {state.popTotalEarned}/{state.maxPop}
@@ -145,7 +128,7 @@ export const ChallengePanel: React.FC<Props> = ({ engine }) => {
       {/* Row 2: Elite Challenges */}
       <div className="section-label">
         <span>第2排 · 高阶精英挑战（稳定掉落天书水晶）</span>
-        <span style={{ color: '#d8b4fe' }}>
+        <span style={{ color: '#e9d5ff' }}>
           {state.archiveHook.hasCrystalWand ? '✦水晶法杖+35' : '击杀掉水晶'}
         </span>
       </div>
@@ -160,22 +143,21 @@ export const ChallengePanel: React.FC<Props> = ({ engine }) => {
           type="button"
           className={`df-card clickable pig-card ${pigReady ? '' : 'disabled'}`}
           onClick={() => engine.triggerGoldPig()}
-          style={{ alignItems: 'center', textAlign: 'center', padding: '6px 4px' }}
+          style={{ alignItems: 'center', textAlign: 'center' }}
         >
-          <GameIcon name="gold_pig" size={28} />
-          <div style={{ fontSize: 10.5, fontWeight: 900, color: '#fef08a' }}>金猪挑战 (Z)</div>
-          <div style={{ fontSize: 9, color: '#fde68a' }}>30秒无敌 · {derived.pigStealMult}倍金</div>
+          <GameIcon name="gold_pig" size="var(--icon-lg)" />
+          <div className="card-title" style={{ color: '#fef08a' }}>金猪挑战 (Z)</div>
+          <div className="card-desc" style={{ color: '#fde68a' }}>30秒无敌 · {derived.pigStealMult}倍金</div>
           <span
             className="badge-mini"
             style={{
               background: pigReady ? '#ca8a04' : '#334155',
               color: '#fffbeb',
-              marginTop: 2,
             }}
           >
             次数 {challenges.pigCharges}/{GOLD_PIG_MAX_CHARGES}
           </span>
-          <div style={{ fontSize: 8.5, color: '#fcd34d' }}>
+          <div className="card-sub" style={{ color: '#fcd34d', fontWeight: 700 }}>
             {challenges.pigCharges >= GOLD_PIG_MAX_CHARGES
               ? '已存满3次'
               : `充能 ${formatTime(challenges.pigRechargeTimer)}`}
@@ -186,18 +168,18 @@ export const ChallengePanel: React.FC<Props> = ({ engine }) => {
           type="button"
           className={`df-card clickable ${challenges.autoChallenge1 ? 'active-toggle' : ''}`}
           onClick={() => engine.toggleAutoChallenge(1)}
-          style={{ alignItems: 'center', textAlign: 'center', padding: '6px 4px' }}
+          style={{ alignItems: 'center', textAlign: 'center' }}
         >
-          <GameIcon name="auto" size={24} />
-          <div style={{ fontSize: 10.5, fontWeight: 800, color: '#f8fafc' }}>自动挑战 1</div>
-          <div style={{ fontSize: 9, color: '#94a3b8' }}>自动循环第1排</div>
+          <GameIcon name="auto" size="var(--icon-lg)" />
+          <div className="card-title">自动挑战 1</div>
+          <div className="card-desc">自动循环第1排</div>
           <span
-            className="badge-mini"
+            className={`cost-pill ${challenges.autoChallenge1 ? 'wood' : ''}`}
             style={{
               marginTop: 'auto',
-              background: challenges.autoChallenge1 ? '#16a34a' : '#334155',
-              color: '#fff',
-              padding: '2px 7px',
+              background: challenges.autoChallenge1 ? '#15803d' : '#334155',
+              borderColor: challenges.autoChallenge1 ? '#4ade80' : '#64748b',
+              color: '#ffffff',
             }}
           >
             {challenges.autoChallenge1 ? '已开启' : '已关闭'}
@@ -208,18 +190,18 @@ export const ChallengePanel: React.FC<Props> = ({ engine }) => {
           type="button"
           className={`df-card clickable ${challenges.autoChallenge2 ? 'active-toggle' : ''}`}
           onClick={() => engine.toggleAutoChallenge(2)}
-          style={{ alignItems: 'center', textAlign: 'center', padding: '6px 4px' }}
+          style={{ alignItems: 'center', textAlign: 'center' }}
         >
-          <GameIcon name="auto" size={24} />
-          <div style={{ fontSize: 10.5, fontWeight: 800, color: '#f8fafc' }}>自动挑战 2</div>
-          <div style={{ fontSize: 9, color: '#94a3b8' }}>自动循环精英排</div>
+          <GameIcon name="auto" size="var(--icon-lg)" />
+          <div className="card-title">自动挑战 2</div>
+          <div className="card-desc">自动循环精英排</div>
           <span
-            className="badge-mini"
+            className={`cost-pill ${challenges.autoChallenge2 ? 'wood' : ''}`}
             style={{
               marginTop: 'auto',
-              background: challenges.autoChallenge2 ? '#16a34a' : '#334155',
-              color: '#fff',
-              padding: '2px 7px',
+              background: challenges.autoChallenge2 ? '#15803d' : '#334155',
+              borderColor: challenges.autoChallenge2 ? '#4ade80' : '#64748b',
+              color: '#ffffff',
             }}
           >
             {challenges.autoChallenge2 ? '已开启' : '已关闭'}
@@ -232,13 +214,12 @@ export const ChallengePanel: React.FC<Props> = ({ engine }) => {
             alignItems: 'center',
             justifyContent: 'center',
             textAlign: 'center',
-            padding: '5px 4px',
-            background: 'rgba(15, 23, 42, 0.5)',
+            background: 'rgba(20, 26, 48, 0.72)',
           }}
         >
-          <GameIcon name="stomp" size={20} />
-          <div style={{ fontSize: 9.5, fontWeight: 800, color: '#fde047' }}>三猪爆发</div>
-          <div style={{ fontSize: 8.5, color: '#94a3b8', lineHeight: 1.3 }}>
+          <GameIcon name="stomp" size="var(--icon-md)" />
+          <div className="card-title" style={{ color: '#fde047' }}>三猪爆发</div>
+          <div className="card-desc">
             存满3只金猪
             <br />
             重Roll3倍金币

@@ -64,27 +64,28 @@ const PNG_ICONS: Record<string, string> = {
 
 interface Props {
   name: GameIconName | string;
-  size?: number;
+  size?: number | string;
   className?: string;
 }
 
 export const GameIcon: React.FC<Props> = ({ name, size = 22, className }) => {
   const pngSrc = PNG_ICONS[name];
+  const numericSize = typeof size === 'number' ? size : undefined;
   if (pngSrc) {
     const isFramedIcon = pngSrc.includes('/icons/');
     return (
       <img
         src={pngSrc}
         alt={name}
-        width={size}
-        height={size}
+        width={numericSize}
+        height={numericSize}
         draggable={false}
         className={className}
         style={{
           width: size,
           height: size,
           objectFit: 'contain',
-          borderRadius: isFramedIcon ? 5 : 4,
+          borderRadius: isFramedIcon ? 6 : 4,
           flexShrink: 0,
         }}
       />
@@ -93,12 +94,12 @@ export const GameIcon: React.FC<Props> = ({ name, size = 22, className }) => {
 
   return (
     <svg
-      width={size}
-      height={size}
+      width={numericSize}
+      height={numericSize}
       viewBox="0 0 32 32"
       fill="none"
       className={className}
-      style={{ flexShrink: 0 }}
+      style={{ width: size, height: size, flexShrink: 0 }}
     >
       {renderSvgGlyph(name)}
     </svg>

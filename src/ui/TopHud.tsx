@@ -4,9 +4,19 @@ import type { GameState } from '../core/types';
 import { getWaveDefinition } from '../core/waveCatalog';
 import { GameIcon } from './GameIcon';
 
+export type UiFontSizeMode = 'normal' | 'large' | 'xlarge';
+
+const FONT_LABELS: Record<UiFontSizeMode, string> = {
+  normal: '标准',
+  large: '大',
+  xlarge: '特大',
+};
+
 interface Props {
   state: GameState;
   f4BadgeCount: number;
+  fontSizeMode: UiFontSizeMode;
+  onCycleFontSize: () => void;
   onCycleSpeed: () => void;
   onTogglePause: () => void;
   onOpenGuide: () => void;
@@ -18,6 +28,8 @@ interface Props {
 export const TopHud: React.FC<Props> = ({
   state,
   f4BadgeCount,
+  fontSizeMode,
+  onCycleFontSize,
   onCycleSpeed,
   onTogglePause,
   onOpenGuide,
@@ -25,7 +37,7 @@ export const TopHud: React.FC<Props> = ({
   onOpenArchive,
   onOpenHiddenStats,
 }) => {
-  const goldScale = 1 + state.goldHudPulse * 0.16;
+  const goldScale = 1 + state.goldHudPulse * 0.14;
 
   const modeBadge =
     state.mode === 'casual'
@@ -46,9 +58,9 @@ export const TopHud: React.FC<Props> = ({
         <div className="hud-wave-pill" title={waveTooltip}>
           <span style={{ color: '#fbbf24' }}>{modeBadge}</span>
           {state.activeTrials.length > 0 && (
-            <span style={{ color: '#f87171', fontSize: 9 }}>试×{state.activeTrials.length}</span>
+            <span style={{ color: '#fca5a5' }}>试×{state.activeTrials.length}</span>
           )}
-          <span style={{ color: '#475569' }}>|</span>
+          <span style={{ color: '#64748b' }}>|</span>
           <span>
             {state.phase === 'countdown'
               ? `备战 ${Math.ceil(state.countdownTimer)}s`
@@ -60,14 +72,14 @@ export const TopHud: React.FC<Props> = ({
           </span>
           {state.phase === 'playing' && currentWaveDef && (
             <>
-              <span className="hud-wave-monster" style={{ color: '#f8fafc' }}>
+              <span className="hud-wave-monster" style={{ color: '#ffffff' }}>
                 · {currentWaveDef.name}
               </span>
               <span
                 className="wave-buff-tag"
                 style={{
                   color: currentWaveDef.buff.color,
-                  borderColor: `${currentWaveDef.buff.color}88`,
+                  borderColor: `${currentWaveDef.buff.color}99`,
                 }}
               >
                 [{currentWaveDef.buff.tag}]
@@ -75,7 +87,7 @@ export const TopHud: React.FC<Props> = ({
             </>
           )}
           {state.phase === 'playing' && state.wave < state.maxWaves && (
-            <span style={{ color: '#94a3b8', fontWeight: 600, fontSize: 9.5 }}>
+            <span style={{ color: '#cbd5e1', fontWeight: 700 }}>
               {formatTime(state.waveTimer)}
             </span>
           )}
@@ -89,49 +101,49 @@ export const TopHud: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* Center: 5 Core Currencies in Compact Horizontal Bar */}
+      {/* Center: 5 Core Currencies in Crisp Horizontal Bar */}
       <div className="hud-currencies">
         <div
           className="currency-chip gold-chip"
           style={{ transform: `scale(${goldScale.toFixed(3)})` }}
           title="金币"
         >
-          <GameIcon name="gold" size={13} />
+          <GameIcon name="gold" size="var(--icon-xs)" />
           <span className="currency-val" style={{ color: '#fef08a' }}>
             {formatNumber(state.gold)}
           </span>
         </div>
 
         <div className="currency-chip" title="木材（小偷F进化唯一材料）">
-          <GameIcon name="wood" size={13} />
+          <GameIcon name="wood" size="var(--icon-xs)" />
           <span className="currency-val" style={{ color: '#4ade80' }}>
             {formatNumber(state.wood)}
           </span>
         </div>
 
         <div className="currency-chip" title="杀敌数（资源科技货币）">
-          <GameIcon name="kills" size={13} />
+          <GameIcon name="kills" size="var(--icon-xs)" />
           <span className="currency-val" style={{ color: '#fca5a5' }}>
             {formatNumber(state.kills)}
           </span>
         </div>
 
         <div className="currency-chip" title="人口（可用 / 已获上限60）">
-          <GameIcon name="pop" size={13} />
+          <GameIcon name="pop" size="var(--icon-xs)" />
           <span className="currency-val" style={{ color: '#93c5fd' }}>
             {state.pop}/{state.maxPop}
           </span>
         </div>
 
         <div className="currency-chip" title="天书水晶（第2排精英/BOSS/水晶法杖产出）">
-          <GameIcon name="crystal" size={13} />
-          <span className="currency-val" style={{ color: '#d8b4fe' }}>
+          <GameIcon name="crystal" size="var(--icon-xs)" />
+          <span className="currency-val" style={{ color: '#e9d5ff' }}>
             {formatNumber(state.crystals)}
           </span>
         </div>
       </div>
 
-      {/* Right: Speed, Pause, Guide, TAB, F4, Settings */}
+      {/* Right: Speed, Pause, Font Size A+, Guide, TAB, F4, Settings */}
       <div className="hud-controls">
         <button
           type="button"
@@ -148,6 +160,15 @@ export const TopHud: React.FC<Props> = ({
           title="暂停 / 继续 (Space)"
         >
           {state.paused ? '▶' : '⏸'}
+        </button>
+        <button
+          type="button"
+          className="hud-btn-mini hud-btn-font"
+          onClick={onCycleFontSize}
+          title="切换界面字号：标准 / 大 / 特大"
+        >
+          <span className="hud-desktop-only">A+ 字号:{FONT_LABELS[fontSizeMode]}</span>
+          <span className="hud-mobile-only">字:{FONT_LABELS[fontSizeMode]}</span>
         </button>
         <button
           type="button"
@@ -171,7 +192,8 @@ export const TopHud: React.FC<Props> = ({
           onClick={onOpenArchive}
           title="F4 局外存档 / 抽卡 / 任务通行证 / 礼包码"
         >
-          F4存档
+          <span className="hud-desktop-only">F4存档</span>
+          <span className="hud-mobile-only">F4</span>
           {f4BadgeCount > 0 && (
             <span className="hud-badge-pill">{f4BadgeCount > 9 ? '9+' : f4BadgeCount}</span>
           )}
@@ -182,9 +204,8 @@ export const TopHud: React.FC<Props> = ({
           onClick={onOpenSettings}
           aria-label="设置"
           title="设置与难度/试炼/无尽模式"
-          style={{ padding: '3px 5px', display: 'flex', alignItems: 'center' }}
         >
-          <GameIcon name="settings" size={13} />
+          <GameIcon name="settings" size="var(--icon-xs)" />
         </button>
       </div>
     </header>

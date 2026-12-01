@@ -70,9 +70,9 @@ export const EquipmentPanel: React.FC<Props> = ({ engine }) => {
         className={`equip-slot ${isSel ? 'selected' : ''} ${compact ? 'compact' : ''}`}
         onClick={() => engine.selectEquip(zone, index)}
         style={{
-          borderColor: isSel ? '#ffffff' : tier ? tier.border : 'rgba(148,163,184,0.2)',
-          background: tier ? tier.bg : zone === 'bag' ? 'rgba(202,138,4,0.1)' : 'rgba(15,13,24,0.72)',
-          boxShadow: isSel ? '0 0 0 2px #fde047' : tier ? tier.glow : 'none',
+          borderColor: isSel ? '#ffffff' : tier ? tier.border : 'rgba(148,163,184,0.3)',
+          background: tier ? tier.bg : zone === 'bag' ? 'rgba(202,138,4,0.14)' : 'rgba(18,15,30,0.86)',
+          boxShadow: isSel ? '0 0 0 2.5px #fde047, 0 0 12px rgba(253,224,71,0.6)' : tier ? tier.glow : 'none',
         }}
         title={item && def && tier ? `[${tier.code}] ${def.name} · ${summarizeEquipStats(item)}` : '空槽'}
       >
@@ -80,19 +80,17 @@ export const EquipmentPanel: React.FC<Props> = ({ engine }) => {
           <>
             <span
               className="equip-tier-tag"
-              style={{ color: tier.color, background: 'rgba(9,8,15,0.85)' }}
+              style={{ color: tier.color, background: 'rgba(9,8,15,0.92)' }}
             >
               {tier.code}
             </span>
-            <GameIcon name={def.iconKey} size={compact ? 22 : 26} />
-            {!compact && (
-              <span className="equip-name-mini" style={{ color: tier.color }}>
-                {def.name.slice(0, 4)}
-              </span>
-            )}
+            <GameIcon name={def.iconKey} size={compact ? 'var(--icon-md)' : 'var(--icon-lg)'} />
+            <span className="equip-name-mini" style={{ color: '#f8fafc' }}>
+              {def.name.slice(0, 4)}
+            </span>
           </>
         ) : (
-          <span style={{ fontSize: 9, color: 'rgba(148,163,184,0.35)' }}>
+          <span style={{ fontSize: 'var(--fs-xs)', fontWeight: 700, color: 'rgba(203,213,225,0.48)' }}>
             {zone === 'equipped' ? `穿${index + 1}` : zone === 'reserve' ? `备${index + 1}` : '·'}
           </span>
         )}
@@ -101,17 +99,17 @@ export const EquipmentPanel: React.FC<Props> = ({ engine }) => {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+    <div className="panel-stack">
       {/* Equipment Shop Bar */}
       <div className="grid-4">
         <button
           type="button"
           className={`df-card clickable ${state.gold >= EQUIP_BUY_N_COST ? 'affordable' : 'disabled'}`}
           onClick={() => engine.buyEquipBox('N')}
-          style={{ padding: '5px 4px', alignItems: 'center' }}
+          style={{ alignItems: 'center', textAlign: 'center' }}
         >
-          <span style={{ fontSize: 10.5, fontWeight: 800, color: '#e2e8f0' }}>N级箱</span>
-          <span style={{ fontSize: 9.5, color: '#fde047', fontWeight: 800 }}>
+          <span className="card-title" style={{ color: '#ffffff' }}>N级装备箱</span>
+          <span className={`cost-pill ${state.gold >= EQUIP_BUY_N_COST ? '' : 'insufficient'}`}>
             {formatExactCost(EQUIP_BUY_N_COST)}
           </span>
         </button>
@@ -120,10 +118,10 @@ export const EquipmentPanel: React.FC<Props> = ({ engine }) => {
           type="button"
           className={`df-card clickable ${state.gold >= EQUIP_BUY_R_COST ? 'affordable' : 'disabled'}`}
           onClick={() => engine.buyEquipBox('R')}
-          style={{ padding: '5px 4px', alignItems: 'center' }}
+          style={{ alignItems: 'center', textAlign: 'center' }}
         >
-          <span style={{ fontSize: 10.5, fontWeight: 800, color: '#86efac' }}>R级箱</span>
-          <span style={{ fontSize: 9.5, color: '#fde047', fontWeight: 800 }}>
+          <span className="card-title" style={{ color: '#86efac' }}>R级装备箱</span>
+          <span className={`cost-pill ${state.gold >= EQUIP_BUY_R_COST ? '' : 'insufficient'}`}>
             {formatExactCost(EQUIP_BUY_R_COST)}
           </span>
         </button>
@@ -134,12 +132,12 @@ export const EquipmentPanel: React.FC<Props> = ({ engine }) => {
             yUnlocked && state.gold >= EQUIP_BUY_Y_COST ? 'affordable' : 'disabled'
           }`}
           onClick={() => engine.buyEquipBox('Y')}
-          style={{ padding: '5px 4px', alignItems: 'center' }}
+          style={{ alignItems: 'center', textAlign: 'center' }}
         >
-          <span style={{ fontSize: 10.5, fontWeight: 800, color: '#fde047' }}>
-            {yUnlocked ? 'Y级箱' : 'Y箱(锁)'}
+          <span className="card-title" style={{ color: '#fde047' }}>
+            {yUnlocked ? 'Y级神箱' : 'Y箱(未解锁)'}
           </span>
-          <span style={{ fontSize: 9.5, color: '#facc15', fontWeight: 800 }}>
+          <span className={`cost-pill ${yUnlocked && state.gold >= EQUIP_BUY_Y_COST ? '' : 'insufficient'}`}>
             {yUnlocked ? '500亿' : 'N25/15阶'}
           </span>
         </button>
@@ -150,10 +148,10 @@ export const EquipmentPanel: React.FC<Props> = ({ engine }) => {
             selectedInst && state.gold >= EQUIP_REFORGE_COST ? 'affordable' : 'disabled'
           }`}
           onClick={() => engine.reforgeSelectedEquip()}
-          style={{ padding: '5px 4px', alignItems: 'center' }}
+          style={{ alignItems: 'center', textAlign: 'center' }}
         >
-          <span style={{ fontSize: 10.5, fontWeight: 800, color: '#7dd3fc' }}>重铸类型</span>
-          <span style={{ fontSize: 9.5, color: '#fde047', fontWeight: 800 }}>
+          <span className="card-title" style={{ color: '#7dd3fc' }}>重铸类型</span>
+          <span className={`cost-pill ${selectedInst && state.gold >= EQUIP_REFORGE_COST ? 'cyan' : 'insufficient'}`}>
             {formatExactCost(EQUIP_REFORGE_COST)}
           </span>
         </button>
@@ -165,58 +163,53 @@ export const EquipmentPanel: React.FC<Props> = ({ engine }) => {
           className="df-card"
           style={{
             borderColor: selectedTier.border,
+            borderWidth: 2,
             background: selectedTier.bg,
-            padding: '6px 8px',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-              <GameIcon name={selectedDef.iconKey} size={24} />
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 11.5, fontWeight: 900, color: selectedTier.color }}>
-                  [{selectedTier.code}] {selectedDef.name}{' '}
-                  <span style={{ fontSize: 9.5, color: selectedDef.factionColor }}>
-                    ({selectedDef.faction})
-                  </span>
-                </div>
-                <div style={{ fontSize: 9.5, color: '#f1f5f9' }}>
-                  {summarizeEquipStats(selectedInst)}
-                </div>
-                {selectedInst.sacredAffix && (
-                  <div style={{ fontSize: 9.5, color: '#fef08a', fontWeight: 800 }}>
-                    ✦ {selectedInst.sacredAffix.label}
-                  </div>
-                )}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <GameIcon name={selectedDef.iconKey} size="var(--icon-xl)" />
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={{ fontSize: 'var(--fs-lg)', fontWeight: 900, color: selectedTier.color }}>
+                [{selectedTier.code}] {selectedDef.name}{' '}
+                <span style={{ fontSize: 'var(--fs-sm)', color: selectedDef.factionColor }}>
+                  ({selectedDef.faction})
+                </span>
               </div>
+              <div className="card-desc" style={{ color: '#ffffff', fontWeight: 700, marginTop: 2 }}>
+                {summarizeEquipStats(selectedInst)}
+              </div>
+              {selectedInst.sacredAffix && (
+                <div style={{ fontSize: 'var(--fs-sm)', color: '#fef08a', fontWeight: 900, marginTop: 2 }}>
+                  ✦ {selectedInst.sacredAffix.label}
+                </div>
+              )}
             </div>
           </div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 5 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
             {sel.zone === 'bag' && (
               <button
                 type="button"
                 className="df-btn df-btn-primary"
-                style={{ fontSize: 10, padding: '3px 8px' }}
                 onClick={() => engine.equipItemFromBag(sel.index)}
               >
-                穿戴
+                穿戴装备
               </button>
             )}
             {sel.zone === 'equipped' && (
               <button
                 type="button"
                 className="df-btn"
-                style={{ fontSize: 10, padding: '3px 8px' }}
                 onClick={() => engine.unequipToBag(sel.index)}
               >
-                卸下
+                卸下回包
               </button>
             )}
             {sel.zone !== 'reserve' && (
               <button
                 type="button"
                 className="df-btn df-btn-frost"
-                style={{ fontSize: 10, padding: '3px 8px' }}
                 onClick={() => engine.moveSelectedToReserve()}
               >
                 存暂存格
@@ -226,7 +219,6 @@ export const EquipmentPanel: React.FC<Props> = ({ engine }) => {
               <button
                 type="button"
                 className="df-btn"
-                style={{ fontSize: 10, padding: '3px 8px' }}
                 onClick={() => engine.moveReserveToBag(sel.index)}
               >
                 移回黄砖
@@ -235,7 +227,6 @@ export const EquipmentPanel: React.FC<Props> = ({ engine }) => {
             <button
               type="button"
               className="df-btn"
-              style={{ fontSize: 10, padding: '3px 8px' }}
               onClick={() => engine.reforgeSelectedEquip()}
             >
               重铸({formatExactCost(EQUIP_REFORGE_COST)})
@@ -244,7 +235,7 @@ export const EquipmentPanel: React.FC<Props> = ({ engine }) => {
               <button
                 type="button"
                 className="df-btn df-btn-primary"
-                style={{ fontSize: 10, padding: '3px 8px', borderColor: '#fef08a' }}
+                style={{ borderColor: '#fef08a' }}
                 onClick={() => engine.breakthroughSaint()}
               >
                 ✨ 点圣(1000兆)
@@ -254,7 +245,7 @@ export const EquipmentPanel: React.FC<Props> = ({ engine }) => {
               <button
                 type="button"
                 className="df-btn"
-                style={{ fontSize: 10, padding: '3px 8px', borderColor: '#e879f9', color: '#f0abfc' }}
+                style={{ borderColor: '#e879f9', color: '#f5d0fe' }}
                 onClick={() => engine.devourSelectedEquip()}
               >
                 吞噬入体({eq.devoured.length}/{EQUIP_DEVOUR_MAX})
@@ -264,17 +255,19 @@ export const EquipmentPanel: React.FC<Props> = ({ engine }) => {
         </div>
       )}
 
-      {/* 6 Equipped Slots + 1-Tap Quick Swap & 6 Reserve Slots Side-by-Side / Compact */}
-      <div className="section-label" style={{ marginTop: 1 }}>
-        <span>已穿戴 (6格 · <b style={{ color: '#fef08a' }}>{eq.activeSetLabel}</b>)</span>
-        <div style={{ display: 'flex', gap: 4 }}>
+      {/* 6 Equipped Slots + 1-Tap Quick Swap */}
+      <div className="section-label">
+        <span>
+          已穿戴 (6格 · <b style={{ color: '#fef08a' }}>{eq.activeSetLabel}</b>)
+        </span>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {hasZPlus && (
             <button
               type="button"
               className="df-btn df-btn-primary"
               onClick={() => engine.breakthroughSaint()}
               disabled={state.gold < EQUIP_SAINT_COST}
-              style={{ fontSize: 9, padding: '1px 6px', borderRadius: 999 }}
+              style={{ padding: '3px 10px', borderRadius: 999 }}
             >
               ✨ 点圣({formatExactCost(EQUIP_SAINT_COST)})
             </button>
@@ -283,28 +276,28 @@ export const EquipmentPanel: React.FC<Props> = ({ engine }) => {
             type="button"
             className="df-btn df-btn-primary"
             onClick={() => engine.quickSwapLoadout()}
-            style={{ fontSize: 9.5, padding: '1px 7px', borderRadius: 999 }}
+            style={{ padding: '3px 11px', borderRadius: 999 }}
           >
             ⇄ 一键换装
           </button>
         </div>
       </div>
       <div className="equip-grid-6">
-        {eq.equipped.map((it, i) => renderSlot(it, 'equipped', i, true))}
+        {eq.equipped.map((it, i) => renderSlot(it, 'equipped', i, false))}
       </div>
 
       {/* 24-Slot Yellow-Brick Prep Warehouse */}
-      <div className="section-label" style={{ marginTop: 1 }}>
+      <div className="section-label">
         <span style={{ color: '#fde047' }}>
           黄色方砖区 (24格 · {Math.ceil(eq.autoSortTimer)}s整理)
         </span>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 2, fontSize: 9, cursor: 'pointer' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer', color: '#f1f5f9' }}>
             <input
               type="checkbox"
               checked={state.settings.autoMergeEquip}
               onChange={(e) => engine.updateSetting('autoMergeEquip', e.target.checked)}
-              style={{ accentColor: '#fbbf24' }}
+              style={{ accentColor: '#fbbf24', width: 15, height: 15 }}
             />
             自动合
           </label>
@@ -312,7 +305,7 @@ export const EquipmentPanel: React.FC<Props> = ({ engine }) => {
             type="button"
             className="df-btn df-btn-primary"
             onClick={() => engine.mergeAllEquip()}
-            style={{ fontSize: 9.5, padding: '1px 7px', borderRadius: 999 }}
+            style={{ padding: '3px 11px', borderRadius: 999 }}
           >
             一键合成(G)
           </button>
@@ -322,7 +315,7 @@ export const EquipmentPanel: React.FC<Props> = ({ engine }) => {
         {eq.bag.map((it, i) => renderSlot(it, 'bag', i, true))}
       </div>
 
-      <div className="section-label" style={{ marginTop: 1 }}>
+      <div className="section-label">
         <span>换装暂存格 (6格 · 不受自动整理影响)</span>
       </div>
       <div className="equip-grid-6">
@@ -330,12 +323,12 @@ export const EquipmentPanel: React.FC<Props> = ({ engine }) => {
       </div>
 
       {/* 9 Permanent Devour Slots (吞噬装备) */}
-      <div className="section-label" style={{ marginTop: 1 }}>
+      <div className="section-label">
         <span style={{ color: '#f0abfc' }}>
           吞噬装备栏 ({eq.devoured.length}/{EQUIP_DEVOUR_MAX} · Z+/圣级永久入体)
         </span>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(9, minmax(0, 1fr))', gap: 3 }}>
+      <div className="devour-grid">
         {Array.from({ length: EQUIP_DEVOUR_MAX }).map((_, idx) => {
           const dItem = eq.devoured[idx];
           const def = dItem ? EQUIP_DEFS.find((d) => d.kind === dItem.kind) : null;
@@ -343,22 +336,19 @@ export const EquipmentPanel: React.FC<Props> = ({ engine }) => {
           return (
             <div
               key={idx}
+              className="devour-slot"
               style={{
-                height: 32,
-                borderRadius: 6,
-                border: `1px solid ${tier ? tier.border : 'rgba(232,121,249,0.22)'}`,
-                background: tier ? tier.bg : 'rgba(20,12,30,0.6)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                position: 'relative',
+                border: `1.5px solid ${tier ? tier.border : 'rgba(232,121,249,0.34)'}`,
+                background: tier ? tier.bg : 'rgba(24,14,36,0.75)',
               }}
               title={dItem && def && tier ? `已吞噬 [${tier.code}] ${def.name}` : '空吞噬位'}
             >
               {dItem && def ? (
-                <GameIcon name={def.iconKey} size={20} />
+                <GameIcon name={def.iconKey} size="var(--icon-md)" />
               ) : (
-                <span style={{ fontSize: 8.5, color: 'rgba(240,171,252,0.3)' }}>吞{idx + 1}</span>
+                <span style={{ fontSize: 'var(--fs-xs)', fontWeight: 700, color: 'rgba(240,171,252,0.5)' }}>
+                  吞{idx + 1}
+                </span>
               )}
             </div>
           );

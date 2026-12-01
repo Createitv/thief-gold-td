@@ -12,18 +12,18 @@ export const HiddenStatsModal: React.FC<Props> = ({ engine, onClose }) => {
   const { state, derived } = engine;
   const { archiveHook, ampTech, roguelike } = state;
 
-  const Row = ({ k, v, c = '#f8fafc' }: { k: string; v: string; c?: string }) => (
+  const Row = ({ k, v, c = '#ffffff' }: { k: string; v: string; c?: string }) => (
     <div
       style={{
         display: 'flex',
         justifyContent: 'space-between',
-        gap: 6,
-        fontSize: 10.5,
-        padding: '2.5px 0',
-        borderBottom: '1px dashed rgba(148,163,184,0.14)',
+        gap: 8,
+        fontSize: 'var(--fs-sm)',
+        padding: '5px 0',
+        borderBottom: '1px dashed rgba(148,163,184,0.22)',
       }}
     >
-      <span style={{ color: '#94a3b8' }}>{k}</span>
+      <span style={{ color: '#cbd5e1' }}>{k}</span>
       <span style={{ fontWeight: 800, color: c, fontVariantNumeric: 'tabular-nums', textAlign: 'right' }}>{v}</span>
     </div>
   );
@@ -31,14 +31,14 @@ export const HiddenStatsModal: React.FC<Props> = ({ engine, onClose }) => {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-card modal-wide" onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-          <span style={{ fontSize: 14, fontWeight: 900, color: '#fef08a' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+          <span style={{ fontSize: 'var(--fs-xl)', fontWeight: 900, color: '#fef08a' }}>
             📊 隐藏属性与独立乘区明细 (TAB)
           </span>
           <button
             type="button"
             onClick={onClose}
-            style={{ background: 'none', border: 'none', color: '#94a3b8', fontSize: 16, cursor: 'pointer' }}
+            style={{ background: 'none', border: 'none', color: '#cbd5e1', fontSize: 'var(--fs-xl)', cursor: 'pointer', fontWeight: 800 }}
           >
             ✕
           </button>
@@ -46,13 +46,13 @@ export const HiddenStatsModal: React.FC<Props> = ({ engine, onClose }) => {
 
         <div className="modal-split-2">
           <div>
-            <div className="section-label" style={{ marginTop: 0 }}>
+            <div className="section-label">
               <span>攻击与打钱乘区（护甲仅减白字，不影响偷金）</span>
             </div>
             <Row k="白字基础攻击 (含装备/存档/宝物%)" v={formatNumber(derived.whiteAtk)} />
             <Row k="力量 / 敏捷 / 智力" v={`${formatNumber(derived.totalStr)} / ${formatNumber(derived.totalAgi)} / ${formatNumber(derived.totalInt)}`} c="#fde047" />
             <Row k="总攻击力 (白字 + 力量)" v={formatNumber(derived.totalAtk)} c="#fef08a" />
-            <Row k="普攻伤害增幅 (仅打怪, 不加偷金!)" v={`×${derived.basicAtkDmgMult.toFixed(2)}`} c="#fb923c" />
+            <Row k="普攻伤害增幅 (仅打怪, 不加偷金!)" v={`×${derived.basicAtkDmgMult.toFixed(2)}`} c="#fdba74" />
             <Row k="进化偷金倍率" v={`×${derived.evoStealMult.toFixed(2)} (${state.thief.evoLevel}阶)`} c="#fde047" />
             <Row k="总金币收益加成%" v={`+${Math.round(derived.goldBonusPct * 100)}%`} c="#4ade80" />
             <Row k="单刀偷金 (怪 / 矿 / 金猪)" v={`${formatNumber(derived.goldStealCreep)} / ${formatNumber(derived.goldStealMine)} / ${formatNumber(derived.goldStealPig)}`} c="#fef08a" />
@@ -68,17 +68,17 @@ export const HiddenStatsModal: React.FC<Props> = ({ engine, onClose }) => {
           </div>
 
           <div>
-            <div className="section-label" style={{ marginTop: 0 }}>
+            <div className="section-label">
               <span>破甲技能与双系暴击乘区 (100%无视护甲)</span>
             </div>
-            <Row k="物理增伤 / 物理暴击 / 物暴伤" v={`×${derived.physDmgMult.toFixed(2)} / ${Math.round(derived.physCritChance * 100)}% / ×${derived.physCritMult.toFixed(2)}`} c="#fb7185" />
-            <Row k="敏捷物理波单道伤害 (10%发5道)" v={formatNumber(derived.agiWaveDamage)} c="#fda4af" />
-            <Row k="法术增伤 / 法术暴击 / 法暴伤" v={`×${derived.magicDmgMult.toFixed(2)} / ${Math.round(derived.magicCritChance * 100)}% / ×${derived.magicCritMult.toFixed(2)}`} c="#38bdf8" />
-            <Row k="智力法术波单道伤害 (10%发5道)" v={formatNumber(derived.intWaveDamage)} c="#7dd3fc" />
-            <Row k="天书修士触发概率" v={`${Math.round(derived.tianshuProcChance * 100)}% (每次普攻/多重)`} c="#d8b4fe" />
-            <Row k="敏捷波/智力波专项增幅" v={`+${Math.round(ampTech.agiWaveDmgPct * 100)}% / +${Math.round(ampTech.intWaveDmgPct * 100)}%`} c="#c084fc" />
+            <Row k="物理增伤 / 物理暴击 / 物暴伤" v={`×${derived.physDmgMult.toFixed(2)} / ${Math.round(derived.physCritChance * 100)}% / ×${derived.physCritMult.toFixed(2)}`} c="#fda4af" />
+            <Row k="敏捷物理波单道伤害 (10%发5道)" v={formatNumber(derived.agiWaveDamage)} c="#fecdd3" />
+            <Row k="法术增伤 / 法术暴击 / 法暴伤" v={`×${derived.magicDmgMult.toFixed(2)} / ${Math.round(derived.magicCritChance * 100)}% / ×${derived.magicCritMult.toFixed(2)}`} c="#7dd3fc" />
+            <Row k="智力法术波单道伤害 (10%发5道)" v={formatNumber(derived.intWaveDamage)} c="#bae6fd" />
+            <Row k="天书修士触发概率" v={`${Math.round(derived.tianshuProcChance * 100)}% (每次普攻/多重)`} c="#e9d5ff" />
+            <Row k="敏捷波/智力波专项增幅" v={`+${Math.round(ampTech.agiWaveDmgPct * 100)}% / +${Math.round(ampTech.intWaveDmgPct * 100)}%`} c="#d8b4fe" />
 
-            <div className="section-label">
+            <div className="section-label" style={{ marginTop: 10 }}>
               <span>资源成长与F4局外荣耀加成</span>
             </div>
             <Row k="秒金 / 秒木 / 秒杀敌" v={`${formatRate(derived.passiveGoldPerSec)} / ${formatRate(derived.passiveWoodPerSec)} / ${formatRate(derived.passiveKillsPerSec)}`} c="#4ade80" />

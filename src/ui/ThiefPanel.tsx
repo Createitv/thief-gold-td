@@ -31,17 +31,17 @@ export const ThiefPanel: React.FC<Props> = ({ engine }) => {
       : null;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+    <div className="panel-stack">
       {/* Hero Identity + Core Combat Metrics */}
-      <div className="df-card" style={{ borderColor: 'rgba(251, 191, 36, 0.35)', padding: '5px 7px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+      <div className="df-card" style={{ borderColor: 'rgba(250, 204, 21, 0.5)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <div
             style={{
-              width: 40,
-              height: 40,
-              borderRadius: 9,
-              background: 'radial-gradient(circle, rgba(251,191,36,0.22), rgba(15,12,24,0.9))',
-              border: `1.5px solid ${titleTier.glow}`,
+              width: 'calc(48px * var(--ui-scale))',
+              height: 'calc(48px * var(--ui-scale))',
+              borderRadius: 11,
+              background: 'radial-gradient(circle, rgba(251,191,36,0.28), rgba(15,12,24,0.95))',
+              border: `2px solid ${titleTier.glow}`,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -50,21 +50,21 @@ export const ThiefPanel: React.FC<Props> = ({ engine }) => {
           >
             <GameIcon
               name={thief.evoLevel >= 6 || state.archiveHook.activeMaskSkin ? 'thief_evolved' : 'thief_base'}
-              size={34}
+              size="var(--icon-xl)"
             />
           </div>
 
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                <span style={{ fontSize: 12, fontWeight: 900, color: titleTier.color }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span style={{ fontSize: 'var(--fs-lg)', fontWeight: 900, color: titleTier.color }}>
                   {titleTier.title}
                 </span>
-                <span className="badge-mini" style={{ background: 'rgba(251,191,36,0.18)', color: '#fde047' }}>
+                <span className="badge-mini" style={{ background: 'rgba(251,191,36,0.22)', color: '#fef08a', border: '1px solid rgba(250,204,21,0.45)' }}>
                   {thief.evoLevel}/{THIEF_MAX_EVO}阶
                 </span>
               </div>
-              <span style={{ fontSize: 10.5, fontWeight: 800, color: '#fb923c' }}>
+              <span style={{ fontSize: 'var(--fs-md)', fontWeight: 900, color: '#fdba74' }}>
                 战力 {formatNumber(derived.combatPower)}
               </span>
             </div>
@@ -73,14 +73,14 @@ export const ThiefPanel: React.FC<Props> = ({ engine }) => {
               style={{
                 display: 'flex',
                 flexWrap: 'wrap',
-                gap: '2px 8px',
-                marginTop: 2,
-                fontSize: 10,
-                color: '#cbd5e1',
+                gap: '4px 12px',
+                marginTop: 4,
+                fontSize: 'var(--fs-sm)',
+                color: '#e2e8f0',
               }}
             >
               <span>
-                攻 <b style={{ color: '#fff' }}>{formatNumber(derived.totalAtk)}</b>
+                攻 <b style={{ color: '#ffffff' }}>{formatNumber(derived.totalAtk)}</b>
               </span>
               <span>
                 速 <b style={{ color: '#fde047' }}>{derived.attacksPerSec.toFixed(2)}/s</b>
@@ -93,62 +93,63 @@ export const ThiefPanel: React.FC<Props> = ({ engine }) => {
               </span>
             </div>
 
-            <div style={{ fontSize: 9.5, color: '#fde047', marginTop: 1 }}>
-              偷金: 怪<b>{formatNumber(derived.goldStealCreep)}</b> · 矿<b>{formatNumber(derived.goldStealMine)}</b> · 猪
+            <div style={{ fontSize: 'var(--fs-sm)', color: '#fde047', marginTop: 3, fontWeight: 700 }}>
+              偷金: 怪<b style={{ color: '#fff' }}>{formatNumber(derived.goldStealCreep)}</b> · 矿
+              <b style={{ color: '#fff' }}>{formatNumber(derived.goldStealMine)}</b> · 猪
               <b style={{ color: '#fef08a' }}>{formatNumber(derived.goldStealPig)}</b>
             </div>
           </div>
         </div>
 
         {/* 3-Column STR / AGI / INT Tri-Stat Strip */}
-        <div className="grid-3" style={{ marginTop: 4, gap: 4 }}>
+        <div className="grid-3-always" style={{ marginTop: 6 }}>
           <div
             style={{
-              background: 'rgba(120, 53, 15, 0.25)',
-              border: '1px solid rgba(251, 191, 36, 0.28)',
-              borderRadius: 6,
-              padding: '3px 5px',
+              background: 'rgba(120, 53, 15, 0.34)',
+              border: '1px solid rgba(251, 191, 36, 0.42)',
+              borderRadius: 8,
+              padding: '6px 8px',
             }}
           >
-            <div style={{ fontSize: 9, color: '#fbbf24', fontWeight: 700 }}>力量 (打钱+攻)</div>
-            <div style={{ fontSize: 11.5, fontWeight: 800, color: '#fef08a' }}>
+            <div style={{ fontSize: 'var(--fs-xs)', color: '#fde047', fontWeight: 800 }}>力量 (打钱+攻)</div>
+            <div className="card-value" style={{ color: '#fef08a', marginTop: 2 }}>
               {formatNumber(derived.totalStr)}
             </div>
-            <div style={{ fontSize: 8.5, color: '#94a3b8' }}>
+            <div className="card-sub" style={{ marginTop: 2 }}>
               +{formatRate(derived.secStrRate)}/s · +{formatRate(derived.killStrGain)}/杀
             </div>
           </div>
 
           <div
             style={{
-              background: 'rgba(136, 19, 55, 0.25)',
-              border: '1px solid rgba(251, 113, 133, 0.3)',
-              borderRadius: 6,
-              padding: '3px 5px',
+              background: 'rgba(136, 19, 55, 0.34)',
+              border: '1px solid rgba(251, 113, 133, 0.42)',
+              borderRadius: 8,
+              padding: '6px 8px',
             }}
           >
-            <div style={{ fontSize: 9, color: '#fb7185', fontWeight: 700 }}>敏捷 (物理波)</div>
-            <div style={{ fontSize: 11.5, fontWeight: 800, color: '#fecdd3' }}>
+            <div style={{ fontSize: 'var(--fs-xs)', color: '#fda4af', fontWeight: 800 }}>敏捷 (物理波)</div>
+            <div className="card-value" style={{ color: '#ffe4e6', marginTop: 2 }}>
               {formatNumber(derived.totalAgi)}
             </div>
-            <div style={{ fontSize: 8.5, color: '#94a3b8' }}>
+            <div className="card-sub" style={{ marginTop: 2 }}>
               波{formatNumber(derived.agiWaveDamage)} · 暴{Math.round(derived.physCritChance * 100)}%
             </div>
           </div>
 
           <div
             style={{
-              background: 'rgba(12, 74, 110, 0.28)',
-              border: '1px solid rgba(56, 189, 248, 0.3)',
-              borderRadius: 6,
-              padding: '3px 5px',
+              background: 'rgba(12, 74, 110, 0.38)',
+              border: '1px solid rgba(56, 189, 248, 0.42)',
+              borderRadius: 8,
+              padding: '6px 8px',
             }}
           >
-            <div style={{ fontSize: 9, color: '#38bdf8', fontWeight: 700 }}>智力 (法术波)</div>
-            <div style={{ fontSize: 11.5, fontWeight: 800, color: '#e0f2fe' }}>
+            <div style={{ fontSize: 'var(--fs-xs)', color: '#7dd3fc', fontWeight: 800 }}>智力 (法术波)</div>
+            <div className="card-value" style={{ color: '#e0f2fe', marginTop: 2 }}>
               {formatNumber(derived.totalInt)}
             </div>
-            <div style={{ fontSize: 8.5, color: '#94a3b8' }}>
+            <div className="card-sub" style={{ marginTop: 2 }}>
               波{formatNumber(derived.intWaveDamage)} · 暴{Math.round(derived.magicCritChance * 100)}%
             </div>
           </div>
@@ -156,12 +157,12 @@ export const ThiefPanel: React.FC<Props> = ({ engine }) => {
       </div>
 
       {/* 4 Always-Visible Combat Auras: Instant Free Switch + Upgrade */}
-      <div className="section-label" style={{ margin: '1px 0 0' }}>
+      <div className="section-label">
         <span style={{ color: '#fef08a' }}>✦ 主角光环 · 常驻切换与升级</span>
-        <span style={{ color: '#94a3b8' }}>已解锁光环免费秒切</span>
+        <span style={{ color: '#cbd5e1' }}>已解锁光环免费秒切</span>
       </div>
 
-      <div className="grid-2" style={{ gap: 4 }}>
+      <div className="grid-2">
         {COMBAT_AURAS.map((aura) => {
           const lv = thief.auras.levels[aura.id];
           const unlocked = lv >= 1;
@@ -179,38 +180,51 @@ export const ThiefPanel: React.FC<Props> = ({ engine }) => {
               }`}
               onClick={() => engine.selectOrUnlockAura(aura.id)}
               style={{
-                padding: '4px 6px',
                 cursor: 'pointer',
                 borderColor: isActive
                   ? aura.borderColor
                   : unlocked
-                  ? `${aura.borderColor}66`
+                  ? `${aura.borderColor}88`
                   : undefined,
                 background: isActive ? aura.bgTint : undefined,
-                boxShadow: isActive ? `0 0 10px ${aura.borderColor}44` : undefined,
+                boxShadow: isActive ? `0 0 14px ${aura.borderColor}44` : undefined,
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 3 }}>
-                <span style={{ fontSize: 10.5, fontWeight: 900, color: aura.color, whiteSpace: 'nowrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 5 }}>
+                <span className="card-title" style={{ color: aura.color }}>
                   {aura.emoji} {aura.shortName}
                 </span>
                 <span
                   className="badge-mini"
                   style={{
                     background: isActive ? aura.borderColor : unlocked ? '#1e293b' : '#334155',
-                    color: isActive ? '#09080f' : unlocked ? aura.color : '#94a3b8',
+                    color: isActive ? '#09080f' : unlocked ? aura.color : '#e2e8f0',
                   }}
                 >
                   {isActive ? `生效 Lv.${lv}` : unlocked ? `Lv.${lv}` : '未解锁'}
                 </span>
               </div>
 
-              <div style={{ fontSize: 8.6, color: '#e2e8f0', lineHeight: 1.2 }}>
-                {aura.getDesc(lv)}
-              </div>
+              <div className="card-desc">{aura.getDesc(lv)}</div>
 
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 1, gap: 4 }}>
-                <span style={{ fontSize: 8.5, color: isActive ? '#fef08a' : unlocked ? '#4ade80' : '#94a3b8', fontWeight: 700 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  marginTop: 'auto',
+                  paddingTop: 3,
+                  gap: 6,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <span
+                  style={{
+                    fontSize: 'var(--fs-xs)',
+                    color: isActive ? '#fef08a' : unlocked ? '#86efac' : '#cbd5e1',
+                    fontWeight: 800,
+                  }}
+                >
                   {isActive ? '● 脚下生效中' : unlocked ? '点此免费切换' : `解锁 ${formatExactCost(nextCost.gold)}金`}
                 </span>
                 {unlocked && !isMax && (
@@ -222,7 +236,7 @@ export const ThiefPanel: React.FC<Props> = ({ engine }) => {
                       e.stopPropagation();
                       engine.upgradeAura(aura.id);
                     }}
-                    style={{ fontSize: 8.5, padding: '1px 5px', borderRadius: 5 }}
+                    style={{ padding: '4px 9px' }}
                   >
                     升Lv.{lv + 1} · {formatExactCost(nextCost.gold)}金
                     {nextCost.wood > 0 ? `+${formatExactCost(nextCost.wood)}木` : ''}
@@ -237,13 +251,13 @@ export const ThiefPanel: React.FC<Props> = ({ engine }) => {
                       e.stopPropagation();
                       engine.selectOrUnlockAura(aura.id);
                     }}
-                    style={{ fontSize: 8.5, padding: '1px 5px', borderRadius: 5 }}
+                    style={{ padding: '4px 10px' }}
                   >
                     解锁
                   </button>
                 )}
                 {isMax && (
-                  <span style={{ fontSize: 8.5, color: '#4ade80', fontWeight: 800 }}>已满级</span>
+                  <span className="cost-pill maxed">已满级</span>
                 )}
               </div>
             </div>
@@ -252,43 +266,43 @@ export const ThiefPanel: React.FC<Props> = ({ engine }) => {
       </div>
 
       {/* Warcraft 3 Style 2x2 Command Skill & Affix Grid */}
-      <div className="section-label" style={{ margin: '1px 0 0' }}>
+      <div className="section-label">
         <span>主角技能栏 & 赌词条强化</span>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer', color: '#cbd5e1' }}>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', color: '#f1f5f9' }}>
           <input
             type="checkbox"
             checked={state.settings.autoEvolve}
             onChange={(e) => engine.setAutoEvolve(e.target.checked)}
-            style={{ accentColor: '#fbbf24' }}
+            style={{ accentColor: '#fbbf24', width: 16, height: 16 }}
           />
           自动进化
         </label>
       </div>
 
-      <div className="grid-2" style={{ gap: 5 }}>
+      <div className="grid-2">
         <button
           type="button"
           className={`df-card clickable ${canEvolve ? 'affordable' : 'disabled'}`}
           onClick={() => engine.evolveThief()}
-          style={{ textAlign: 'left', padding: '5px 6px' }}
+          style={{ textAlign: 'left' }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 3 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-              <GameIcon name="evolve" size={18} />
-              <span style={{ fontSize: 11, fontWeight: 800, color: '#fef08a' }}>F · 潜能进化</span>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+              <GameIcon name="evolve" size="var(--icon-md)" />
+              <span className="card-title" style={{ color: '#fef08a' }}>F · 潜能进化</span>
             </div>
-            <span className="badge-mini" style={{ background: '#422006', color: '#fde047' }}>
+            <span className="badge-mini" style={{ background: '#422006', color: '#fde047', border: '1px solid #eab308' }}>
               ×{derived.evoStealMult.toFixed(1)}
             </span>
           </div>
           {isMaxEvo ? (
-            <div style={{ fontSize: 9.5, color: '#4ade80', fontWeight: 700 }}>已满 51 阶 · 出神入化</div>
+            <span className="cost-pill maxed" style={{ width: 'fit-content', marginTop: 2 }}>已满 51 阶 · 出神入化</span>
           ) : (
-            <div style={{ display: 'flex', gap: 6, fontSize: 9.8, fontWeight: 800, marginTop: 1 }}>
-              <span style={{ color: state.wood >= nextEvo.wood ? '#4ade80' : '#f87171' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 'auto', paddingTop: 2 }}>
+              <span className={`cost-pill ${state.wood >= nextEvo.wood ? 'wood' : 'insufficient'}`}>
                 {formatExactCost(nextEvo.wood)}木
               </span>
-              <span style={{ color: state.gold >= nextEvo.gold ? '#fde047' : '#f87171' }}>
+              <span className={`cost-pill ${state.gold >= nextEvo.gold ? '' : 'insufficient'}`}>
                 {formatExactCost(nextEvo.gold)}金
               </span>
             </div>
@@ -299,44 +313,44 @@ export const ThiefPanel: React.FC<Props> = ({ engine }) => {
           type="button"
           className={`df-card clickable ${thief.stompCooldown <= 0 ? 'affordable' : 'disabled'}`}
           onClick={() => engine.castStomp()}
-          style={{ textAlign: 'left', padding: '5px 6px' }}
+          style={{ textAlign: 'left' }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 3 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-              <GameIcon name="stomp" size={18} />
-              <span style={{ fontSize: 11, fontWeight: 800, color: '#fed7aa' }}>Z · 震地眩晕</span>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+              <GameIcon name="stomp" size="var(--icon-md)" />
+              <span className="card-title" style={{ color: '#fed7aa' }}>Z · 震地眩晕</span>
             </div>
             <span
               className="badge-mini"
               style={{
                 background: thief.stompCooldown <= 0 ? '#14532d' : '#334155',
-                color: thief.stompCooldown <= 0 ? '#86efac' : '#cbd5e1',
+                color: thief.stompCooldown <= 0 ? '#86efac' : '#e2e8f0',
               }}
             >
               {thief.stompCooldown <= 0 ? '就绪' : formatTime(thief.stompCooldown)}
             </span>
           </div>
-          <div style={{ fontSize: 9.2, color: '#cbd5e1', marginTop: 1 }}>眩晕5s · 控无敌金猪/BOSS</div>
+          <div className="card-desc">眩晕5秒 · 控住无敌金猪与BOSS</div>
         </button>
 
         <button
           type="button"
           className={`df-card clickable ${agiCost !== null && state.gold >= agiCost ? 'affordable' : 'disabled'}`}
           onClick={() => engine.gambleAffix('agi')}
-          style={{ textAlign: 'left', padding: '5px 6px' }}
+          style={{ textAlign: 'left' }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 3 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-              <GameIcon name="ring_agi" size={16} />
-              <span style={{ fontSize: 11, fontWeight: 800, color: '#fda4af' }}>敏捷强化</span>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+              <GameIcon name="ring_agi" size="var(--icon-md)" />
+              <span className="card-title" style={{ color: '#fda4af' }}>敏捷强化</span>
             </div>
-            <span className="badge-mini" style={{ background: '#4c0519', color: '#fda4af' }}>
+            <span className="badge-mini" style={{ background: '#4c0519', color: '#fecdd3' }}>
               Lv.{thief.agiGambleLevel}/2
             </span>
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 1 }}>
-            <span style={{ fontSize: 8.8, color: '#94a3b8' }}>抽打金/木/敏词条</span>
-            <span style={{ fontSize: 9.8, fontWeight: 800, color: agiCost === null ? '#4ade80' : '#fde047' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginTop: 'auto' }}>
+            <span className="card-desc">抽打金/木/敏词条</span>
+            <span className={`cost-pill ${agiCost === null ? 'maxed' : state.gold >= agiCost ? '' : 'insufficient'}`}>
               {agiCost === null ? '满级' : formatExactCost(agiCost)}
             </span>
           </div>
@@ -346,20 +360,20 @@ export const ThiefPanel: React.FC<Props> = ({ engine }) => {
           type="button"
           className={`df-card clickable ${intCost !== null && state.gold >= intCost ? 'affordable' : 'disabled'}`}
           onClick={() => engine.gambleAffix('int')}
-          style={{ textAlign: 'left', padding: '5px 6px' }}
+          style={{ textAlign: 'left' }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 3 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-              <GameIcon name="ring_int" size={16} />
-              <span style={{ fontSize: 11, fontWeight: 800, color: '#7dd3fc' }}>智慧强化</span>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+              <GameIcon name="ring_int" size="var(--icon-md)" />
+              <span className="card-title" style={{ color: '#7dd3fc' }}>智慧强化</span>
             </div>
             <span className="badge-mini" style={{ background: '#0c4a6e', color: '#bae6fd' }}>
               Lv.{thief.intGambleLevel}/2
             </span>
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 1 }}>
-            <span style={{ fontSize: 8.8, color: '#94a3b8' }}>抽资源/秒金/智词条</span>
-            <span style={{ fontSize: 9.8, fontWeight: 800, color: intCost === null ? '#4ade80' : '#fde047' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginTop: 'auto' }}>
+            <span className="card-desc">抽资源/秒金/智词条</span>
+            <span className={`cost-pill ${intCost === null ? 'maxed' : state.gold >= intCost ? '' : 'insufficient'}`}>
               {intCost === null ? '满级' : formatExactCost(intCost)}
             </span>
           </div>
@@ -367,17 +381,16 @@ export const ThiefPanel: React.FC<Props> = ({ engine }) => {
       </div>
 
       {thief.affixes.length > 0 && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 3 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
           {thief.affixes.map((af) => (
             <span
               key={af.id}
               className="badge-mini"
               style={{
-                background: af.source === 'agi' ? 'rgba(190,18,60,0.28)' : 'rgba(2,132,199,0.28)',
-                border: `1px solid ${af.source === 'agi' ? '#fb7185' : '#38bdf8'}`,
-                color: '#f8fafc',
-                padding: '2px 5px',
-                fontSize: 9.5,
+                background: af.source === 'agi' ? 'rgba(190,18,60,0.38)' : 'rgba(2,132,199,0.38)',
+                border: `1.5px solid ${af.source === 'agi' ? '#fb7185' : '#38bdf8'}`,
+                color: '#ffffff',
+                padding: '4px 9px',
               }}
             >
               ★ {af.label}

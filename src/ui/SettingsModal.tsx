@@ -22,12 +22,12 @@ export const SettingsModal: React.FC<Props> = ({ engine, onClose }) => {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-card modal-wide" onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-          <span style={{ fontSize: 14, fontWeight: 900, color: '#fef08a' }}>⚙ 游戏设置与模式选择</span>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+          <span style={{ fontSize: 'var(--fs-xl)', fontWeight: 900, color: '#fef08a' }}>⚙ 游戏设置与模式选择</span>
           <button
             type="button"
             onClick={onClose}
-            style={{ background: 'none', border: 'none', color: '#94a3b8', fontSize: 16, cursor: 'pointer' }}
+            style={{ background: 'none', border: 'none', color: '#cbd5e1', fontSize: 'var(--fs-xl)', cursor: 'pointer', fontWeight: 800 }}
           >
             ✕
           </button>
@@ -35,11 +35,11 @@ export const SettingsModal: React.FC<Props> = ({ engine, onClose }) => {
 
         <div className="modal-split-2">
           {/* Left Column: 6 Switches + Mode + Difficulty Slider */}
-          <div>
-            <div className="section-label" style={{ marginTop: 0 }}>
+          <div className="panel-stack">
+            <div className="section-label">
               <span>6 项官方游戏开关</span>
             </div>
-            <div className="grid-2" style={{ marginBottom: 6, gap: 4 }}>
+            <div className="grid-2">
               {(
                 [
                   ['muted', '静音音效 (SFX)'],
@@ -58,15 +58,14 @@ export const SettingsModal: React.FC<Props> = ({ engine, onClose }) => {
                     justifyContent: 'space-between',
                     alignItems: 'center',
                     cursor: 'pointer',
-                    padding: '4px 6px',
                   }}
                 >
-                  <span style={{ fontSize: 10, fontWeight: 700 }}>{label}</span>
+                  <span style={{ fontSize: 'var(--fs-sm)', fontWeight: 800 }}>{label}</span>
                   <input
                     type="checkbox"
                     checked={state.settings[key]}
                     onChange={(e) => engine.updateSetting(key, e.target.checked)}
-                    style={{ accentColor: '#fbbf24' }}
+                    style={{ accentColor: '#fbbf24', width: 17, height: 17 }}
                   />
                 </label>
               ))}
@@ -75,7 +74,7 @@ export const SettingsModal: React.FC<Props> = ({ engine, onClose }) => {
             <div className="section-label">
               <span>玩法模式选择</span>
             </div>
-            <div className="grid-3" style={{ marginBottom: 6, gap: 4 }}>
+            <div className="grid-3">
               {(
                 [
                   ['casual', '休闲挂机', '48血·舒缓'],
@@ -88,31 +87,31 @@ export const SettingsModal: React.FC<Props> = ({ engine, onClose }) => {
                   type="button"
                   className={`df-card clickable ${pickMode === m ? 'affordable' : ''}`}
                   onClick={() => setPickMode(m)}
-                  style={{ padding: '4px 4px', alignItems: 'center', textAlign: 'center' }}
+                  style={{ alignItems: 'center', textAlign: 'center' }}
                 >
-                  <div style={{ fontSize: 10.5, fontWeight: 800, color: pickMode === m ? '#fef08a' : '#f8fafc' }}>
+                  <div className="card-title" style={{ color: pickMode === m ? '#fef08a' : '#ffffff' }}>
                     {name}
                   </div>
-                  <div style={{ fontSize: 8.5, color: '#94a3b8' }}>{sub}</div>
+                  <div className="card-sub">{sub}</div>
                 </button>
               ))}
             </div>
 
             {pickMode !== 'casual' && (
-              <div className="df-card" style={{ padding: '5px 8px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: 11, fontWeight: 800, color: '#fef08a' }}>
+              <div className="df-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <span className="card-title" style={{ color: '#fef08a' }}>
                     难度：N{pickN} {pickN >= 25 ? '(Y箱解锁)' : pickN >= 6 ? '(水晶)' : ''}
                   </span>
-                  <div style={{ display: 'flex', gap: 3 }}>
+                  <div style={{ display: 'flex', gap: 4 }}>
                     {([1, 2, 3, 4] as TierMultiplier[]).map((t) => (
                       <button
                         key={t}
                         type="button"
                         className="hud-btn-mini"
                         style={{
-                          background: pickTier === t ? '#ca8a04' : '#1e1a2e',
-                          color: pickTier === t ? '#fffbeb' : '#94a3b8',
+                          background: pickTier === t ? '#ca8a04' : '#25203b',
+                          color: pickTier === t ? '#fffbeb' : '#cbd5e1',
                         }}
                         onClick={() => setPickTier(t)}
                       >
@@ -127,9 +126,9 @@ export const SettingsModal: React.FC<Props> = ({ engine, onClose }) => {
                   max={41}
                   value={pickN}
                   onChange={(e) => setPickN(Number(e.target.value))}
-                  style={{ width: '100%', accentColor: '#fbbf24', marginTop: 3 }}
+                  style={{ width: '100%', accentColor: '#fbbf24', marginTop: 4 }}
                 />
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 8.5, color: '#94a3b8' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--fs-xs)', color: '#cbd5e1' }}>
                   <span>N1</span>
                   <span>N6天书</span>
                   <span>N15猛犸</span>
@@ -141,32 +140,32 @@ export const SettingsModal: React.FC<Props> = ({ engine, onClose }) => {
           </div>
 
           {/* Right Column: 6 Trial Mutators + CTA */}
-          <div style={{ display: 'flex', flexDirection: 'column' }}>
-            <div className="section-label" style={{ marginTop: 0 }}>
+          <div className="panel-stack">
+            <div className="section-label">
               <span>6 大试炼词条（勾选通关永久点亮对应【圣器】）</span>
             </div>
-            <div className="grid-2" style={{ gap: 4, marginBottom: 8 }}>
+            <div className="grid-2">
               {TRIAL_MUTATORS.map((t) => {
                 const checked = pickTrials.includes(t.id);
                 return (
                   <label
                     key={t.id}
                     className={`df-card clickable ${checked ? 'cliff-warn' : ''}`}
-                    style={{ padding: '4px 6px', cursor: 'pointer', gap: 1 }}
+                    style={{ cursor: 'pointer', gap: 3 }}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontSize: 10, fontWeight: 800, color: checked ? '#fef08a' : '#e2e8f0' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+                      <span className="card-title" style={{ color: checked ? '#fef08a' : '#ffffff' }}>
                         {t.name}
                       </span>
                       <input
                         type="checkbox"
                         checked={checked}
                         onChange={() => toggleTrial(t.id)}
-                        style={{ accentColor: '#ef4444' }}
+                        style={{ accentColor: '#ef4444', width: 17, height: 17 }}
                       />
                     </div>
-                    <div style={{ fontSize: 8.5, color: '#fca5a5' }}>{t.effect}</div>
-                    <div style={{ fontSize: 8.2, color: '#4ade80' }}>圣器「{t.relicName}」: {t.relicBonus}</div>
+                    <div className="card-sub" style={{ color: '#fca5a5' }}>{t.effect}</div>
+                    <div className="card-sub" style={{ color: '#86efac' }}>圣器「{t.relicName}」: {t.relicBonus}</div>
                   </label>
                 );
               })}
@@ -175,7 +174,7 @@ export const SettingsModal: React.FC<Props> = ({ engine, onClose }) => {
             <button
               type="button"
               className="df-btn df-btn-primary"
-              style={{ width: '100%', padding: '8px', fontSize: 12, marginTop: 'auto' }}
+              style={{ width: '100%', padding: '10px 14px', fontSize: 'var(--fs-md)', marginTop: 'auto' }}
               onClick={() => {
                 engine.startNewRun({
                   mode: pickMode,

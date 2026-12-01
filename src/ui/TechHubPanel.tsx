@@ -23,7 +23,7 @@ export const TechHubPanel: React.FC<Props> = ({ engine, activeSub, onChangeSub }
   const badges = computeDockBadges(engine);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+    <div className="panel-stack">
       <div className="subtab-bar">
         <button
           type="button"

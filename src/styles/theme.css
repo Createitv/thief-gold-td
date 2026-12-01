@@ -1,10 +1,10 @@
 :root {
   --bg-void: #09080f;
-  --bg-panel: #13111e;
-  --bg-card: #1b1829;
-  --bg-card-hover: #242038;
-  --border-gold: rgba(217, 169, 64, 0.36);
-  --border-subtle: rgba(148, 163, 184, 0.18);
+  --bg-panel: #131020;
+  --bg-card: #1e1933;
+  --bg-card-hover: #292244;
+  --border-gold: rgba(234, 179, 8, 0.48);
+  --border-subtle: rgba(148, 163, 184, 0.3);
   --gold: #fbbf24;
   --gold-bright: #fef08a;
   --wood: #4ade80;
@@ -12,8 +12,9 @@
   --pop: #60a5fa;
   --crystal: #c084fc;
   --frost: #38bdf8;
-  --text-main: #f1f5f9;
-  --text-dim: #94a3b8;
+  --text-main: #ffffff;
+  --text-sub: #e2e8f0;
+  --text-dim: #cbd5e1;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -48,11 +49,11 @@ body,
   font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
   touch-action: manipulation;
   -webkit-touch-callout: none;
+  -webkit-font-smoothing: antialiased;
 }
 
 /* ============================================================================
-   100% LANDSCAPE-FIRST STAGE (Default Landscape Everywhere + +90deg Auto-Rotate
-   when opened vertically in Mobile Safari so portrait viewports play immediately)
+   100% LANDSCAPE-FIRST STAGE + DYNAMIC VIEWPORT / FONT-SIZE SCALE TOKENS
    ============================================================================ */
 .app-viewport {
   position: fixed;
@@ -65,6 +66,19 @@ body,
 }
 
 .app-landscape-stage {
+  --ui-scale: 1;
+  --fs-xs: calc(12px * var(--ui-scale));
+  --fs-sm: calc(12.8px * var(--ui-scale));
+  --fs-md: calc(13.8px * var(--ui-scale));
+  --fs-title: calc(14.8px * var(--ui-scale));
+  --fs-lg: calc(16.2px * var(--ui-scale));
+  --fs-xl: calc(18.5px * var(--ui-scale));
+  --icon-xs: calc(15px * var(--ui-scale));
+  --icon-sm: calc(18px * var(--ui-scale));
+  --icon-md: calc(26px * var(--ui-scale));
+  --icon-lg: calc(34px * var(--ui-scale));
+  --icon-xl: calc(44px * var(--ui-scale));
+
   position: relative;
   width: 100%;
   height: 100%;
@@ -78,8 +92,7 @@ body,
   padding-left: var(--safe-left);
 }
 
-/* When viewportWidth < viewportHeight (e.g. 390x844 iPhone Safari held vertically),
-   immediately render full landscape stage rotated +90deg clockwise */
+/* Portrait phone -> immediate +90deg landscape stage */
 .app-landscape-stage.auto-rotated {
   position: fixed;
   top: 0;
@@ -89,22 +102,37 @@ body,
   height: 100vw;
   transform-origin: 0 0;
   transform: translateX(100vw) rotate(90deg);
-  /* Physical safe-area edges rotate +90deg clockwise along with the stage */
   padding-top: var(--safe-right);
   padding-right: var(--safe-bottom);
   padding-bottom: var(--safe-left);
   padding-left: var(--safe-top);
 }
 
+.hud-desktop-only {
+  display: none;
+}
+
+.hud-mobile-only {
+  display: inline;
+}
+
+.app-landscape-stage[data-stage-size='desktop'] .hud-desktop-only {
+  display: inline;
+}
+
+.app-landscape-stage[data-stage-size='desktop'] .hud-mobile-only {
+  display: none;
+}
+
 /* ============================================================================
-   Top Compact Single-Row Landscape HUD (~34-38px tall)
+   Top Single-Row Landscape HUD (High-Contrast & Crisp on Phone & Desktop)
    ============================================================================ */
 .top-hud {
   flex: 0 0 auto;
-  height: 35px;
-  background: linear-gradient(180deg, #1b172c 0%, #100e1a 100%);
-  border-bottom: 1px solid var(--border-gold);
-  padding: 0 7px;
+  min-height: 40px;
+  background: linear-gradient(180deg, #211c36 0%, #120f20 100%);
+  border-bottom: 1.5px solid var(--border-gold);
+  padding: 4px 8px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -112,114 +140,178 @@ body,
   z-index: 20;
 }
 
+.app-landscape-stage[data-stage-size='desktop'] .top-hud {
+  min-height: calc(46px * var(--ui-scale));
+  padding: 5px 14px;
+  gap: 12px;
+}
+
 .hud-left {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   flex-shrink: 0;
 }
 
 .hud-wave-pill {
   display: flex;
   align-items: center;
-  gap: 3px;
-  background: rgba(15, 23, 42, 0.82);
-  border: 1px solid rgba(251, 191, 36, 0.36);
+  gap: 4px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(251, 191, 36, 0.5);
   border-radius: 999px;
-  padding: 2px 6px;
-  font-size: 10px;
+  padding: 3px 8px;
+  font-size: var(--fs-xs);
   font-weight: 800;
+  color: #ffffff;
   white-space: nowrap;
-  max-width: 245px;
+  max-width: 210px;
   overflow: hidden;
 }
 
+.app-landscape-stage[data-stage-size='desktop'] .hud-wave-pill {
+  max-width: 440px;
+  padding: 4px 12px;
+  gap: 6px;
+  font-size: var(--fs-sm);
+}
+
 .hud-wave-monster {
-  max-width: 78px;
+  display: none;
+  max-width: 140px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.app-landscape-stage[data-stage-size='desktop'] .hud-wave-monster {
+  display: inline;
+}
+
 .wave-buff-tag {
-  font-size: 9px;
+  display: none;
+  font-size: var(--fs-xs);
   font-weight: 900;
-  padding: 0 3px;
-  border-radius: 4px;
-  border: 1px solid rgba(251, 191, 36, 0.45);
-  background: rgba(9, 8, 15, 0.72);
-  line-height: 1.25;
+  padding: 1px 5px;
+  border-radius: 5px;
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  background: rgba(9, 8, 15, 0.85);
+  line-height: 1.2;
+}
+
+.app-landscape-stage[data-stage-size='desktop'] .wave-buff-tag {
+  display: inline;
 }
 
 .hud-hp-pill {
   display: flex;
   align-items: center;
-  gap: 2px;
-  background: rgba(127, 29, 29, 0.4);
-  border: 1px solid rgba(248, 113, 113, 0.45);
+  gap: 3px;
+  background: rgba(127, 29, 29, 0.55);
+  border: 1px solid rgba(248, 113, 113, 0.65);
   border-radius: 999px;
-  padding: 2px 6px;
-  font-size: 10px;
+  padding: 3px 6px;
+  font-size: var(--fs-xs);
   font-weight: 800;
-  color: #fecaca;
+  color: #fee2e2;
   white-space: nowrap;
+}
+
+.app-landscape-stage[data-stage-size='desktop'] .hud-hp-pill {
+  padding: 4px 11px;
+  font-size: var(--fs-sm);
 }
 
 .hud-currencies {
   flex: 1 1 auto;
   min-width: 0;
-  max-width: 390px;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: 1.45fr 0.85fr 0.85fr 1.15fr 0.8fr;
   gap: 3px;
+}
+
+.app-landscape-stage[data-stage-size='desktop'] .hud-currencies {
+  max-width: 760px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
 }
 
 .currency-chip {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  background: rgba(10, 9, 18, 0.88);
-  border: 1px solid rgba(148, 163, 184, 0.16);
+  gap: 2px;
+  background: rgba(12, 10, 22, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.28);
   border-radius: 7px;
-  padding: 2px 4px;
+  padding: 2px 3px;
   min-width: 0;
   transition: transform 0.08s ease-out;
 }
 
+.app-landscape-stage[data-stage-size='desktop'] .currency-chip {
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 10px;
+}
+
 .currency-chip.gold-chip {
-  border-color: rgba(251, 191, 36, 0.48);
-  background: linear-gradient(180deg, rgba(66, 42, 8, 0.58) 0%, rgba(16, 13, 24, 0.92) 100%);
+  border-color: rgba(250, 204, 21, 0.68);
+  background: linear-gradient(180deg, rgba(120, 53, 15, 0.65) 0%, rgba(20, 15, 30, 0.96) 100%);
 }
 
 .currency-val {
-  font-size: 10.5px;
-  font-weight: 800;
+  font-size: var(--fs-xs);
+  font-weight: 900;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
 }
 
+.app-landscape-stage[data-stage-size='desktop'] .currency-val {
+  font-size: var(--fs-md);
+}
+
 .hud-controls {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   flex-shrink: 0;
+}
+
+.app-landscape-stage[data-stage-size='desktop'] .hud-controls {
+  gap: 6px;
 }
 
 .hud-btn-mini {
   position: relative;
-  background: #231f35;
-  border: 1px solid rgba(217, 169, 64, 0.35);
+  background: #282240;
+  border: 1px solid rgba(234, 179, 8, 0.48);
   color: var(--gold-bright);
-  border-radius: 6px;
-  padding: 3px 6px;
-  font-size: 10px;
+  border-radius: 7px;
+  padding: 4px 7px;
+  font-size: var(--fs-xs);
   font-weight: 800;
   cursor: pointer;
   line-height: 1.2;
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  transition: background 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
+}
+
+.hud-btn-mini:hover {
+  background: #352d54;
+  border-color: #fde047;
+}
+
+.app-landscape-stage[data-stage-size='desktop'] .hud-btn-mini {
+  padding: 6px 11px;
+  font-size: var(--fs-sm);
+  border-radius: 8px;
 }
 
 .hud-btn-mini.active-btn {
@@ -229,16 +321,23 @@ body,
 }
 
 .hud-btn-f4 {
-  border-color: rgba(250, 204, 21, 0.68);
+  border-color: rgba(250, 204, 21, 0.8);
   color: #fef08a;
+  background: linear-gradient(180deg, #3b2d18 0%, #24190d 100%);
+}
+
+.hud-btn-font {
+  border-color: rgba(56, 189, 248, 0.65);
+  color: #bae6fd;
+  background: linear-gradient(180deg, #172b45 0%, #101c30 100%);
 }
 
 .hud-notif-dot {
   position: absolute;
-  top: -2px;
-  right: -2px;
-  width: 6px;
-  height: 6px;
+  top: -3px;
+  right: -3px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: #ef4444;
   box-shadow: 0 0 6px #ef4444;
@@ -246,22 +345,28 @@ body,
 
 .hud-badge-pill {
   position: absolute;
-  top: -4px;
-  right: -4px;
-  min-width: 13px;
-  height: 13px;
-  padding: 0 3px;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
   border-radius: 999px;
   background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
-  border: 1px solid #fef08a;
+  border: 1.5px solid #fef08a;
   color: #ffffff;
-  font-size: 8px;
+  font-size: 11px;
   font-weight: 900;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   line-height: 1;
-  box-shadow: 0 0 6px rgba(239, 68, 68, 0.85);
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.9);
+}
+
+.app-landscape-stage[data-stage-size='desktop'] .hud-badge-pill {
+  min-width: 21px;
+  height: 21px;
+  font-size: 12px;
 }
 
 .hud-btn-mini:active {
@@ -269,7 +374,7 @@ body,
 }
 
 /* ============================================================================
-   Main Landscape Split: Left Widescreen Battlefield | Right Command Dock
+   Main Landscape Split: Left Battlefield (50-51%) | Right Command Dock (49-50%)
    ============================================================================ */
 .landscape-body {
   flex: 1 1 auto;
@@ -280,14 +385,18 @@ body,
 }
 
 .battlefield-pane {
-  flex: 0 0 56%;
+  flex: 0 0 51%;
   min-width: 0;
   height: 100%;
   display: flex;
   flex-direction: column;
   background: #0b0e14;
-  border-right: 1.5px solid var(--border-gold);
+  border-right: 2px solid var(--border-gold);
   position: relative;
+}
+
+.app-landscape-stage[data-stage-size='desktop'] .battlefield-pane {
+  flex: 0 0 50%;
 }
 
 .battlefield-wrap {
@@ -306,25 +415,31 @@ body,
   touch-action: none;
 }
 
-/* Quick-Action Hotbar Below Canvas (Zero Obstruction on Road / Hero) */
+/* Quick-Action Hotbar Below Canvas (Enlarged & Crisp) */
 .battlefield-hotbar {
   flex: 0 0 auto;
-  height: 30px;
-  background: linear-gradient(180deg, #161325 0%, #0d0b15 100%);
-  border-top: 1px solid var(--border-gold);
-  padding: 3px 5px;
+  min-height: 36px;
+  background: linear-gradient(180deg, #1b1630 0%, #100d1b 100%);
+  border-top: 1.5px solid var(--border-gold);
+  padding: 4px 6px;
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 4px;
+  gap: 5px;
+}
+
+.app-landscape-stage[data-stage-size='desktop'] .battlefield-hotbar {
+  min-height: calc(44px * var(--ui-scale));
+  padding: 6px 10px;
+  gap: 8px;
 }
 
 .hotbar-btn {
-  background: linear-gradient(180deg, #221d36 0%, #151223 100%);
-  border: 1px solid rgba(148, 163, 184, 0.24);
-  color: #e2e8f0;
-  border-radius: 6px;
-  padding: 0 3px;
-  font-size: 9.5px;
+  background: linear-gradient(180deg, #282240 0%, #19142b 100%);
+  border: 1.5px solid rgba(148, 163, 184, 0.34);
+  color: #f8fafc;
+  border-radius: 8px;
+  padding: 3px 4px;
+  font-size: var(--fs-xs);
   font-weight: 800;
   cursor: pointer;
   display: inline-flex;
@@ -334,6 +449,17 @@ body,
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  transition: border-color 0.12s ease, transform 0.08s ease;
+}
+
+.app-landscape-stage[data-stage-size='desktop'] .hotbar-btn {
+  font-size: var(--fs-sm);
+  padding: 5px 8px;
+  gap: 5px;
+}
+
+.hotbar-btn:hover {
+  border-color: rgba(250, 204, 21, 0.72);
 }
 
 .hotbar-btn:active {
@@ -341,29 +467,30 @@ body,
 }
 
 .hotbar-btn.hotbar-ready {
-  border-color: rgba(251, 191, 36, 0.65);
-  background: linear-gradient(180deg, rgba(120, 53, 15, 0.55) 0%, #1d150c 100%);
+  border-color: #facc15;
+  background: linear-gradient(180deg, rgba(146, 64, 14, 0.72) 0%, #26190c 100%);
   color: #fef08a;
+  box-shadow: 0 0 8px rgba(250, 204, 21, 0.28);
 }
 
 .hotbar-btn.hotbar-pig-ready {
-  border-color: #fde047;
+  border-color: #fef08a;
   background: linear-gradient(180deg, #ca8a04 0%, #854d0e 100%);
   color: #fffbeb;
-  box-shadow: 0 0 8px rgba(250, 204, 21, 0.45);
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.55);
 }
 
 /* Battlefield Floating Overlays */
 .bf-banner-top {
   position: absolute;
-  top: 5px;
+  top: 7px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 10;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
+  gap: 5px;
   width: 96%;
   pointer-events: none;
 }
@@ -372,25 +499,30 @@ body,
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2.5px 9px;
+  gap: 7px;
+  padding: 4px 12px;
   border-radius: 999px;
-  font-size: 10px;
-  font-weight: 700;
+  font-size: var(--fs-xs);
+  font-weight: 800;
   backdrop-filter: blur(6px);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.58);
   max-width: 100%;
 }
 
+.app-landscape-stage[data-stage-size='desktop'] .bf-pill {
+  padding: 6px 16px;
+  font-size: var(--fs-sm);
+}
+
 .bf-pill-countdown {
-  background: rgba(20, 17, 36, 0.88);
-  border: 1px solid rgba(251, 191, 36, 0.6);
+  background: rgba(22, 18, 40, 0.92);
+  border: 1.5px solid rgba(250, 204, 21, 0.72);
   color: #fef08a;
 }
 
 .bf-pill-pig {
-  background: linear-gradient(90deg, rgba(161, 98, 7, 0.92), rgba(202, 138, 4, 0.92));
-  border: 1px solid #fef08a;
+  background: linear-gradient(90deg, rgba(161, 98, 7, 0.95), rgba(202, 138, 4, 0.95));
+  border: 1.5px solid #fef08a;
   color: #fffbeb;
   animation: pigGlow 1s ease-in-out infinite alternate;
 }
@@ -405,137 +537,80 @@ body,
 }
 
 .bf-pill-boss {
-  background: rgba(127, 29, 29, 0.9);
-  border: 1px solid #f87171;
+  background: rgba(127, 29, 29, 0.94);
+  border: 1.5px solid #f87171;
   color: #fee2e2;
 }
 
 .bf-toast {
   position: absolute;
-  bottom: 6px;
+  bottom: 8px;
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(15, 13, 24, 0.92);
-  border: 1px solid rgba(251, 191, 36, 0.55);
+  background: rgba(16, 13, 28, 0.95);
+  border: 1.5px solid rgba(250, 204, 21, 0.7);
   color: #fef08a;
-  padding: 3px 10px;
+  padding: 5px 14px;
   border-radius: 999px;
-  font-size: 10px;
-  font-weight: 700;
+  font-size: var(--fs-sm);
+  font-weight: 800;
   white-space: nowrap;
   max-width: 94%;
   overflow: hidden;
   text-overflow: ellipsis;
   z-index: 12;
   pointer-events: none;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.65);
 }
 
 .world-popover {
   position: absolute;
-  bottom: 8px;
-  right: 8px;
-  width: 200px;
-  background: rgba(17, 14, 28, 0.95);
-  border: 1.5px solid var(--gold);
-  border-radius: 10px;
-  padding: 7px 9px;
+  bottom: 10px;
+  right: 10px;
+  width: min(280px, 88%);
+  background: rgba(18, 15, 32, 0.97);
+  border: 2px solid var(--gold);
+  border-radius: 12px;
+  padding: 10px 12px;
   z-index: 15;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.72);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.78);
 }
 
 /* ============================================================================
-   Right Landscape Command Dock (8-Tab Navigation + Multi-Column Content)
+   Right Landscape Command Dock (49-50% Screen Share, High-Clarity Panel)
    ============================================================================ */
 .command-dock {
-  flex: 1 1 44%;
+  flex: 1 1 49%;
   min-width: 0;
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(180deg, #12101d 0%, #0b0913 100%);
+  background: linear-gradient(180deg, #141122 0%, #0c0a15 100%);
   overflow: hidden;
 }
 
-.dock-tabs {
-  flex: 0 0 auto;
-  display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
-  gap: 2px;
-  padding: 3px 4px;
-  background: linear-gradient(180deg, #191529 0%, #110e1c 100%);
-  border-bottom: 1px solid var(--border-gold);
-}
-
-.dock-tab {
-  position: relative;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 7px;
-  padding: 3px 1px 2px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1px;
-  color: var(--text-dim);
-  font-size: 9px;
-  font-weight: 800;
-  cursor: pointer;
-  line-height: 1.1;
-}
-
-.dock-tab.active {
-  background: linear-gradient(180deg, rgba(217, 119, 6, 0.3) 0%, rgba(120, 53, 15, 0.2) 100%);
-  border-color: rgba(251, 191, 36, 0.62);
-  color: var(--gold-bright);
-}
-
-.nav-dot {
-  position: absolute;
-  top: 2px;
-  right: 3px;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #fde047;
-  box-shadow: 0 0 6px #fde047;
-}
-
-/* Crisp Glowing Red-Gold Actionable Count Badges on Dock Tabs */
-.tab-badge {
-  position: absolute;
-  top: 1px;
-  right: 2px;
-  min-width: 13px;
-  height: 13px;
-  padding: 0 3px;
-  border-radius: 999px;
-  background: linear-gradient(180deg, #ef4444 0%, #dc2626 100%);
-  border: 1px solid rgba(254, 240, 138, 0.9);
-  color: #ffffff;
-  font-size: 8px;
-  font-weight: 900;
-  line-height: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 0 7px rgba(239, 68, 68, 0.85);
-  z-index: 2;
+.app-landscape-stage[data-stage-size='desktop'] .command-dock {
+  flex: 1 1 50%;
 }
 
 /* Live "🎯 下一暴爽突破" One-Click Milestone Bar */
 .milestone-bar {
   position: relative;
   flex: 0 0 auto;
-  height: 25px;
+  min-height: 34px;
   width: 100%;
   border: none;
-  border-bottom: 1px solid rgba(250, 204, 21, 0.45);
-  background: linear-gradient(90deg, #1b1409 0%, #171225 100%);
-  padding: 0 6px;
+  border-bottom: 1.5px solid rgba(250, 204, 21, 0.55);
+  background: linear-gradient(90deg, #241a0b 0%, #1b152f 100%);
+  padding: 4px 10px;
   cursor: pointer;
   overflow: hidden;
   text-align: left;
+}
+
+.app-landscape-stage[data-stage-size='desktop'] .milestone-bar {
+  min-height: calc(40px * var(--ui-scale));
+  padding: 6px 14px;
 }
 
 .milestone-bar.milestone-ready {
@@ -545,17 +620,17 @@ body,
 
 @keyframes milestonePulse {
   from {
-    box-shadow: inset 0 0 8px rgba(250, 204, 21, 0.3);
+    box-shadow: inset 0 0 10px rgba(250, 204, 21, 0.35);
   }
   to {
-    box-shadow: inset 0 0 18px rgba(250, 204, 21, 0.72);
+    box-shadow: inset 0 0 22px rgba(250, 204, 21, 0.75);
   }
 }
 
 .milestone-fill {
   position: absolute;
   inset: 0 auto 0 0;
-  background: linear-gradient(90deg, rgba(202, 138, 4, 0.45), rgba(250, 204, 21, 0.28));
+  background: linear-gradient(90deg, rgba(202, 138, 4, 0.48), rgba(250, 204, 21, 0.3));
   pointer-events: none;
   transition: width 0.2s ease-out;
 }
@@ -571,26 +646,27 @@ body,
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 5px;
+  gap: 8px;
 }
 
 .milestone-text {
-  font-size: 9.5px;
+  font-size: var(--fs-sm);
   font-weight: 800;
   color: #fef08a;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
 }
 
 .milestone-cta {
   flex-shrink: 0;
-  font-size: 8.8px;
+  font-size: var(--fs-xs);
   font-weight: 900;
-  padding: 1.5px 6px;
+  padding: 3px 10px;
   border-radius: 999px;
-  background: rgba(15, 12, 24, 0.85);
-  border: 1px solid rgba(253, 224, 71, 0.7);
+  background: rgba(15, 12, 26, 0.9);
+  border: 1.5px solid rgba(253, 224, 71, 0.85);
   color: #fef08a;
   white-space: nowrap;
 }
@@ -599,10 +675,93 @@ body,
   background: linear-gradient(180deg, #f59e0b 0%, #b45309 100%);
   color: #fffbeb;
   border-color: #fef9c3;
+  box-shadow: 0 0 10px rgba(250, 204, 21, 0.45);
 }
 
-.aura-card.aura-active {
-  box-shadow: inset 0 0 0 1px rgba(254, 240, 138, 0.28);
+/* 8-Tab Command Dock Navigation (Tall, Bold, Vivid Active Highlight) */
+.dock-tabs {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 3px;
+  padding: 5px 6px 0;
+  background: linear-gradient(180deg, #1d1831 0%, #130f22 100%);
+  border-bottom: 1.5px solid var(--border-gold);
+}
+
+.app-landscape-stage[data-stage-size='desktop'] .dock-tabs {
+  gap: 5px;
+  padding: 6px 10px 0;
+}
+
+.dock-tab {
+  position: relative;
+  min-height: 40px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-bottom: 3px solid transparent;
+  border-radius: 9px 9px 0 0;
+  padding: 4px 2px 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: #cbd5e1;
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  cursor: pointer;
+  line-height: 1.15;
+}
+
+.dock-tab:hover {
+  background: rgba(250, 204, 21, 0.1);
+  color: #ffffff;
+}
+
+.app-landscape-stage[data-stage-size='desktop'] .dock-tab {
+  min-height: calc(46px * var(--ui-scale));
+  padding: 6px 4px 7px;
+  gap: 4px;
+  font-size: var(--fs-md);
+}
+
+.dock-tab.active {
+  background: linear-gradient(180deg, rgba(217, 119, 6, 0.44) 0%, rgba(120, 53, 15, 0.32) 100%);
+  border-color: rgba(250, 204, 21, 0.72);
+  border-bottom: 3px solid #fde047;
+  color: #fef08a;
+  box-shadow: 0 -2px 12px rgba(250, 204, 21, 0.22);
+}
+
+/* Unmistakable Red-Gold Actionable Count Badges on Dock Tabs */
+.tab-badge {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ef4444 0%, #dc2626 100%);
+  border: 1.5px solid #fef08a;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.9);
+  z-index: 2;
+}
+
+.app-landscape-stage[data-stage-size='desktop'] .tab-badge {
+  top: 3px;
+  right: 5px;
+  min-width: 22px;
+  height: 22px;
+  font-size: 12.5px;
 }
 
 .drawer-header {
@@ -610,14 +769,19 @@ body,
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 3px 7px;
-  border-bottom: 1px solid var(--border-subtle);
-  background: rgba(20, 17, 32, 0.8);
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(24, 20, 40, 0.9);
+}
+
+.app-landscape-stage[data-stage-size='desktop'] .drawer-header {
+  padding: 8px 14px;
 }
 
 .drawer-title {
-  font-size: 10.5px;
-  font-weight: 800;
+  font-size: var(--fs-md);
+  font-weight: 900;
   color: var(--gold-bright);
   letter-spacing: 0.2px;
   white-space: nowrap;
@@ -628,14 +792,14 @@ body,
 .bulk-pill {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 1.5px 7px;
+  gap: 5px;
+  padding: 4px 12px;
   border-radius: 999px;
-  font-size: 10px;
+  font-size: var(--fs-xs);
   font-weight: 800;
-  border: 1px solid rgba(251, 191, 36, 0.45);
-  background: #211c33;
-  color: #cbd5e1;
+  border: 1.5px solid rgba(251, 191, 36, 0.55);
+  background: #27213e;
+  color: #f1f5f9;
   cursor: pointer;
   flex-shrink: 0;
 }
@@ -644,7 +808,7 @@ body,
   background: linear-gradient(90deg, #b45309, #d97706);
   color: #fffbeb;
   border-color: #fde047;
-  box-shadow: 0 0 10px rgba(245, 158, 11, 0.45);
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.5);
 }
 
 .drawer-scroll {
@@ -652,95 +816,299 @@ body,
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 5px 6px 8px;
+  padding: 8px 10px 16px;
   -webkit-overflow-scrolling: touch;
 }
 
+.app-landscape-stage[data-stage-size='desktop'] .drawer-scroll {
+  padding: 12px 14px 20px;
+}
+
 .drawer-scroll::-webkit-scrollbar {
-  width: 4px;
+  width: 6px;
 }
 .drawer-scroll::-webkit-scrollbar-thumb {
-  background: rgba(217, 169, 64, 0.28);
-  border-radius: 4px;
+  background: rgba(234, 179, 8, 0.4);
+  border-radius: 6px;
 }
 
 /* ============================================================================
-   Reusable Dark-Fantasy Grids, Cards & Buttons (Tuned for Landscape Density)
+   Responsive Grids: Clean 2-Column on Phone, Spacious 3/4/6-Column on Desktop
    ============================================================================ */
+.panel-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.app-landscape-stage[data-stage-size='desktop'] .panel-stack {
+  gap: 12px;
+}
+
 .grid-4 {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
 }
 
 .grid-3 {
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.grid-3-always {
+  display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 5px;
+  gap: 6px;
 }
 
 .grid-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.grid-1-mobile {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 7px;
+}
+
+.grid-5 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.grid-6-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.grid-bp {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 5px;
 }
 
+.app-landscape-stage[data-stage-size='desktop'] .grid-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.app-landscape-stage[data-stage-size='desktop'] .grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.app-landscape-stage[data-stage-size='desktop'] .grid-3-always {
+  gap: 9px;
+}
+
+.app-landscape-stage[data-stage-size='desktop'] .grid-2 {
+  gap: 10px;
+}
+
+.app-landscape-stage[data-stage-size='desktop'] .grid-1-mobile {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.app-landscape-stage[data-stage-size='desktop'] .grid-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.app-landscape-stage[data-stage-size='desktop'] .grid-6-cards {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.app-landscape-stage[data-stage-size='desktop'] .grid-bp {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.app-landscape-stage[data-stage-size='desktop'] .modal-card .grid-bp {
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 6px;
+}
+
+/* ============================================================================
+   High-Contrast Dark-Fantasy Cards, Typography, Badges & Cost Pills
+   ============================================================================ */
 .df-card {
-  background: linear-gradient(180deg, #1d192c 0%, #141120 100%);
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  padding: 5px;
+  background: linear-gradient(180deg, #211c36 0%, #161226 100%);
+  border: 1.5px solid rgba(148, 163, 184, 0.3);
+  border-radius: 10px;
+  padding: 9px 10px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 5px;
   position: relative;
-  transition: transform 0.08s ease, border-color 0.12s ease;
+  color: var(--text-main);
+  transition: transform 0.08s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.app-landscape-stage[data-stage-size='desktop'] .df-card {
+  padding: 11px 13px;
+  gap: 6px;
+  border-radius: 12px;
 }
 
 .df-card.clickable {
   cursor: pointer;
 }
 
+.df-card.clickable:hover {
+  background: linear-gradient(180deg, #2b2446 0%, #1c1730 100%);
+  border-color: rgba(250, 204, 21, 0.65);
+}
+
 .df-card.clickable:active {
-  transform: scale(0.96);
+  transform: scale(0.97);
 }
 
 .df-card.affordable {
-  border-color: rgba(251, 191, 36, 0.55);
-  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.12);
+  border: 2px solid #facc15;
+  background: linear-gradient(180deg, #292242 0%, #1a152e 100%);
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.2), inset 0 0 0 1px rgba(254, 240, 138, 0.18);
 }
 
 .df-card.active-toggle {
-  border-color: #4ade80;
-  background: linear-gradient(180deg, rgba(20, 83, 45, 0.55) 0%, #121a18 100%);
+  border: 2px solid #4ade80;
+  background: linear-gradient(180deg, rgba(20, 83, 45, 0.7) 0%, #13211b 100%);
+  box-shadow: 0 0 12px rgba(74, 222, 128, 0.25);
 }
 
 .df-card.pig-card {
-  border-color: #facc15;
-  background: linear-gradient(180deg, rgba(133, 77, 14, 0.55) 0%, #1c150c 100%);
+  border: 2px solid #facc15;
+  background: linear-gradient(180deg, rgba(161, 98, 7, 0.65) 0%, #241a0d 100%);
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.3);
 }
 
 .df-card.cliff-warn {
-  border-color: rgba(248, 113, 113, 0.65);
+  border: 2px solid #f87171;
 }
 
 .df-card.disabled {
-  opacity: 0.58;
+  opacity: 0.74;
+}
+
+.aura-card.aura-active {
+  border-width: 2px;
+  box-shadow: inset 0 0 0 1px rgba(254, 240, 138, 0.32), 0 0 14px rgba(250, 204, 21, 0.25);
+}
+
+/* Crisp Reusable Typography Helpers */
+.card-title {
+  font-size: var(--fs-title);
+  font-weight: 800;
+  color: #ffffff;
+  line-height: 1.25;
+}
+
+.card-desc {
+  font-size: var(--fs-sm);
+  color: #e2e8f0;
+  line-height: 1.4;
+}
+
+.card-sub {
+  font-size: var(--fs-xs);
+  color: #cbd5e1;
+  line-height: 1.35;
+}
+
+.card-value {
+  font-size: var(--fs-lg);
+  font-weight: 900;
+  color: #fef08a;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+/* High-Contrast Cost Pill Badges */
+.cost-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: var(--fs-sm);
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  white-space: nowrap;
+  border: 1px solid rgba(250, 204, 21, 0.6);
+  background: rgba(120, 53, 15, 0.58);
+  color: #fde047;
+}
+
+.app-landscape-stage[data-stage-size='desktop'] .cost-pill {
+  padding: 3px 11px;
+  font-size: var(--fs-md);
+}
+
+.cost-pill.wood {
+  background: rgba(20, 83, 45, 0.65);
+  border-color: rgba(74, 222, 128, 0.72);
+  color: #86efac;
+}
+
+.cost-pill.kill {
+  background: rgba(127, 29, 29, 0.65);
+  border-color: rgba(248, 113, 113, 0.72);
+  color: #fecaca;
+}
+
+.cost-pill.crystal {
+  background: rgba(88, 28, 135, 0.7);
+  border-color: rgba(192, 132, 252, 0.8);
+  color: #f3e8ff;
+}
+
+.cost-pill.cyan {
+  background: rgba(12, 74, 110, 0.7);
+  border-color: rgba(56, 189, 248, 0.78);
+  color: #bae6fd;
+}
+
+.cost-pill.insufficient {
+  background: rgba(69, 10, 10, 0.65);
+  border-color: rgba(248, 113, 113, 0.6);
+  color: #fca5a5;
+}
+
+.cost-pill.maxed {
+  background: rgba(20, 83, 45, 0.7);
+  border-color: rgba(74, 222, 128, 0.75);
+  color: #86efac;
 }
 
 .df-btn {
-  border: 1px solid rgba(251, 191, 36, 0.55);
-  background: linear-gradient(180deg, #3b2d16 0%, #241a0d 100%);
+  border: 1.5px solid rgba(251, 191, 36, 0.65);
+  background: linear-gradient(180deg, #433318 0%, #291e0e 100%);
   color: var(--gold-bright);
-  border-radius: 7px;
-  padding: 4px 8px;
-  font-size: 11px;
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: var(--fs-sm);
   font-weight: 800;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 5px;
+  line-height: 1.25;
+  white-space: nowrap;
+  transition: transform 0.08s ease, filter 0.12s ease;
+}
+
+.df-btn:hover:not(:disabled) {
+  filter: brightness(1.12);
 }
 
 .df-btn:active {
@@ -748,7 +1116,7 @@ body,
 }
 
 .df-btn:disabled {
-  opacity: 0.45;
+  opacity: 0.55;
   cursor: not-allowed;
 }
 
@@ -756,214 +1124,222 @@ body,
   background: linear-gradient(180deg, #d97706 0%, #92400e 100%);
   border-color: #fde047;
   color: #fffbeb;
+  box-shadow: 0 2px 10px rgba(217, 119, 6, 0.35);
 }
 
 .df-btn-frost {
-  background: linear-gradient(180deg, #0369a1 0%, #0c4a6e 100%);
+  background: linear-gradient(180deg, #0284c7 0%, #075985 100%);
   border-color: #38bdf8;
-  color: #e0f2fe;
+  color: #f0f9ff;
 }
 
 .badge-mini {
-  font-size: 8.5px;
+  font-size: var(--fs-xs);
   font-weight: 800;
-  padding: 1px 4px;
-  border-radius: 4px;
-  line-height: 1.2;
+  padding: 2px 7px;
+  border-radius: 6px;
+  line-height: 1.25;
   white-space: nowrap;
 }
 
 .section-label {
-  font-size: 9.5px;
+  font-size: var(--fs-sm);
   font-weight: 800;
-  color: var(--text-dim);
-  letter-spacing: 0.3px;
-  margin: 4px 0 3px;
+  color: #e2e8f0;
+  letter-spacing: 0.25px;
+  margin: 4px 0 2px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
-/* Sub-tabs & Equipment 6x4 Yellow-Brick Grid */
+.app-landscape-stage[data-stage-size='desktop'] .section-label {
+  font-size: var(--fs-md);
+}
+
+/* ============================================================================
+   Sub-tabs & Equipment 6x4 Yellow-Brick Grid (Enlarged, Sharp Slots)
+   ============================================================================ */
 .subtab-bar {
   display: flex;
-  gap: 4px;
-  background: rgba(11, 10, 20, 0.78);
-  border: 1px solid rgba(148, 163, 184, 0.18);
-  border-radius: 8px;
-  padding: 2.5px;
+  gap: 6px;
+  background: rgba(12, 10, 22, 0.9);
+  border: 1.5px solid rgba(148, 163, 184, 0.28);
+  border-radius: 10px;
+  padding: 4px;
 }
 
 .subtab-pill {
   position: relative;
   flex: 1;
   background: transparent;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  padding: 3.5px 4px;
-  font-size: 10px;
+  border: 1.5px solid transparent;
+  border-radius: 8px;
+  padding: 7px 8px;
+  font-size: var(--fs-sm);
   font-weight: 800;
-  color: #94a3b8;
+  color: #cbd5e1;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 6px;
+}
+
+.app-landscape-stage[data-stage-size='desktop'] .subtab-pill {
+  padding: 9px 12px;
+  font-size: var(--fs-md);
 }
 
 .subtab-badge {
-  min-width: 14px;
-  height: 14px;
-  padding: 0 3.5px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
   border-radius: 999px;
   background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
-  border: 1px solid rgba(254, 240, 138, 0.85);
+  border: 1.5px solid #fef08a;
   color: #ffffff;
-  font-size: 8.5px;
+  font-size: 11px;
   font-weight: 900;
   line-height: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 0 6px rgba(239, 68, 68, 0.8);
+  box-shadow: 0 0 7px rgba(239, 68, 68, 0.85);
 }
 
 .subtab-pill.active {
-  background: linear-gradient(180deg, rgba(217, 119, 6, 0.34) 0%, rgba(120, 53, 15, 0.22) 100%);
-  border-color: rgba(251, 191, 36, 0.55);
+  background: linear-gradient(180deg, rgba(217, 119, 6, 0.42) 0%, rgba(120, 53, 15, 0.28) 100%);
+  border-color: #facc15;
   color: #fef08a;
 }
 
 .equip-grid-6 {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 3px;
+  gap: 5px;
+}
+
+.app-landscape-stage[data-stage-size='desktop'] .equip-grid-6 {
+  gap: 7px;
 }
 
 .yellow-brick-zone {
-  background: rgba(161, 98, 7, 0.12);
-  border: 1px solid rgba(234, 179, 8, 0.35);
-  border-radius: 8px;
-  padding: 4px;
+  background: rgba(161, 98, 7, 0.16);
+  border: 1.5px solid rgba(250, 204, 21, 0.48);
+  border-radius: 10px;
+  padding: 6px;
 }
 
 .equip-slot {
   position: relative;
-  height: 44px;
-  border-radius: 7px;
-  border: 1.5px solid rgba(148, 163, 184, 0.2);
+  height: calc(62px * var(--ui-scale));
+  border-radius: 9px;
+  border: 1.5px solid rgba(148, 163, 184, 0.34);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 1px;
-  padding: 1px;
+  gap: 2px;
+  padding: 3px 2px;
   cursor: pointer;
   overflow: hidden;
-  transition: transform 0.08s ease;
+  transition: transform 0.08s ease, border-color 0.12s ease;
 }
 
 .equip-slot.compact {
-  height: 33px;
+  height: calc(56px * var(--ui-scale));
+}
+
+.equip-slot:hover {
+  border-color: #fde047;
 }
 
 .equip-slot:active {
-  transform: scale(0.93);
+  transform: scale(0.94);
 }
 
 .equip-tier-tag {
   position: absolute;
-  top: 1px;
-  left: 2px;
-  font-size: 7.5px;
+  top: 2px;
+  left: 3px;
+  font-size: calc(11.5px * var(--ui-scale));
   font-weight: 900;
-  padding: 0 2.5px;
-  border-radius: 3px;
-  line-height: 1.2;
+  padding: 1px 4px;
+  border-radius: 4px;
+  line-height: 1.15;
+  border: 1px solid rgba(255, 255, 255, 0.25);
 }
 
 .equip-name-mini {
-  font-size: 7.5px;
-  font-weight: 700;
-  line-height: 1;
+  font-size: calc(11px * var(--ui-scale));
+  font-weight: 800;
+  line-height: 1.1;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 100%;
+  max-width: 96%;
+}
+
+.devour-grid {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.app-landscape-stage[data-stage-size='desktop'] .devour-grid {
+  gap: 6px;
+}
+
+.devour-slot {
+  height: calc(44px * var(--ui-scale));
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
 }
 
 /* ============================================================================
-   Landscape-Constrained Modals (ALWAYS bounded to 100% of .app-landscape-stage
-   so they auto-rotate properly in 390x844 and never clip in 844x390!)
+   Landscape-Constrained Modals (Spacious & Crisp)
    ============================================================================ */
 .modal-backdrop {
   position: absolute;
   inset: 0;
-  background: rgba(5, 4, 10, 0.8);
-  backdrop-filter: blur(4px);
+  background: rgba(5, 4, 10, 0.84);
+  backdrop-filter: blur(5px);
   z-index: 40;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 8px 12px;
+  padding: 10px 14px;
 }
 
 .modal-card {
-  width: min(560px, calc(100% - 16px));
-  max-height: calc(100% - 14px);
+  width: min(680px, calc(100% - 16px));
+  max-height: calc(100% - 16px);
   overflow-y: auto;
-  background: linear-gradient(180deg, #1b172b 0%, #110e1c 100%);
-  border: 1.5px solid var(--gold);
-  border-radius: 13px;
-  padding: 10px 12px;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.85);
+  background: linear-gradient(180deg, #1e1933 0%, #120f20 100%);
+  border: 2px solid var(--gold);
+  border-radius: 14px;
+  padding: 14px 16px;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.88);
 }
 
 .modal-card.modal-wide {
-  width: min(740px, calc(100% - 16px));
+  width: min(980px, calc(100% - 18px));
 }
 
 .modal-split-2 {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: 1fr;
+  gap: 12px;
   align-items: start;
 }
 
-/* ============================================================================
-   Desktop / iPad Landscape Enhancement (>= 1100px wide & >= 600px tall)
-   ============================================================================ */
-@media (min-width: 1100px) and (min-height: 600px) {
-  .top-hud {
-    height: 38px;
-    padding: 0 12px;
-  }
-
-  .battlefield-pane {
-    flex: 0 0 58%;
-  }
-
-  .battlefield-hotbar {
-    height: 34px;
-    padding: 4px 8px;
-    gap: 6px;
-  }
-
-  .hotbar-btn {
-    font-size: 11px;
-  }
-
-  .dock-tab {
-    padding: 5px 2px 4px;
-    font-size: 10.5px;
-  }
-
-  .drawer-scroll {
-    padding: 8px 10px 12px;
-  }
-
-  .equip-slot.compact {
-    height: 44px;
-  }
+.app-landscape-stage[data-stage-size='desktop'] .modal-split-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
 }

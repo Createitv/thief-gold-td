@@ -44,17 +44,17 @@ export const QuestsPanel: React.FC<Props> = ({ engine }) => {
   ] as const;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+    <div className="panel-stack">
       {msg && (
         <div
           style={{
-            background: 'rgba(133,77,14,0.35)',
-            border: '1px solid rgba(250,204,21,0.55)',
+            background: 'rgba(133,77,14,0.45)',
+            border: '1.5px solid rgba(250,204,21,0.7)',
             color: '#fef08a',
-            borderRadius: 7,
-            padding: '3px 7px',
-            fontSize: 10,
-            fontWeight: 700,
+            borderRadius: 9,
+            padding: '7px 11px',
+            fontSize: 'var(--fs-sm)',
+            fontWeight: 800,
           }}
         >
           {msg}
@@ -62,13 +62,13 @@ export const QuestsPanel: React.FC<Props> = ({ engine }) => {
       )}
 
       {/* 4-Step Beginner Guide */}
-      <div className="section-label" style={{ marginTop: 0 }}>
+      <div className="section-label">
         <span>新手四步引导（凑齐首抽十连必SSR）</span>
         <span style={{ color: '#7dd3fc' }}>
           普券 {meta.normalTickets} · 红券 {meta.redTickets}
         </span>
       </div>
-      <div className="grid-2">
+      <div className="grid-1-mobile">
         {beginnerSteps.map((s) => (
           <div
             key={s.step}
@@ -77,22 +77,23 @@ export const QuestsPanel: React.FC<Props> = ({ engine }) => {
               flexDirection: 'row',
               alignItems: 'center',
               justifyContent: 'space-between',
-              padding: '4px 6px',
+              gap: 8,
               borderColor: s.done && !s.claimed ? '#4ade80' : undefined,
-              opacity: s.claimed ? 0.55 : 1,
+              borderWidth: s.done && !s.claimed ? 2 : undefined,
+              opacity: s.claimed ? 0.65 : 1,
             }}
           >
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 10, fontWeight: 800, color: '#f8fafc', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {s.title}
+              <div className="card-title">{s.title}</div>
+              <div style={{ fontSize: 'var(--fs-sm)', color: '#fde047', fontWeight: 700, marginTop: 2 }}>
+                奖励: {s.reward}
               </div>
-              <div style={{ fontSize: 9, color: '#fde047' }}>奖: {s.reward}</div>
             </div>
             <button
               type="button"
               className={`df-btn ${s.done && !s.claimed ? 'df-btn-primary' : ''}`}
               disabled={!s.done || s.claimed}
-              style={{ fontSize: 9.5, padding: '2px 6px', flexShrink: 0 }}
+              style={{ flexShrink: 0 }}
               onClick={() => {
                 engine.claimBeginnerStep(s.step);
                 setMsg(`已领取引导奖励: ${s.reward}`);
@@ -111,7 +112,7 @@ export const QuestsPanel: React.FC<Props> = ({ engine }) => {
         <button
           type="button"
           className="df-btn df-btn-primary"
-          style={{ fontSize: 9.5, padding: '2px 7px', borderRadius: 999 }}
+          style={{ borderRadius: 999 }}
           onClick={() => {
             const res = metaStore.claimSignIn();
             setMsg(res.msg);
@@ -122,7 +123,7 @@ export const QuestsPanel: React.FC<Props> = ({ engine }) => {
           立即签到 ({meta.signInDay}/6)
         </button>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 3 }}>
+      <div className="grid-6-cards">
         {SIGN_IN_REWARDS.map((sr) => {
           const claimed = meta.signInDay >= sr.day;
           return (
@@ -130,18 +131,20 @@ export const QuestsPanel: React.FC<Props> = ({ engine }) => {
               key={sr.day}
               className="df-card"
               style={{
-                padding: '3px 2px',
                 alignItems: 'center',
-                borderColor: claimed ? '#4ade80' : 'rgba(250,204,21,0.35)',
-                opacity: claimed ? 0.6 : 1,
-                gap: 1,
+                textAlign: 'center',
+                borderColor: claimed ? '#4ade80' : 'rgba(250,204,21,0.45)',
+                opacity: claimed ? 0.72 : 1,
+                gap: 3,
               }}
             >
-              <span style={{ fontSize: 8.5, fontWeight: 800, color: '#fde047' }}>D{sr.day}</span>
-              <span style={{ fontSize: 8, color: '#7dd3fc' }}>普×{sr.normalTickets}</span>
-              {sr.redTickets > 0 && <span style={{ fontSize: 8, color: '#fca5a5' }}>红×{sr.redTickets}</span>}
-              <span style={{ fontSize: 7.5, color: claimed ? '#4ade80' : '#94a3b8' }}>
-                {claimed ? '✓' : '待领'}
+              <span style={{ fontSize: 'var(--fs-sm)', fontWeight: 900, color: '#fde047' }}>第{sr.day}天</span>
+              <span style={{ fontSize: 'var(--fs-xs)', fontWeight: 800, color: '#7dd3fc' }}>普×{sr.normalTickets}</span>
+              {sr.redTickets > 0 && (
+                <span style={{ fontSize: 'var(--fs-xs)', fontWeight: 800, color: '#fca5a5' }}>红×{sr.redTickets}</span>
+              )}
+              <span style={{ fontSize: 'var(--fs-xs)', fontWeight: 800, color: claimed ? '#4ade80' : '#cbd5e1' }}>
+                {claimed ? '✓ 已领' : '待领'}
               </span>
             </div>
           );
@@ -152,7 +155,7 @@ export const QuestsPanel: React.FC<Props> = ({ engine }) => {
       <div className="section-label">
         <span>每日 / 每周任务（白嫖十连 & UR红券）</span>
       </div>
-      <div className="grid-2">
+      <div className="grid-1-mobile">
         {dailyList.map(([id, title, reward, ready, claimed]) => (
           <div
             key={id}
@@ -161,21 +164,19 @@ export const QuestsPanel: React.FC<Props> = ({ engine }) => {
               flexDirection: 'row',
               justifyContent: 'space-between',
               alignItems: 'center',
-              padding: '4px 6px',
-              opacity: claimed ? 0.55 : 1,
+              gap: 8,
+              opacity: claimed ? 0.65 : 1,
             }}
           >
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 9.8, fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {title}
-              </div>
-              <div style={{ fontSize: 8.8, color: '#fde047' }}>{reward}</div>
+              <div className="card-title">{title}</div>
+              <div style={{ fontSize: 'var(--fs-sm)', color: '#fde047', fontWeight: 700 }}>{reward}</div>
             </div>
             <button
               type="button"
               className={`df-btn ${ready && !claimed ? 'df-btn-primary' : ''}`}
               disabled={!ready || claimed}
-              style={{ fontSize: 9, padding: '2px 6px', flexShrink: 0 }}
+              style={{ flexShrink: 0 }}
               onClick={() => {
                 const res = metaStore.claimDaily(id);
                 setMsg(res.msg);
@@ -183,7 +184,7 @@ export const QuestsPanel: React.FC<Props> = ({ engine }) => {
                 refresh();
               }}
             >
-              {claimed ? '已领' : ready ? '领' : '未满'}
+              {claimed ? '已领' : ready ? '领取' : '未满'}
             </button>
           </div>
         ))}
@@ -195,22 +196,20 @@ export const QuestsPanel: React.FC<Props> = ({ engine }) => {
               flexDirection: 'row',
               justifyContent: 'space-between',
               alignItems: 'center',
-              padding: '4px 6px',
-              borderColor: 'rgba(248,113,113,0.35)',
-              opacity: claimed ? 0.55 : 1,
+              gap: 8,
+              borderColor: 'rgba(248,113,113,0.48)',
+              opacity: claimed ? 0.65 : 1,
             }}
           >
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 9.8, fontWeight: 800, color: '#fecaca', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {title}
-              </div>
-              <div style={{ fontSize: 8.8, color: '#fca5a5' }}>{reward}</div>
+              <div className="card-title" style={{ color: '#fecaca' }}>{title}</div>
+              <div style={{ fontSize: 'var(--fs-sm)', color: '#fca5a5', fontWeight: 700 }}>{reward}</div>
             </div>
             <button
               type="button"
               className={`df-btn ${ready && !claimed ? 'df-btn-primary' : ''}`}
               disabled={!ready || claimed}
-              style={{ fontSize: 9, padding: '2px 6px', flexShrink: 0 }}
+              style={{ flexShrink: 0 }}
               onClick={() => {
                 const res = metaStore.claimWeekly(id);
                 setMsg(res.msg);
@@ -218,18 +217,18 @@ export const QuestsPanel: React.FC<Props> = ({ engine }) => {
                 refresh();
               }}
             >
-              {claimed ? '已领' : ready ? '领' : '周常'}
+              {claimed ? '已领' : ready ? '领取' : '周常'}
             </button>
           </div>
         ))}
       </div>
 
-      {/* S1 Battle Pass Compact Strip */}
+      {/* S1 Battle Pass Strip */}
       <div className="section-label">
         <span>S1 赛季通行证 (Lv.{bpLv}/30 · XP {meta.bpXp % 100}/100)</span>
         <span style={{ color: '#4ade80' }}>Lv.10得木+1 · Lv.15假面</span>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 3 }}>
+      <div className="grid-bp">
         {Array.from({ length: 30 }, (_, i) => i + 1).map((lv) => {
           const reached = bpLv >= lv;
           const claimed = meta.bpClaimedLevels.includes(lv);
@@ -251,15 +250,18 @@ export const QuestsPanel: React.FC<Props> = ({ engine }) => {
                 refresh();
               }}
               style={{
-                padding: '2px 2px',
+                padding: '6px 4px',
                 alignItems: 'center',
-                gap: 0,
-                opacity: claimed ? 0.42 : reached ? 1 : 0.4,
+                textAlign: 'center',
+                gap: 2,
+                opacity: claimed ? 0.58 : reached ? 1 : 0.65,
                 borderColor: lv === 10 || lv === 15 || lv === 30 ? '#facc15' : undefined,
               }}
             >
-              <span style={{ fontSize: 8, fontWeight: 800, color: '#fef08a' }}>Lv.{lv}</span>
-              <span style={{ fontSize: 7.5, color: lv % 5 === 0 ? '#fca5a5' : '#7dd3fc' }}>{milestone}</span>
+              <span style={{ fontSize: 'var(--fs-xs)', fontWeight: 900, color: '#fef08a' }}>Lv.{lv}</span>
+              <span style={{ fontSize: 'var(--fs-xs)', fontWeight: 700, color: lv % 5 === 0 ? '#fca5a5' : '#7dd3fc' }}>
+                {milestone}
+              </span>
             </button>
           );
         })}

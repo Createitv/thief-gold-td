@@ -41,7 +41,6 @@ export const AttrTechPanel: React.FC<Props> = ({ engine }) => {
   const { state } = engine;
   const { attrTech } = state;
 
-  // Compute lowest cost-per-ATK among the 4 tiers to highlight the optimal buy!
   const cpaList = ATTACK_TECH_CONFIGS.map((c) => ({
     tier: c.tier,
     cpa: getAttackTechCostPerAtk(c.tier, attrTech[c.stateKey] + 1),
@@ -62,9 +61,9 @@ export const AttrTechPanel: React.FC<Props> = ({ engine }) => {
   const multiCost = getMultishotTechCost(multiNext);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+    <div className="panel-stack">
       {/* Row 1: 4-Tier White Attack Tech with Exact 4x Cliff at Lv.31+ & Live Cost/ATK Badge */}
-      <div className="section-label" style={{ marginTop: 0 }}>
+      <div className="section-label">
         <span>四档白字攻击（第31级起价格断崖 ×4）</span>
         <span style={{ color: '#4ade80' }}>绿标 = 当前最高性价比</span>
       </div>
@@ -87,55 +86,47 @@ export const AttrTechPanel: React.FC<Props> = ({ engine }) => {
                 isCliff ? 'cliff-warn' : ''
               }`}
               onClick={() => engine.upgradeAttackTech(cfg.tier)}
-              style={{ alignItems: 'center', textAlign: 'center', padding: '5px 3px' }}
+              style={{ alignItems: 'center', textAlign: 'center' }}
             >
-              <div style={{ position: 'relative' }}>
-                <GameIcon name={cfg.iconKey} size={26} />
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%' }}>
+                <GameIcon name={cfg.iconKey} size="var(--icon-lg)" />
                 <span
                   className="badge-mini"
                   style={{
-                    position: 'absolute',
-                    top: -4,
-                    right: -12,
                     background: '#0f172a',
-                    color: '#e2e8f0',
-                    border: '1px solid #475569',
+                    color: '#ffffff',
+                    border: '1px solid #64748b',
                   }}
                 >
-                  {lv}
+                  Lv.{lv}
                 </span>
               </div>
 
-              <div style={{ fontSize: 10, fontWeight: 800, color: '#f8fafc' }}>{cfg.name}</div>
-              <div style={{ fontSize: 9, color: '#fde047', fontWeight: 700 }}>
+              <div className="card-title">{cfg.name}</div>
+              <div style={{ fontSize: 'var(--fs-md)', color: '#fde047', fontWeight: 800 }}>
                 +{formatNumber(cfg.gain)}攻
               </div>
 
-              {/* Live Cost-per-1-ATK hint badge! */}
               <span
                 className="badge-mini"
                 style={{
                   background: isCliff
-                    ? 'rgba(185, 28, 28, 0.55)'
+                    ? 'rgba(185, 28, 28, 0.72)'
                     : isBest
-                    ? 'rgba(21, 128, 61, 0.5)'
-                    : 'rgba(30, 41, 59, 0.8)',
-                  color: isCliff ? '#fecaca' : isBest ? '#86efac' : '#94a3b8',
+                    ? 'rgba(21, 128, 61, 0.68)'
+                    : 'rgba(30, 41, 59, 0.9)',
+                  color: isCliff ? '#fecaca' : isBest ? '#86efac' : '#cbd5e1',
                 }}
               >
                 {isCliff ? '×4断崖' : `${Math.round(cpa)}金/攻`}
               </span>
 
-              <div
-                style={{
-                  fontSize: 10,
-                  fontWeight: 800,
-                  color: canAfford ? '#fef08a' : '#f87171',
-                  marginTop: 1,
-                }}
+              <span
+                className={`cost-pill ${canAfford ? '' : 'insufficient'}`}
+                style={{ marginTop: 'auto' }}
               >
                 {formatExactCost(cost)}
-              </div>
+              </span>
             </button>
           );
         })}
@@ -154,24 +145,27 @@ export const AttrTechPanel: React.FC<Props> = ({ engine }) => {
             !aspdMax && state.gold >= aspdCost ? 'affordable' : 'disabled'
           } ${aspdCliff ? 'cliff-warn' : ''}`}
           onClick={() => engine.upgradeCombatUtility('attackSpeed')}
-          style={{ textAlign: 'left', padding: '6px' }}
+          style={{ textAlign: 'left' }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <GameIcon name="gloves" size={22} />
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+            <GameIcon name="gloves" size="var(--icon-md)" />
             <span className="badge-mini" style={{ background: '#1e293b', color: '#fde047' }}>
               {attrTech.attackSpeed}/{MAX_ASPD_LV}
             </span>
           </div>
-          <div style={{ fontSize: 11, fontWeight: 800, color: '#f8fafc' }}>攻速科技 (A)</div>
-          <div style={{ fontSize: 9.5, color: '#94a3b8' }}>每级 +10% 攻速</div>
+          <div className="card-title">攻速科技 (A)</div>
+          <div className="card-desc">每级 +10% 攻击速度</div>
           {aspdCliff && (
-            <span className="badge-mini" style={{ background: 'rgba(185,28,28,0.55)', color: '#fecaca', width: 'fit-content' }}>
+            <span className="badge-mini" style={{ background: 'rgba(185,28,28,0.72)', color: '#fecaca', width: 'fit-content' }}>
               Lv.21 800万断崖!
             </span>
           )}
-          <div style={{ fontSize: 10.5, fontWeight: 800, color: aspdMax ? '#4ade80' : '#fef08a' }}>
+          <span
+            className={`cost-pill ${aspdMax ? 'maxed' : state.gold >= aspdCost ? '' : 'insufficient'}`}
+            style={{ width: 'fit-content', marginTop: 'auto' }}
+          >
             {aspdMax ? '已满级' : `${formatExactCost(aspdCost)} 金`}
-          </div>
+          </span>
         </button>
 
         {/* Attack Range */}
@@ -181,19 +175,22 @@ export const AttrTechPanel: React.FC<Props> = ({ engine }) => {
             !rangeMax && state.gold >= rangeCost ? 'affordable' : 'disabled'
           }`}
           onClick={() => engine.upgradeCombatUtility('attackRange')}
-          style={{ textAlign: 'left', padding: '6px' }}
+          style={{ textAlign: 'left' }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <GameIcon name="bow" size={22} />
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+            <GameIcon name="bow" size="var(--icon-md)" />
             <span className="badge-mini" style={{ background: '#1e293b', color: '#6ee7b7' }}>
               {attrTech.attackRange}/{MAX_RANGE_LV}
             </span>
           </div>
-          <div style={{ fontSize: 11, fontWeight: 800, color: '#f8fafc' }}>攻击距离</div>
-          <div style={{ fontSize: 9.5, color: '#94a3b8' }}>每级 +35 射程</div>
-          <div style={{ fontSize: 10.5, fontWeight: 800, color: rangeMax ? '#4ade80' : '#fef08a' }}>
+          <div className="card-title">攻击距离</div>
+          <div className="card-desc">每级 +35 攻击射程</div>
+          <span
+            className={`cost-pill ${rangeMax ? 'maxed' : state.gold >= rangeCost ? '' : 'insufficient'}`}
+            style={{ width: 'fit-content', marginTop: 'auto' }}
+          >
             {rangeMax ? '已满级' : `${formatExactCost(rangeCost)} 金`}
-          </div>
+          </span>
         </button>
 
         {/* Multishot */}
@@ -203,19 +200,22 @@ export const AttrTechPanel: React.FC<Props> = ({ engine }) => {
             !multiMax && state.gold >= multiCost ? 'affordable' : 'disabled'
           }`}
           onClick={() => engine.upgradeCombatUtility('multishot')}
-          style={{ textAlign: 'left', padding: '6px' }}
+          style={{ textAlign: 'left' }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <GameIcon name="claws" size={22} />
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+            <GameIcon name="claws" size="var(--icon-md)" />
             <span className="badge-mini" style={{ background: '#1e293b', color: '#fda4af' }}>
               {attrTech.multishot}/{MAX_MULTISHOT_LV}
             </span>
           </div>
-          <div style={{ fontSize: 11, fontWeight: 800, color: '#f8fafc' }}>多重攻击</div>
-          <div style={{ fontSize: 9.5, color: '#94a3b8' }}>每级 +1 偷金目标</div>
-          <div style={{ fontSize: 10.5, fontWeight: 800, color: multiMax ? '#4ade80' : '#fef08a' }}>
+          <div className="card-title">多重攻击</div>
+          <div className="card-desc">每级 +1 偷金目标</div>
+          <span
+            className={`cost-pill ${multiMax ? 'maxed' : state.gold >= multiCost ? '' : 'insufficient'}`}
+            style={{ width: 'fit-content', marginTop: 'auto' }}
+          >
             {multiMax ? '已满级' : `${formatExactCost(multiCost)} 金`}
-          </div>
+          </span>
         </button>
       </div>
 
@@ -234,18 +234,20 @@ export const AttrTechPanel: React.FC<Props> = ({ engine }) => {
               type="button"
               className={`df-card clickable ${canAfford ? 'affordable' : 'disabled'}`}
               onClick={() => engine.upgradeGrowthStat(item.key)}
-              style={{ textAlign: 'left', padding: '5px 6px' }}
+              style={{ textAlign: 'left' }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <GameIcon name={item.icon} size={18} />
-                  <span style={{ fontSize: 10.5, fontWeight: 800, color: item.color }}>{item.name}</span>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 5 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <GameIcon name={item.icon} size="var(--icon-md)" />
+                  <span className="card-title" style={{ color: item.color }}>{item.name}</span>
                 </div>
-                <span style={{ fontSize: 9.5, color: '#cbd5e1', fontWeight: 700 }}>Lv.{lv}</span>
+                <span className="badge-mini" style={{ background: '#1e293b', color: '#f1f5f9' }}>
+                  Lv.{lv}
+                </span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: 9, color: '#94a3b8' }}>{item.sub}</span>
-                <span style={{ fontSize: 10, fontWeight: 800, color: canAfford ? '#fef08a' : '#f87171' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginTop: 'auto' }}>
+                <span className="card-desc">{item.sub}</span>
+                <span className={`cost-pill ${canAfford ? '' : 'insufficient'}`}>
                   {formatExactCost(cost)}
                 </span>
               </div>
