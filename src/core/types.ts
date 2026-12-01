@@ -1,6 +1,11 @@
-export type GamePhase = 'countdown' | 'playing' | 'victory' | 'defeat';
+export type GamePhase = 'countdown' | 'playing' | 'plaza' | 'victory' | 'defeat';
 
-export type BottomTab = 'thief' | 'challenge' | 'attr' | 'resource' | 'defense';
+export type BottomTab = 'thief' | 'challenge' | 'tech' | 'equip' | 'gamble' | 'defense';
+
+export type GameMode = 'casual' | 'main' | 'endless';
+export type TierMultiplier = 1 | 2 | 3 | 4;
+
+export type TrialId = 'trial1' | 'trial2' | 'trial3' | 'trial4' | 'trial5' | 'trial6';
 
 export type BulkBuyMode = 1 | 10;
 export type GameSpeed = 1 | 2 | 3;
@@ -17,7 +22,8 @@ export type EnemyKind =
   | 'elite_warlock'
   | 'elite_dreadlord'
   | 'elite_ghoul'
-  | 'gold_pig';
+  | 'gold_pig'
+  | 'phantom_beast';
 
 export type SpriteKey =
   | 'thief_base'
@@ -56,6 +62,7 @@ export interface ThiefState {
   baseStr: number;
   baseAgi: number;
   baseInt: number;
+  bonusPerSecAtkAccum: number; // From Ice Overlord archive
   attackCooldown: number;
   blinkPauseTimer: number; // 0.15s attack pause after blink
   attackAnimTimer: number; // squash & stretch timer
@@ -83,13 +90,16 @@ export interface Enemy {
   radius: number;
   scale: number;
   invulnerable: boolean;
+  // Trial 6 periodic golden bubble shield!
+  shieldCycleTimer: number;
+  shieldActiveTimer: number;
   lifetime: number; // >0 for gold pig (30s)
   maxLifetime: number;
-  leakDamage: number; // 1 normal, 10 stage boss, 32 final boss, 0 challenge/pig
+  leakDamage: number; // 1 normal, 10 stage boss, 32 final boss, 0 challenge/pig/beast
   hitFlashTimer: number; // 40ms white hit flash
   squashTimer: number;
   slowTimer: number;
-  slowFactor: number; // 0.45 when slowed by frost aura
+  slowFactor: number; // 0.45 when slowed
   stunTimer: number;
   rewardGold: number;
   rewardWood: number;
@@ -101,9 +111,16 @@ export interface Enemy {
   rewardStatAmount?: number;
   isChallenge: boolean;
   goldStealMult: number; // 1 normal, 30 gold_pig
+  phantomBeastId?: PhantomBeastId;
 }
 
-export type ProjectileKind = 'dagger' | 'agi_wave' | 'int_wave' | 'tower_arrow' | 'storm_bolt';
+export type ProjectileKind =
+  | 'dagger'
+  | 'agi_wave'
+  | 'int_wave'
+  | 'sword_slash'
+  | 'tower_arrow'
+  | 'storm_bolt';
 
 export interface Projectile {
   active: boolean;
@@ -197,6 +214,26 @@ export interface Particle {
   maxLife: number;
 }
 
+/** Stage 2 Canvas VFX: Lightning Chain (紫电连锁), Meteor Pillar (奥术星落 / 点圣金柱) */
+export interface LightningChainVfx {
+  active: boolean;
+  points: Array<{ x: number; y: number }>;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
+export interface LightPillarVfx {
+  active: boolean;
+  x: number;
+  y: number;
+  width: number;
+  color: string;
+  kind: 'meteor' | 'saint';
+  life: number;
+  maxLife: number;
+}
+
 export interface GoldMineState {
   level: number; // 1..5
   x: number;
@@ -279,9 +316,26 @@ export interface HighShopState {
 }
 
 // ============================================================
-// Stage 2 Clean Extension Hooks (Modules 7, 9, 10, 11, 12)
+// Module 7: Amp Tech & TianShu (增幅科技 & 天书修士)
 // ============================================================
-export interface AmpTechHookState {
+export type AmpTechKey =
+  | 'physDmg'
+  | 'physCritDmg'
+  | 'agiWaveDmg'
+  | 'magicDmg'
+  | 'magicCritDmg'
+  | 'intWaveDmg'
+  | 'basicAtkDmg';
+
+export interface AmpTechState {
+  physDmgLv: number;
+  physCritDmgLv: number;
+  agiWaveDmgLv: number;
+  magicDmgLv: number;
+  magicCritDmgLv: number;
+  intWaveDmgLv: number;
+  basicAtkDmgLv: number;
+  // Derived cached % for compatibility
   physDmgPct: number;
   physCritDmgPct: number;
   agiWaveDmgPct: number;
@@ -291,25 +345,100 @@ export interface AmpTechHookState {
   basicAtkDmgPct: number;
 }
 
-export interface TianShuSlotHook {
+export type TianShuSkillId = 'purple_chain' | 'sword_slash' | 'arcane_meteor' | 'frost_nova';
+
+export interface TianShuSlot {
   slotIndex: number;
-  skillId: string | null;
+  skillId: TianShuSkillId | null;
   level: number;
 }
 
-export interface EquipmentHookState {
-  equippedIds: (string | null)[]; // 6 slots
-  bagGridIds: (string | null)[]; // 24 slots (6x4 yellow tile zone)
-  devouredIds: string[]; // up to 9
-  autoSortTimer: number;
+// ============================================================
+// Module 9: Equipment System (11 Tiers, 11 Items, 24 Bag, Swap, Saint, Devour)
+// ============================================================
+export type EquipTier = 'N' | 'R' | 'SR' | 'SSR' | 'SS' | 'UR' | 'X' | 'Y' | 'Z' | 'Z+' | '圣级';
+
+export type EquipKind =
+  | 'orb_verdant'
+  | 'ring_str'
+  | 'orb_omni'
+  | 'orb_temper'
+  | 'ring_agi'
+  | 'bracelet_agi'
+  | 'crimson_gem'
+  | 'judgement_cannon'
+  | 'gale_blade'
+  | 'arcane_wand'
+  | 'magic_blade';
+
+export interface SacredAffix {
+  type: 'gold_pct' | 'all_stat_pct' | 'crit_dmg' | 'wood_per_hit' | 'tianshu_proc';
+  label: string;
+  value: number;
 }
 
-export interface RoguelikeHookState {
-  talentId: string | null;
+export interface EquipmentInstance {
+  uid: string;
+  kind: EquipKind;
+  tierIndex: number; // 0..10 (0=N .. 9=Z+, 10=圣级)
+  sacredAffix?: SacredAffix;
+}
+
+export interface EquipmentSystemState {
+  equipped: (EquipmentInstance | null)[]; // 6 slots
+  reserve: (EquipmentInstance | null)[]; // 6 quick-swap slots (NEVER touched by auto-sort!)
+  bag: (EquipmentInstance | null)[]; // 24 slots (6x4 yellow-brick prep zone)
+  devoured: EquipmentInstance[]; // up to 9 permanent slots
+  autoSortTimer: number; // counts down 10 -> 0s
+  activeSetLabel: '打钱套' | '爆发套';
+  selectedItem: { zone: 'equipped' | 'reserve' | 'bag'; index: number } | null;
+}
+
+// ============================================================
+// Module 10: Roguelike Systems (Invest / 4-in-1 / All-In / Talent / Lucky / Treasure)
+// ============================================================
+export type TalentId = 'qiefeng' | 'midas' | 'diligent' | 'berserk';
+export type LuckyStatKey = 'secKills' | 'allResPct' | 'killAllStats' | 'secAllStats';
+export type TreasureId = 'pig_instant' | 'gold_3x_1m' | 'gold_2x_2m' | 'all_crit_10' | 'total_atk_30';
+
+export interface ActiveInvestment {
+  investedGold: number;
+  payoutGold: number;
+  remainingTimer: number;
+}
+
+export interface RoguelikeState {
+  talentId: TalentId | null;
+  talentChoices: TalentId[];
+  talentModalOpen: boolean;
+
+  investCooldown: number; // 180s
+  activeInvestment: ActiveInvestment | null;
+
+  leapDrawCooldown: number; // 180s
+  lastLeapDrawItem: EquipmentInstance | null;
+
+  luckyPoints: number;
+  luckyEarnedFromKills: number;
+  luckyEarnedFromWaves: number;
+  luckyStats: Record<LuckyStatKey, number>;
+
+  nextTreasureTime: number; // starts at 720s (12:00), then +240s
+  treasureWave16Triggered: boolean;
+  treasureModalOpen: boolean;
+  treasureChoices: TreasureId[];
+  treasureRerolls: number;
   goldBuffMult: number;
   goldBuffTimer: number;
-  treasureRerolls: number;
+  treasureCritBonus: number; // +0.10 per pick
+  treasureAtkPctBonus: number; // +0.30 per pick
 }
+
+// ============================================================
+// Module 12: Meta / Archive Types
+// ============================================================
+export type GachaRarity = 'N' | 'R' | 'SR' | 'SSR' | 'UR';
+export type PhantomBeastId = 'boar_king' | 'earth_ogre' | 'shadow_hydra' | 'ice_overlord' | 'frost_mammoth';
 
 export interface ArchiveHookState {
   gloryPoints: number;
@@ -317,12 +446,32 @@ export interface ArchiveHookState {
   bonusAtkPct: number;
   bonusBaseAtk: number;
   bonusWoodPerHit: number;
+  bonusGoldPerSec: number;
+  bonusWoodPerSec: number;
+  bonusKillsPerSec: number;
+  bonusAtkPerSec: number;
+  bonusFixedGoldSteal: number;
+  bonusGoldPct: number;
+  bonusCritChance: number;
+  bonusAspdPct: number;
+  bonusElemDmgPct: number;
+  bonusKillAllStats: number;
+  bonusPigStealMult: number;
+  bonusTianShuProc: number;
+  hasCrystalWand: boolean;
+  crystalBonus: number;
+  activeIceAura: boolean;
+  activeMaskSkin: boolean;
+  activeBpAura: boolean;
 }
 
 export interface SettingsState {
   muted: boolean;
   autoEvolve: boolean;
+  autoMergeEquip: boolean;
   showRangeRing: boolean;
+  hideFloatingText: boolean;
+  hapticsEnabled: boolean;
 }
 
 export interface DerivedStats {
@@ -330,7 +479,7 @@ export interface DerivedStats {
   totalStr: number;
   totalAgi: number;
   totalInt: number;
-  totalAtk: number; // whiteAtk + totalStr
+  totalAtk: number; // whiteAtk + totalStr (scaled by atk%)
   attacksPerSec: number;
   attackRange: number;
   multishotTargets: number; // 3 + multishotTech
@@ -343,8 +492,12 @@ export interface DerivedStats {
   magicCritChance: number;
   physCritMult: number;
   magicCritMult: number;
+  physDmgMult: number;
+  magicDmgMult: number;
+  basicAtkDmgMult: number;
   agiWaveDamage: number;
   intWaveDamage: number;
+  tianshuProcChance: number;
   passiveGoldPerSec: number;
   passiveWoodPerSec: number;
   passiveKillsPerSec: number;
@@ -358,9 +511,14 @@ export interface DerivedStats {
   goldStealCreep: number;
   goldStealMine: number;
   goldStealPig: number;
+  pigStealMult: number;
   mineMult: number;
   combatPower: number;
   inGoldenSpot: boolean;
+  qiefengStacks: number;
+  equipFlatAtk: number;
+  equipStrPct: number;
+  equipAgiPct: number;
 }
 
 export interface ActivePigSummary {
@@ -371,10 +529,14 @@ export interface ActivePigSummary {
 
 export interface GameState {
   phase: GamePhase;
+  mode: GameMode;
   difficulty: number; // N1 .. N41
+  tierMult: TierMultiplier; // T1 .. T4
+  activeTrials: TrialId[];
+  endlessFloor: number; // 0 in normal, 1..100 in endless
   elapsedTime: number;
   countdownTimer: number; // 15s pre-game
-  wave: number; // 0 during countdown, 1..40
+  wave: number; // 0 during countdown, 1..40 (or 1..100 in endless)
   maxWaves: number;
   waveTimer: number; // time until next wave
   waveCreepsRemaining: number;
@@ -404,11 +566,11 @@ export interface GameState {
   highShop: HighShopState;
   settings: SettingsState;
 
-  // Stage 2 Extension Hooks
-  ampTech: AmpTechHookState;
-  tianshuSlots: TianShuSlotHook[];
-  equipmentHook: EquipmentHookState;
-  roguelikeHook: RoguelikeHookState;
+  // Stage 2 Complete Modules
+  ampTech: AmpTechState;
+  tianshuSlots: TianShuSlot[];
+  equipment: EquipmentSystemState;
+  roguelike: RoguelikeState;
   archiveHook: ArchiveHookState;
 
   // UI Feedback
@@ -422,4 +584,5 @@ export interface GameState {
   enemiesAlive: number;
   totalKillsCount: number;
   bossesLeaked: number;
+  matchRecorded: boolean;
 }

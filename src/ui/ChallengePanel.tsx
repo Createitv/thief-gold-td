@@ -7,6 +7,8 @@ import {
 } from '../core/constants';
 import type { GameEngine } from '../core/engine';
 import { formatTime } from '../core/format';
+import { metaStore } from '../core/metaStore';
+import { PHANTOM_BEASTS } from '../core/stage2Data';
 import type { ChallengeKey } from '../core/types';
 import { GameIcon } from './GameIcon';
 
@@ -26,15 +28,16 @@ const CHALLENGE_ICON: Record<ChallengeKey, string> = {
 };
 
 export const ChallengePanel: React.FC<Props> = ({ engine }) => {
-  const { state } = engine;
+  const { state, derived } = engine;
   const { challenges } = state;
-  const crystalUnlocked = state.difficulty >= 6;
+  const crystalMult = state.difficulty >= 6 ? 2.5 : 1.5;
 
   const renderChallengeCard = (key: ChallengeKey) => {
     const meta = CHALLENGE_META[key];
     const cd = challenges.cooldowns[key];
     const popFull = key === 'pop' && state.popTotalEarned >= state.maxPop;
     const ready = cd <= 0 && !popFull;
+    const crystalAmt = Math.round(meta.crystalsBase * crystalMult) + state.archiveHook.crystalBonus;
 
     return (
       <button
@@ -55,11 +58,11 @@ export const ChallengePanel: React.FC<Props> = ({ engine }) => {
           <span
             className="badge-mini"
             style={{
-              background: crystalUnlocked ? 'rgba(147, 51, 234, 0.35)' : 'rgba(51, 65, 85, 0.5)',
-              color: crystalUnlocked ? '#e9d5ff' : '#94a3b8',
+              background: 'rgba(147, 51, 234, 0.35)',
+              color: '#e9d5ff',
             }}
           >
-            {crystalUnlocked ? `+${meta.crystalsBase}水晶` : 'N6掉水晶'}
+            +{crystalAmt}水晶
           </span>
         )}
         <div
@@ -80,6 +83,56 @@ export const ChallengePanel: React.FC<Props> = ({ engine }) => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      {/* Central Archive Plaza: Phantom Beast Summon Bar (unlocked after Wave 40!) */}
+      {state.phase === 'plaza' && (
+        <div
+          className="df-card"
+          style={{
+            borderColor: '#38bdf8',
+            background: 'linear-gradient(180deg, rgba(12,74,110,0.45) 0%, #111324 100%)',
+            padding: '7px 8px',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 5 }}>
+            <span style={{ fontSize: 11.5, fontWeight: 900, color: '#7dd3fc' }}>
+              🏛 中央存档广场 · 幻兽BOSS挑战 (每日上限8次)
+            </span>
+            <button
+              type="button"
+              className="df-btn"
+              style={{ fontSize: 9.5, padding: '2px 7px' }}
+              onClick={() => engine.restart(state.difficulty)}
+            >
+              开新局
+            </button>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 4 }}>
+            {PHANTOM_BEASTS.map((b) => {
+              const rec = metaStore.data.beasts[b.id];
+              const capped = rec.todayKills >= b.dailyCap;
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  className={`df-card clickable ${capped ? 'disabled' : 'affordable'}`}
+                  onClick={() => engine.summonPhantomBeast(b.id)}
+                  style={{ padding: '4px 3px', alignItems: 'center', textAlign: 'center' }}
+                  title={b.bonusDesc}
+                >
+                  <GameIcon name={b.sprite} size={22} />
+                  <div style={{ fontSize: 9, fontWeight: 800, color: '#f8fafc', lineHeight: 1.1 }}>
+                    {b.name.slice(0, 4)}
+                  </div>
+                  <div style={{ fontSize: 8.5, color: capped ? '#f87171' : '#4ade80', fontWeight: 800 }}>
+                    {rec.todayKills}/{b.dailyCap}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Row 1: Basic Resource Challenges */}
       <div className="section-label" style={{ marginTop: 0 }}>
         <span>第1排 · 基础资源挑战（自动挑战1）</span>
@@ -91,9 +144,9 @@ export const ChallengePanel: React.FC<Props> = ({ engine }) => {
 
       {/* Row 2: Elite Challenges */}
       <div className="section-label">
-        <span>第2排 · 高阶精英挑战（自动挑战2）</span>
-        <span style={{ color: crystalUnlocked ? '#d8b4fe' : '#64748b' }}>
-          {crystalUnlocked ? '水晶掉落已激活' : 'N6+开放水晶'}
+        <span>第2排 · 高阶精英挑战（稳定掉落天书水晶）</span>
+        <span style={{ color: '#d8b4fe' }}>
+          {state.archiveHook.hasCrystalWand ? '✦水晶法杖+35' : '击杀掉水晶'}
         </span>
       </div>
       <div className="grid-4">{ROW2_CHALLENGES.map(renderChallengeCard)}</div>
@@ -103,7 +156,6 @@ export const ChallengePanel: React.FC<Props> = ({ engine }) => {
         <span>第3排 · 核心爆发与自动化开关</span>
       </div>
       <div className="grid-4">
-        {/* (3,1) 金猪挑战 (Z) */}
         <button
           type="button"
           className={`df-card clickable pig-card ${pigReady ? '' : 'disabled'}`}
@@ -112,7 +164,7 @@ export const ChallengePanel: React.FC<Props> = ({ engine }) => {
         >
           <GameIcon name="gold_pig" size={28} />
           <div style={{ fontSize: 10.5, fontWeight: 900, color: '#fef08a' }}>金猪挑战 (Z)</div>
-          <div style={{ fontSize: 9, color: '#fde68a' }}>30秒无敌 · 30倍金</div>
+          <div style={{ fontSize: 9, color: '#fde68a' }}>30秒无敌 · {derived.pigStealMult}倍金</div>
           <span
             className="badge-mini"
             style={{
@@ -130,7 +182,6 @@ export const ChallengePanel: React.FC<Props> = ({ engine }) => {
           </div>
         </button>
 
-        {/* (3,2) 自动挑战 1 (X) */}
         <button
           type="button"
           className={`df-card clickable ${challenges.autoChallenge1 ? 'active-toggle' : ''}`}
@@ -153,7 +204,6 @@ export const ChallengePanel: React.FC<Props> = ({ engine }) => {
           </span>
         </button>
 
-        {/* (3,3) 自动挑战 2 */}
         <button
           type="button"
           className={`df-card clickable ${challenges.autoChallenge2 ? 'active-toggle' : ''}`}
@@ -176,7 +226,6 @@ export const ChallengePanel: React.FC<Props> = ({ engine }) => {
           </span>
         </button>
 
-        {/* (3,4) Tactical Tip & Pig Strategy Card */}
         <div
           className="df-card"
           style={{
@@ -188,13 +237,13 @@ export const ChallengePanel: React.FC<Props> = ({ engine }) => {
           }}
         >
           <GameIcon name="stomp" size={20} />
-          <div style={{ fontSize: 9.5, fontWeight: 800, color: '#fde047' }}>金猪口诀</div>
+          <div style={{ fontSize: 9.5, fontWeight: 800, color: '#fde047' }}>三猪爆发</div>
           <div style={{ fontSize: 8.5, color: '#94a3b8', lineHeight: 1.3 }}>
-            3阶起手开猪
+            存满3只金猪
             <br />
-            站黄金位+Z晕
+            重Roll3倍金币
             <br />
-            240s充能存3只
+            攒1000兆点圣!
           </div>
         </div>
       </div>

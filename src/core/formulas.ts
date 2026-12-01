@@ -17,7 +17,14 @@ import {
   THIEF_INNATE_MULTISHOT,
   THIEF_MAX_EVO,
 } from './constants';
-import type { AttackTechTier, DerivedStats, GameState, ResTechKey } from './types';
+import { getEquipStats } from './stage2Data';
+import type {
+  AttackTechTier,
+  DerivedStats,
+  EquipmentInstance,
+  GameState,
+  ResTechKey,
+} from './types';
 
 // ============================================================
 // Module 3: Thief Evolution Formula (Exact: 200*n^2 wood, 40000*n^2 gold)
@@ -30,12 +37,6 @@ export function getEvoCost(nextLevel: number): { wood: number; gold: number } {
   };
 }
 
-/**
- * Evolution Multiplier:
- * Lv.0 = 1.0x
- * Lv.1 = 2.0x ("起步偷金翻倍")
- * Lv.2 = 3.2x, Lv.3 = 4.6x, Lv.4 = 6.2x, Lv.5 = 8.0x ... scales smoothly up to Lv.51
- */
 export function getEvoStealMult(evoLevel: number): number {
   if (evoLevel <= 0) return 1.0;
   return 1.0 + evoLevel * 0.9 + 0.1 * evoLevel * evoLevel;
@@ -44,12 +45,6 @@ export function getEvoStealMult(evoLevel: number): number {
 // ============================================================
 // Module 5: Attribute Tech Formulas & Two Exact Price Cliffs
 // ============================================================
-
-/**
- * 4-Tier White Attack Tech:
- * Lv.1..30: baseCost + (nextLevel - 1) * stepCost
- * Lv.31+:   EXACT 4x PRICE CLIFF!
- */
 export function getAttackTechCost(tier: AttackTechTier, nextLevel: number): number {
   const cfg = ATTACK_TECH_CONFIGS.find((c) => c.tier === tier)!;
   const linear = cfg.baseCost + (nextLevel - 1) * cfg.stepCost;
@@ -64,31 +59,21 @@ export function getAttackTechCostPerAtk(tier: AttackTechTier, nextLevel: number)
   return getAttackTechCost(tier, nextLevel) / cfg.gain;
 }
 
-/**
- * Attack Speed Tech (max 30):
- * Lv.1=4w, Lv.2=12w, Lv.3=20w ... Lv.20=200w -> Lv.21 CLIFF jumps to 800w/lv!
- */
 export function getAttackSpeedCost(nextLevel: number): number {
   if (nextLevel < 1 || nextLevel > MAX_ASPD_LV) return Infinity;
   return ATTACK_SPEED_COSTS[nextLevel - 1];
 }
 
-/** Attack Range Tech (max 40): starts 100w, +50w/lv */
 export function getRangeTechCost(nextLevel: number): number {
   if (nextLevel < 1 || nextLevel > MAX_RANGE_LV) return Infinity;
   return 1_000_000 + (nextLevel - 1) * 500_000;
 }
 
-/** Multishot Tech (max 10): starts 500w, +500w/lv */
 export function getMultishotTechCost(nextLevel: number): number {
   if (nextLevel < 1 || nextLevel > MAX_MULTISHOT_LV) return Infinity;
   return 5_000_000 + (nextLevel - 1) * 5_000_000;
 }
 
-/**
- * Per-Second & Per-Kill STR/AGI/INT Tech (no cap):
- * Starts 400w, rises linearly so Lv.30 ≈ 1亿 gold (GDD exact anchor)
- */
 export function getGrowthTechCost(nextLevel: number): number {
   return 4_000_000 + (nextLevel - 1) * 3_300_000;
 }
@@ -133,12 +118,22 @@ export function getArmorReduction(armor: number): number {
 }
 
 // ============================================================
-// Complete Derived Stats Calculator (includes Stage 2 hooks)
+// Complete Derived Stats Calculator (All 12 GDD Modules Integrated)
 // ============================================================
 export function computeDerivedStats(state: GameState): DerivedStats {
-  const { thief, attrTech, resTech, highShop, mine, ampTech, roguelikeHook, archiveHook } = state;
+  const {
+    thief,
+    attrTech,
+    resTech,
+    highShop,
+    mine,
+    ampTech,
+    equipment,
+    roguelike,
+    archiveHook,
+  } = state;
 
-  // Aggregate gamble affixes
+  // 1. Aggregate Thief Gamble Affixes
   let affixGoldPct = 0;
   let affixWoodPct = 0;
   let affixKillPct = 0;
@@ -179,90 +174,225 @@ export function computeDerivedStats(state: GameState): DerivedStats {
     }
   }
 
-  // White Attack from 4-Tier Attack Techs + base + small evo base growth
+  // 2. Aggregate Module 9 Equipment (6 Equipped + up to 9 Devoured; reserve NEVER counts while unequipped)
+  let eqFlatAtk = 0;
+  let eqFlatStr = 0;
+  let eqFlatAgi = 0;
+  let eqFlatInt = 0;
+  let eqStrPct = 0;
+  let eqAgiPct = 0;
+  let eqIntPct = 0;
+  let eqSecWood = 0;
+  let eqWoodPerHit = 0;
+  let eqSecAgi = 0;
+  let eqBasicAtkDmgPct = 0;
+  let eqPhysDmgPct = 0;
+  let eqPhysCritDmgPct = 0;
+  let eqMagicDmgPct = 0;
+  let eqMagicCritDmgPct = 0;
+  let sacredGoldPct = 0;
+  let sacredAllStatPct = 0;
+  let sacredCritDmg = 0;
+  let sacredWoodPerHit = 0;
+  let sacredTianShuProc = 0;
+
+  const activeItems: EquipmentInstance[] = [];
+  for (let i = 0; i < equipment.equipped.length; i++) {
+    const it = equipment.equipped[i];
+    if (it) activeItems.push(it);
+  }
+  for (let i = 0; i < equipment.devoured.length; i++) {
+    activeItems.push(equipment.devoured[i]);
+  }
+
+  for (let i = 0; i < activeItems.length; i++) {
+    const item = activeItems[i];
+    const st = getEquipStats(item.kind, item.tierIndex);
+    eqFlatAtk += st.flatAtk;
+    eqFlatStr += st.flatStr;
+    eqFlatAgi += st.flatAgi;
+    eqFlatInt += st.flatInt;
+    eqStrPct += st.strPct;
+    eqAgiPct += st.agiPct;
+    eqIntPct += st.intPct;
+    eqSecWood += st.secWood;
+    eqWoodPerHit += st.woodPerHit;
+    eqSecAgi += st.secAgi;
+    eqBasicAtkDmgPct += st.basicAtkDmgPct;
+    eqPhysDmgPct += st.physDmgPct;
+    eqPhysCritDmgPct += st.physCritDmgPct;
+    eqMagicDmgPct += st.magicDmgPct;
+    eqMagicCritDmgPct += st.magicCritDmgPct;
+
+    if (item.sacredAffix) {
+      switch (item.sacredAffix.type) {
+        case 'gold_pct':
+          sacredGoldPct += item.sacredAffix.value;
+          break;
+        case 'all_stat_pct':
+          sacredAllStatPct += item.sacredAffix.value;
+          break;
+        case 'crit_dmg':
+          sacredCritDmg += item.sacredAffix.value;
+          break;
+        case 'wood_per_hit':
+          sacredWoodPerHit += item.sacredAffix.value;
+          break;
+        case 'tianshu_proc':
+          sacredTianShuProc += item.sacredAffix.value;
+          break;
+      }
+    }
+  }
+
+  // 3. Module 10 Talents & Lucky Stats
+  const qiefengStacks = roguelike.talentId === 'qiefeng' ? Math.floor(thief.totalHits / 1000) : 0;
+  const qiefengBonusPct = qiefengStacks * 0.02; // +2% steal & +2% all dmg per 1,000 hits uncapped!
+  const midasGoldPct = roguelike.talentId === 'midas' ? 0.35 : 0;
+  const diligentAllStatPct = roguelike.talentId === 'diligent' ? thief.evoLevel * 0.04 : 0;
+  const berserkAspdBonus = roguelike.talentId === 'berserk' ? 0.3 : 0;
+  const berserkCritBonus = roguelike.talentId === 'berserk' ? 0.08 : 0;
+
+  const luckySecKills = roguelike.luckyStats.secKills * 0.25;
+  const luckyAllResPct = roguelike.luckyStats.allResPct * 0.15;
+  const luckyKillStats = roguelike.luckyStats.killAllStats * 8;
+  const luckySecStats = roguelike.luckyStats.secAllStats * 14;
+
+  // 4. White Attack from 4-Tier Attack Techs + base + equipment + archive
   const rawWhiteAtk =
     THIEF_BASE_ATK +
     archiveHook.bonusBaseAtk +
+    thief.bonusPerSecAtkAccum +
     thief.evoLevel * 15 +
+    eqFlatAtk +
     attrTech.basicAtk * 120 +
     attrTech.advancedAtk * 1_200 +
     attrTech.superAtk * 8_000 +
     attrTech.divineAtk * 16_000;
 
-  const whiteAtk = Math.floor(rawWhiteAtk * (1 + archiveHook.bonusAtkPct));
+  const atkPctMult = 1 + archiveHook.bonusAtkPct + roguelike.treasureAtkPctBonus;
+  const whiteAtk = Math.floor(rawWhiteAtk * atkPctMult);
 
-  // Stats with Stage 2 archive % hook
-  const statMult = 1 + archiveHook.bonusAllStatPct;
-  const totalStr = Math.floor(thief.baseStr * statMult);
-  const totalAgi = Math.floor(thief.baseAgi * statMult);
-  const totalInt = Math.floor(thief.baseInt * statMult);
+  // 5. Three Primary Stats (STR / AGI / INT) with Glory/Archive + Equipment % + Talent + Sacred
+  const allStatMultBase = 1 + archiveHook.bonusAllStatPct + diligentAllStatPct + sacredAllStatPct;
+  const totalStr = Math.floor((thief.baseStr + eqFlatStr) * (allStatMultBase + eqStrPct));
+  const totalAgi = Math.floor((thief.baseAgi + eqFlatAgi) * (allStatMultBase + eqAgiPct));
+  const totalInt = Math.floor((thief.baseInt + eqFlatInt) * (allStatMultBase + eqIntPct));
 
   // 1 STR = +1 Base ATK (directly boosts gold steal!)
   const totalAtk = whiteAtk + totalStr;
 
-  const attacksPerSec = THIEF_BASE_ASPD * (1 + attrTech.attackSpeed * 0.1);
+  const attacksPerSec =
+    THIEF_BASE_ASPD * (1 + attrTech.attackSpeed * 0.1 + berserkAspdBonus + archiveHook.bonusAspdPct);
   const attackRange = THIEF_BASE_RANGE + attrTech.attackRange * 50;
   const multishotTargets = 1 + THIEF_INNATE_MULTISHOT + attrTech.multishot;
 
-  const baseFixedSteal = THIEF_BASE_STEAL + resTech.fixedGoldSteal * 50;
+  const baseFixedSteal =
+    THIEF_BASE_STEAL + resTech.fixedGoldSteal * 50 + archiveHook.bonusFixedGoldSteal;
   const evoStealMult = getEvoStealMult(thief.evoLevel);
-  const goldBonusPct = resTech.goldBonus * 0.25 + affixGoldPct;
-  const woodBonusPct = affixWoodPct;
-  const killEfficiencyPct = resTech.killEfficiency * 0.08 + affixKillPct;
+  const goldBonusPct =
+    resTech.goldBonus * 0.25 +
+    affixGoldPct +
+    luckyAllResPct +
+    qiefengBonusPct +
+    midasGoldPct +
+    sacredGoldPct +
+    archiveHook.bonusGoldPct;
 
-  const physCritChance = Math.min(0.3, resTech.physCrit * 0.02);
-  const magicCritChance = Math.min(0.3, resTech.magicCrit * 0.02);
-  const physCritMult = 2.0 + ampTech.physCritDmgPct;
-  const magicCritMult = 2.0 + ampTech.magicCritDmgPct;
+  const woodBonusPct = affixWoodPct + luckyAllResPct;
+  const killEfficiencyPct = resTech.killEfficiency * 0.08 + affixKillPct + luckyAllResPct;
+
+  // Crit rates: ResTech caps at 30%, Treasures/Talents/Archive can add cleanly above 30% up to 95%
+  const physCritChance = Math.min(
+    0.95,
+    Math.min(0.3, resTech.physCrit * 0.02) +
+      roguelike.treasureCritBonus +
+      berserkCritBonus +
+      archiveHook.bonusCritChance
+  );
+  const magicCritChance = Math.min(
+    0.95,
+    Math.min(0.3, resTech.magicCrit * 0.02) +
+      roguelike.treasureCritBonus +
+      berserkCritBonus +
+      archiveHook.bonusCritChance
+  );
+
+  // Module 7 Amp Tech + Equipment + Relics + Qiefeng
+  const physDmgMult =
+    (1 + ampTech.physDmgPct + eqPhysDmgPct + archiveHook.bonusElemDmgPct) * (1 + qiefengBonusPct);
+  const magicDmgMult =
+    (1 + ampTech.magicDmgPct + eqMagicDmgPct + archiveHook.bonusElemDmgPct) * (1 + qiefengBonusPct);
+  const physCritMult = 2.0 + ampTech.physCritDmgPct + eqPhysCritDmgPct + sacredCritDmg;
+  const magicCritMult = 2.0 + ampTech.magicCritDmgPct + eqMagicCritDmgPct + sacredCritDmg;
+
+  // CRITICAL GDD RULE: basicAtkDmgPct (Amp Tech + 淬炼宝珠) ONLY boosts white hit damage, NEVER gold steal!
+  const basicAtkDmgMult = (1 + ampTech.basicAtkDmgPct + eqBasicAtkDmgPct) * (1 + qiefengBonusPct);
 
   // AGI & INT 5-wave damage (ignores armor completely!)
   const agiWaveDamage =
-    totalAgi * 10 * (1 + ampTech.physDmgPct) * (1 + ampTech.agiWaveDmgPct + affixAgiWavePct);
+    totalAgi * 10 * physDmgMult * (1 + ampTech.agiWaveDmgPct + affixAgiWavePct);
   const intWaveDamage =
-    totalInt * 10 * (1 + ampTech.magicDmgPct) * (1 + ampTech.intWaveDmgPct + affixIntWavePct);
+    totalInt * 10 * magicDmgMult * (1 + ampTech.intWaveDmgPct + affixIntWavePct);
+
+  // TianShu proc chance (15% base + Relic 6 + Sacred)
+  const tianshuProcChance = Math.min(0.45, 0.15 + archiveHook.bonusTianShuProc + sacredTianShuProc);
 
   // Passive rates
-  const passiveGoldPerSec = 5 + thief.evoLevel * 12 + affixGoldPerSec;
-  const rawWoodPerSec = resTech.woodPerSec * 5 + highShop.woodPerSecLv * 0.2;
+  const passiveGoldPerSec = 5 + thief.evoLevel * 12 + affixGoldPerSec + archiveHook.bonusGoldPerSec;
+  const rawWoodPerSec =
+    resTech.woodPerSec * 5 + highShop.woodPerSecLv * 0.2 + eqSecWood + archiveHook.bonusWoodPerSec;
   const passiveWoodPerSec = rawWoodPerSec * (1 + woodBonusPct);
-  const passiveKillsPerSec = highShop.killPerSecLv * 0.1;
+  const passiveKillsPerSec =
+    highShop.killPerSecLv * 0.1 + luckySecKills + archiveHook.bonusKillsPerSec;
 
-  // Stat growth rates (Lv.30 kill stat = 76.5/kill -> 2.55 per lv)
-  const secStrRate = attrTech.secStr * 2.5;
-  const secAgiRate = attrTech.secAgi * 2.5 + affixAgiPerSec;
-  const secIntRate = attrTech.secInt * 2.5 + affixIntPerSec;
-  const killStrGain = attrTech.killStr * 2.55;
-  const killAgiGain = attrTech.killAgi * 2.55 + affixAgiPerKill;
-  const killIntGain = attrTech.killInt * 2.55 + affixIntPerKill;
+  // Stat growth rates
+  const secStrRate = attrTech.secStr * 2.5 + luckySecStats;
+  const secAgiRate = attrTech.secAgi * 2.5 + affixAgiPerSec + eqSecAgi + luckySecStats;
+  const secIntRate = attrTech.secInt * 2.5 + affixIntPerSec + luckySecStats;
+  const killStrGain = attrTech.killStr * 2.55 + luckyKillStats + archiveHook.bonusKillAllStats;
+  const killAgiGain =
+    attrTech.killAgi * 2.55 + affixAgiPerKill + luckyKillStats + archiveHook.bonusKillAllStats;
+  const killIntGain =
+    attrTech.killInt * 2.55 + affixIntPerKill + luckyKillStats + archiveHook.bonusKillAllStats;
 
-  // Wood on hit (base small tick at evo 1+ or archive hook; ensures multishot procs wood-on-hit visibly!)
-  const woodPerHit = (thief.evoLevel >= 1 ? 0.25 : 0) + archiveHook.bonusWoodPerHit;
+  // Wood on hit
+  const woodPerHit =
+    (thief.evoLevel >= 1 ? 0.25 : 0) + eqWoodPerHit + sacredWoodPerHit + archiveHook.bonusWoodPerHit;
 
-  // Gold Steal Formula (Exact GDD):
-  // (baseSteal + atkStealRatio * (whiteAtk + STR)) * evoMult * (1 + goldBonusPct) * targetMult * roguelikeBuff
-  const buffMult = roguelikeHook.goldBuffTimer > 0 ? roguelikeHook.goldBuffMult : 1;
+  // Gold Steal Formula (Exact GDD — completely unaffected by basicAtkDmgMult!):
+  const buffMult = roguelike.goldBuffTimer > 0 ? roguelike.goldBuffMult : 1;
   const baseStealCore =
-    (baseFixedSteal + THIEF_ATK_STEAL_RATIO * totalAtk) * evoStealMult * (1 + goldBonusPct) * buffMult;
+    (baseFixedSteal + THIEF_ATK_STEAL_RATIO * totalAtk) *
+    evoStealMult *
+    (1 + goldBonusPct) *
+    buffMult;
 
   const mineMult = getGoldMineConfig(mine.level).stealRate;
+  const pigStealMult = GOLD_PIG_STEAL_MULT + archiveHook.bonusPigStealMult;
   const goldStealCreep = Math.max(1, Math.round(baseStealCore * 1.0));
   const goldStealMine = Math.max(1, Math.round(baseStealCore * mineMult));
-  const goldStealPig = Math.max(1, Math.round(baseStealCore * GOLD_PIG_STEAL_MULT));
+  const goldStealPig = Math.max(1, Math.round(baseStealCore * pigStealMult));
 
-  // Check if thief is at/covering the Golden Standing Spot (can reach BOTH road corridor & Gold Mine)
+  // Golden Standing Spot check
   const distToMine = Math.hypot(thief.x - GOLD_MINE_POS.x, thief.y - GOLD_MINE_POS.y);
   const distToGoldenSpot = Math.hypot(thief.x - GOLDEN_SPOT.x, thief.y - GOLDEN_SPOT.y);
   const worldRangePx = getVisualRangeRadius(attackRange);
-  // Middle road y = 274, bottom road y = 586
   const distToRoad = Math.min(Math.abs(thief.y - 274), Math.abs(thief.y - 586));
   const inGoldenSpot =
     (distToMine <= worldRangePx + GOLD_MINE_POS.radius && distToRoad <= worldRangePx + 20) ||
     distToGoldenSpot <= GOLDEN_SPOT.radius + 12;
 
   // Combat power metric
-  const avgAgiDps = totalAgi > 0 ? attacksPerSec * 0.1 * 5 * agiWaveDamage * (1 + physCritChance * (physCritMult - 1)) : 0;
-  const avgIntDps = totalInt > 0 ? attacksPerSec * 0.1 * 5 * intWaveDamage * (1 + magicCritChance * (magicCritMult - 1)) : 0;
-  const whiteDps = totalAtk * attacksPerSec * multishotTargets * (1 + ampTech.basicAtkDmgPct);
+  const avgAgiDps =
+    totalAgi > 0
+      ? attacksPerSec * 0.1 * 5 * agiWaveDamage * (1 + physCritChance * (physCritMult - 1))
+      : 0;
+  const avgIntDps =
+    totalInt > 0
+      ? attacksPerSec * 0.1 * 5 * intWaveDamage * (1 + magicCritChance * (magicCritMult - 1))
+      : 0;
+  const whiteDps = totalAtk * attacksPerSec * multishotTargets * basicAtkDmgMult;
   const combatPower = Math.floor(whiteDps * 0.6 + (avgAgiDps + avgIntDps) * 1.2 + thief.evoLevel * 500);
 
   return {
@@ -283,8 +413,12 @@ export function computeDerivedStats(state: GameState): DerivedStats {
     magicCritChance,
     physCritMult,
     magicCritMult,
+    physDmgMult,
+    magicDmgMult,
+    basicAtkDmgMult,
     agiWaveDamage,
     intWaveDamage,
+    tianshuProcChance,
     passiveGoldPerSec,
     passiveWoodPerSec,
     passiveKillsPerSec,
@@ -298,18 +432,17 @@ export function computeDerivedStats(state: GameState): DerivedStats {
     goldStealCreep,
     goldStealMine,
     goldStealPig,
+    pigStealMult,
     mineMult,
     combatPower,
     inGoldenSpot,
+    qiefengStacks,
+    equipFlatAtk: eqFlatAtk,
+    equipStrPct: eqStrPct,
+    equipAgiPct: eqAgiPct,
   };
 }
 
-/**
- * Converts logical GDD range (400..2400) into Canvas world pixel radius so:
- * - Range 400 = 138px (tight local reach)
- * - Range 1000 (Golden Standing Spot milestone!) = 265px (simultaneously covers Gold Mine + middle & bottom corridor!)
- * - Range 2400 (max Lv.40) = 560px (covers entire map core!)
- */
 export function getVisualRangeRadius(logicalRange: number): number {
   return 54 + logicalRange * 0.211;
 }

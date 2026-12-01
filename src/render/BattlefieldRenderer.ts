@@ -10,6 +10,7 @@ import {
 } from '../core/constants';
 import type { GameEngine } from '../core/engine';
 import { getVisualRangeRadius } from '../core/formulas';
+import { EQUIP_TIERS } from '../core/stage2Data';
 import type { Enemy, SpriteKey } from '../core/types';
 import { SpriteAtlas } from './SpriteAtlas';
 
@@ -222,8 +223,9 @@ export class BattlefieldRenderer {
       ctx.drawImage(this.terrainCache, 0, 0);
     }
 
-    // 2. Animated Frost Auras & Thief Range Ring (ground decals)
+    // 2. Animated Frost Auras & Thief Range Ring (ground decals) + Live 6x4 Yellow-Brick Items
     this.drawGroundAuras(ctx, engine);
+    this.drawPrepGridItems(ctx, engine);
 
     // 3. Draw Buildings (Gold Mine & 2 Guard Towers)
     this.drawGoldMine(ctx, engine);
@@ -263,9 +265,11 @@ export class BattlefieldRenderer {
       this.drawThief(ctx, engine);
     }
 
-    // 6. Slash Arcs & Shockwaves
+    // 6. Slash Arcs, Shockwaves, TianShu Lightning Chains & Meteor/Saint Pillars
     this.drawSlashArcs(ctx, engine);
     this.drawShockwaves(ctx, engine);
+    this.drawLightningChains(ctx, engine);
+    this.drawLightPillars(ctx, engine);
 
     // 7. Projectiles & Energy Waves
     this.drawProjectiles(ctx, engine);
@@ -447,11 +451,66 @@ export class BattlefieldRenderer {
   }
 
   private drawThief(ctx: CanvasRenderingContext2D, engine: GameEngine) {
-    const { thief } = engine.state;
-    const sprite: SpriteKey = thief.evoLevel >= 6 ? 'thief_evolved' : 'thief_base';
+    const { thief, archiveHook } = engine.state;
+    const sprite: SpriteKey =
+      thief.evoLevel >= 6 || archiveHook.activeMaskSkin ? 'thief_evolved' : 'thief_base';
     const titleTier = getEvoTitle(thief.evoLevel);
 
     ctx.save();
+    // Gift Code xttj888: Rotating Ice-Blue Star Array (冰蓝星阵) Foot Aura!
+    if (archiveHook.activeIceAura) {
+      ctx.save();
+      ctx.translate(thief.x, thief.y + 22);
+      ctx.scale(1, 0.46);
+      ctx.rotate(this.animClock * 1.4);
+      const r = 44;
+      const grad = ctx.createRadialGradient(0, 0, 6, 0, 0, r);
+      grad.addColorStop(0, 'rgba(56, 189, 248, 0.42)');
+      grad.addColorStop(0.7, 'rgba(14, 165, 233, 0.22)');
+      grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.85)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r - 6, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Rotating 6-point hexagram star
+      for (let t = 0; t < 2; t++) {
+        ctx.beginPath();
+        for (let k = 0; k < 3; k++) {
+          const ang = (k * Math.PI * 2) / 3 + t * (Math.PI / 3);
+          const px = Math.cos(ang) * (r - 8);
+          const py = Math.sin(ang) * (r - 8);
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // S1 Battle Pass Lv.30 Exclusive Dark-Gold Aura
+    if (archiveHook.activeBpAura) {
+      ctx.save();
+      ctx.translate(thief.x, thief.y + 22);
+      ctx.scale(1, 0.46);
+      ctx.rotate(-this.animClock * 1.1);
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.75)';
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([10, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 50, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
     // Contact shadow + evolutionary aura
     if (thief.evoLevel >= 3) {
       const auraR = 34 + Math.min(20, thief.evoLevel * 0.5);
@@ -513,7 +572,8 @@ export class BattlefieldRenderer {
 
   private drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy) {
     const isPig = e.kind === 'gold_pig';
-    const isBoss = e.kind === 'stage_boss' || e.kind === 'final_boss';
+    const isBoss =
+      e.kind === 'stage_boss' || e.kind === 'final_boss' || e.kind === 'phantom_beast';
     const drawSize = 62 * e.scale;
 
     ctx.save();
@@ -560,6 +620,32 @@ export class BattlefieldRenderer {
     // 40ms White Hit-Flash takes priority over Frost Cyan tint
     const tint = e.hitFlashTimer > 0 ? 'white' : e.slowTimer > 0 ? 'frost' : 'none';
     this.drawSpriteCentered(ctx, e.sprite, e.x, e.y - walkBob, drawSize, facing, sx, sy, tint);
+
+    // Trial 6: Visible Golden Invulnerability Bubble Shield!
+    if (e.shieldActiveTimer > 0) {
+      const shieldR = Math.max(24, e.radius * 1.45);
+      const pulse = 0.72 + Math.sin(this.animClock * 14) * 0.2;
+      ctx.save();
+      const sg = ctx.createRadialGradient(e.x - 5, e.y - 8, 4, e.x, e.y, shieldR);
+      sg.addColorStop(0, 'rgba(254, 249, 195, 0.36)');
+      sg.addColorStop(0.7, 'rgba(250, 204, 21, 0.24)');
+      sg.addColorStop(1, 'rgba(234, 179, 8, 0.55)');
+      ctx.fillStyle = sg;
+      ctx.strokeStyle = `rgba(254, 240, 138, ${pulse})`;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y - 2, shieldR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Glint arc
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y - 2, shieldR - 4, -2.3, -1.4);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Spinning Yellow Stun Stars
     if (e.stunTimer > 0) {
@@ -683,7 +769,21 @@ export class BattlefieldRenderer {
       ctx.translate(p.x, p.y);
       ctx.rotate(p.angle);
 
-      if (p.kind === 'agi_wave' || p.kind === 'int_wave') {
+      if (p.kind === 'sword_slash') {
+        // TianShu: 剑气裂空 — huge piercing golden-cyan slash wave!
+        ctx.strokeStyle = '#22d3ee';
+        ctx.shadowColor = '#06b6d4';
+        ctx.shadowBlur = 16;
+        ctx.lineWidth = p.isCrit ? 7.5 : 5.5;
+        ctx.beginPath();
+        ctx.arc(-8, 0, p.isCrit ? 30 : 24, -1.15, 1.15);
+        ctx.stroke();
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(-6, 0, p.isCrit ? 26 : 20, -0.9, 0.9);
+        ctx.stroke();
+      } else if (p.kind === 'agi_wave' || p.kind === 'int_wave') {
         // Glowing crescent energy wave (ignores armor!)
         const isPhys = p.kind === 'agi_wave';
         ctx.strokeStyle = isPhys ? '#fb923c' : '#38bdf8';
@@ -780,6 +880,89 @@ export class BattlefieldRenderer {
       ctx.fillText(f.text, f.x, f.y);
     }
     ctx.restore();
+  }
+
+  private drawPrepGridItems(ctx: CanvasRenderingContext2D, engine: GameEngine) {
+    const { x: px, y: py, cols, cellSize } = PREP_GRID_RECT;
+    const bag = engine.state.equipment.bag;
+    ctx.save();
+    ctx.font = 'bold 8px sans-serif';
+    ctx.textAlign = 'center';
+    for (let i = 0; i < bag.length; i++) {
+      const it = bag[i];
+      if (!it) continue;
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const cx = px + col * cellSize;
+      const cy = py + row * cellSize;
+      const tier = EQUIP_TIERS[it.tierIndex];
+      ctx.fillStyle = tier.bg;
+      ctx.strokeStyle = tier.border;
+      ctx.lineWidth = it.tierIndex >= 9 ? 2 : 1.2;
+      ctx.fillRect(cx + 2, cy + 2, cellSize - 4, cellSize - 4);
+      ctx.strokeRect(cx + 2, cy + 2, cellSize - 4, cellSize - 4);
+      ctx.fillStyle = tier.color;
+      ctx.fillText(tier.code === '圣级' ? '圣' : tier.code, cx + cellSize / 2, cy + cellSize - 7);
+    }
+    ctx.restore();
+  }
+
+  private drawLightningChains(ctx: CanvasRenderingContext2D, engine: GameEngine) {
+    for (let i = 0; i < engine.lightningChains.length; i++) {
+      const lc = engine.lightningChains[i];
+      if (!lc.active || lc.points.length < 2) continue;
+      const alpha = 1 - lc.life / lc.maxLife;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = lc.color;
+      ctx.shadowColor = '#a855f7';
+      ctx.shadowBlur = 14;
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(lc.points[0].x, lc.points[0].y);
+      for (let k = 1; k < lc.points.length; k++) {
+        const a = lc.points[k - 1];
+        const b = lc.points[k];
+        // Jagged midpoint for authentic lightning crackle
+        const mx = (a.x + b.x) * 0.5 + (Math.sin(this.animClock * 40 + k * 7) * 14);
+        const my = (a.y + b.y) * 0.5 + (Math.cos(this.animClock * 40 + k * 5) * 14);
+        ctx.lineTo(mx, my);
+        ctx.lineTo(b.x, b.y);
+      }
+      ctx.stroke();
+      ctx.strokeStyle = '#faf5ff';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  private drawLightPillars(ctx: CanvasRenderingContext2D, engine: GameEngine) {
+    for (let i = 0; i < engine.lightPillars.length; i++) {
+      const lp = engine.lightPillars[i];
+      if (!lp.active) continue;
+      const t = lp.life / lp.maxLife;
+      const alpha = t < 0.2 ? t / 0.2 : 1 - (t - 0.2) / 0.8;
+      const w = lp.width * (1 - t * 0.35);
+
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, alpha);
+      const grad = ctx.createLinearGradient(lp.x - w / 2, 0, lp.x + w / 2, 0);
+      grad.addColorStop(0, 'rgba(0,0,0,0)');
+      grad.addColorStop(0.35, lp.kind === 'saint' ? 'rgba(250,204,21,0.55)' : 'rgba(168,85,247,0.55)');
+      grad.addColorStop(0.5, lp.kind === 'saint' ? '#fef9c3' : '#f3e8ff');
+      grad.addColorStop(0.65, lp.kind === 'saint' ? 'rgba(250,204,21,0.55)' : 'rgba(168,85,247,0.55)');
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(lp.x - w / 2, 0, w, lp.y + 18);
+
+      // Ground glow ring
+      ctx.fillStyle = lp.kind === 'saint' ? 'rgba(253,224,71,0.5)' : 'rgba(192,132,252,0.5)';
+      ctx.beginPath();
+      ctx.ellipse(lp.x, lp.y + 8, w * 0.7, w * 0.28, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   private drawMiniStar(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string) {

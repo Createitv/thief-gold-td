@@ -1,0 +1,81 @@
+import React from 'react';
+import type { GameEngine } from '../core/engine';
+import { formatNumber, formatRate } from '../core/format';
+
+interface Props {
+  engine: GameEngine;
+  onClose: () => void;
+}
+
+export const HiddenStatsModal: React.FC<Props> = ({ engine, onClose }) => {
+  const { state, derived } = engine;
+  const { archiveHook, ampTech, roguelike } = state;
+
+  const Row = ({ k, v, c = '#f8fafc' }: { k: string; v: string; c?: string }) => (
+    <div
+      style={{
+        display: 'flex',
+        justifyContent: 'space-between',
+        fontSize: 11,
+        padding: '3px 0',
+        borderBottom: '1px dashed rgba(148,163,184,0.14)',
+      }}
+    >
+      <span style={{ color: '#94a3b8' }}>{k}</span>
+      <span style={{ fontWeight: 800, color: c, fontVariantNumeric: 'tabular-nums' }}>{v}</span>
+    </div>
+  );
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+          <span style={{ fontSize: 14.5, fontWeight: 900, color: '#fef08a' }}>
+            📊 隐藏属性与独立乘区明细 (TAB)
+          </span>
+          <button
+            type="button"
+            onClick={onClose}
+            style={{ background: 'none', border: 'none', color: '#94a3b8', fontSize: 16, cursor: 'pointer' }}
+          >
+            ✕
+          </button>
+        </div>
+
+        <div className="section-label" style={{ marginTop: 2 }}>
+          <span>攻击与打钱乘区（护甲仅减白字，不影响偷金）</span>
+        </div>
+        <Row k="白字基础攻击 (含装备/存档/宝物%)" v={formatNumber(derived.whiteAtk)} />
+        <Row k="力量 / 敏捷 / 智力" v={`${formatNumber(derived.totalStr)} / ${formatNumber(derived.totalAgi)} / ${formatNumber(derived.totalInt)}`} c="#fde047" />
+        <Row k="总攻击力 (白字 + 力量)" v={formatNumber(derived.totalAtk)} c="#fef08a" />
+        <Row k="普攻伤害增幅 (仅打怪, 不加偷金!)" v={`×${derived.basicAtkDmgMult.toFixed(2)}`} c="#fb923c" />
+        <Row k="进化偷金倍率" v={`×${derived.evoStealMult.toFixed(2)} (${state.thief.evoLevel}阶)`} c="#fde047" />
+        <Row k="总金币收益加成%" v={`+${Math.round(derived.goldBonusPct * 100)}%`} c="#4ade80" />
+        <Row k="单刀偷金 (怪 / 矿 / 金猪)" v={`${formatNumber(derived.goldStealCreep)} / ${formatNumber(derived.goldStealMine)} / ${formatNumber(derived.goldStealPig)}`} c="#fef08a" />
+        <Row k="金猪倍率 / 金矿倍率" v={`${derived.pigStealMult}x / ${Math.round(derived.mineMult * 100)}%`} c="#facc15" />
+
+        <div className="section-label">
+          <span>破甲技能与双系暴击乘区 (100%无视护甲)</span>
+        </div>
+        <Row k="物理增伤 / 物理暴击 / 物暴伤" v={`×${derived.physDmgMult.toFixed(2)} / ${Math.round(derived.physCritChance * 100)}% / ×${derived.physCritMult.toFixed(2)}`} c="#fb7185" />
+        <Row k="敏捷物理波单道伤害 (10%发5道)" v={formatNumber(derived.agiWaveDamage)} c="#fda4af" />
+        <Row k="法术增伤 / 法术暴击 / 法暴伤" v={`×${derived.magicDmgMult.toFixed(2)} / ${Math.round(derived.magicCritChance * 100)}% / ×${derived.magicCritMult.toFixed(2)}`} c="#38bdf8" />
+        <Row k="智力法术波单道伤害 (10%发5道)" v={formatNumber(derived.intWaveDamage)} c="#7dd3fc" />
+        <Row k="天书修士触发概率" v={`${Math.round(derived.tianshuProcChance * 100)}% (每次普攻/多重)`} c="#d8b4fe" />
+        <Row k="敏捷波/智力波专项增幅" v={`+${Math.round(ampTech.agiWaveDmgPct * 100)}% / +${Math.round(ampTech.intWaveDmgPct * 100)}%`} c="#c084fc" />
+
+        <div className="section-label">
+          <span>资源成长与F4局外荣耀加成</span>
+        </div>
+        <Row k="每秒金币 / 每秒木材 / 每秒杀敌" v={`${formatRate(derived.passiveGoldPerSec)} / ${formatRate(derived.passiveWoodPerSec)} / ${formatRate(derived.passiveKillsPerSec)}`} c="#4ade80" />
+        <Row k="普攻得木 / 木材收益% / 杀敌效率%" v={`+${formatRate(derived.woodPerHit)} / +${Math.round(derived.woodBonusPct * 100)}% / +${Math.round(derived.killEfficiencyPct * 100)}%`} />
+        <Row k="F4荣耀积分加成" v={`${archiveHook.gloryPoints}分 (三维+${Math.round(archiveHook.bonusAllStatPct * 100)}% · 攻+${Math.round(archiveHook.bonusAtkPct * 100)}%)`} c="#fde047" />
+        <Row k="装备吞噬 / 窃锋渐长层数" v={`${state.equipment.devoured.length}/9 件 · ${derived.qiefengStacks} 层`} c="#f0abfc" />
+        <Row k="累计偷金次数 / 累计偷金总额" v={`${formatNumber(state.thief.totalHits)} 次 · ${formatNumber(state.thief.totalGoldStolen)}`} c="#fde047" />
+        {roguelike.goldBuffTimer > 0 && (
+          <Row k="宝物临时金币翻倍" v={`×${roguelike.goldBuffMult} (剩 ${Math.ceil(roguelike.goldBuffTimer)}s)`} c="#facc15" />
+        )}
+      </div>
+    </div>
+  );
+};

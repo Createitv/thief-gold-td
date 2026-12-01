@@ -7,23 +7,42 @@ import {
 } from '../core/constants';
 import type { GameEngine } from '../core/engine';
 import { formatExactCost, formatNumber, formatTime } from '../core/format';
+import { metaStore } from '../core/metaStore';
 import { GameIcon } from './GameIcon';
 
 interface Props {
   engine: GameEngine;
+  onEnterPlazaTab?: () => void;
 }
 
-export const BattlefieldOverlay: React.FC<Props> = ({ engine }) => {
+export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab }) => {
   const { state } = engine;
   const selected = state.selectedWorldEntity;
+  const bg = metaStore.data.beginner;
+
+  // Determine current active step of the 4-Step Beginner Guide HUD
+  const activeGuide: {
+    step: 1 | 2 | 3 | 4;
+    label: string;
+    reward: string;
+    ready: boolean;
+  } | null = !bg.step1Claimed
+    ? { step: 1, label: '引导①: 点击瞬移至★黄金站位角', reward: '领 4万金', ready: bg.step1Done }
+    : !bg.step2Claimed
+    ? { step: 2, label: '引导②: 开启【自动挑战1】并升1级攻速', reward: '领 200木', ready: bg.step2Done }
+    : !bg.step3Claimed
+    ? { step: 3, label: '引导③: 完成小偷【1阶潜能进化(F)】', reward: '领 普通券×2', ready: bg.step3Done }
+    : !bg.step4Claimed
+    ? { step: 4, label: '引导④: 召唤1次金猪并抵达第5波', reward: '领 普通券×8(凑十连!)', ready: bg.step4Done }
+    : null;
 
   return (
     <>
-      {/* Top Floating Banners (non-blocking) */}
+      {/* Top Floating Banners */}
       <div className="bf-banner-top">
         {state.phase === 'countdown' && (
           <div className="bf-pill bf-pill-countdown">
-            <span>⏳ 开局备战 {Math.ceil(state.countdownTimer)}s · 点击地图瞬移至黄金角</span>
+            <span>⏳ 备战 {Math.ceil(state.countdownTimer)}s · 点地瞬移至黄金角</span>
             <select
               value={state.difficulty}
               onChange={(e) => engine.setDifficulty(Number(e.target.value))}
@@ -62,11 +81,54 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine }) => {
           </div>
         )}
 
+        {/* 4-Step Beginner Guide Compact HUD */}
+        {activeGuide && state.phase !== 'victory' && state.phase !== 'defeat' && (
+          <div
+            className="bf-pill"
+            style={{
+              background: activeGuide.ready ? 'rgba(20, 83, 45, 0.92)' : 'rgba(17, 14, 30, 0.88)',
+              border: `1px solid ${activeGuide.ready ? '#4ade80' : 'rgba(251,191,36,0.45)'}`,
+              color: '#f8fafc',
+              fontSize: 10.5,
+            }}
+          >
+            <span>{activeGuide.label}</span>
+            {activeGuide.ready ? (
+              <button
+                type="button"
+                onClick={() => engine.claimBeginnerStep(activeGuide.step)}
+                style={{
+                  background: '#16a34a',
+                  border: '1px solid #86efac',
+                  borderRadius: 6,
+                  color: '#fff',
+                  fontSize: 10,
+                  fontWeight: 900,
+                  padding: '2px 7px',
+                  cursor: 'pointer',
+                }}
+              >
+                {activeGuide.reward}
+              </button>
+            ) : (
+              <span style={{ color: '#fde047', fontSize: 10 }}>{activeGuide.reward}</span>
+            )}
+          </div>
+        )}
+
+        {state.roguelike.goldBuffTimer > 0 && (
+          <div className="bf-pill bf-pill-pig">
+            <span>
+              🔥 宝物金币×{state.roguelike.goldBuffMult} 狂潮中！剩 {state.roguelike.goldBuffTimer.toFixed(1)}s
+            </span>
+          </div>
+        )}
+
         {state.activePig.active && (
           <div className="bf-pill bf-pill-pig">
             <GameIcon name="gold_pig" size={16} />
             <span>
-              无敌金猪 30×暴富中！剩余 {state.activePig.remaining.toFixed(1)}s
+              无敌金猪 {engine.derived.pigStealMult}×暴富中！剩余 {state.activePig.remaining.toFixed(1)}s
             </span>
           </div>
         )}
@@ -156,9 +218,15 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine }) => {
               {state.phase === 'victory' ? '🏆 战役通关！' : '💀 防线失守'}
             </div>
             <div style={{ fontSize: 12, color: '#cbd5e1', marginTop: 4 }}>
-              难度 N{state.difficulty} · 进度 第 {state.wave}/{state.maxWaves} 波 · 用时{' '}
+              N{state.difficulty}×T{state.tierMult} · 第 {state.wave}/{state.maxWaves} 波 · 用时{' '}
               {formatTime(state.elapsedTime)}
             </div>
+
+            {state.phase === 'victory' && state.activeTrials.length > 0 && (
+              <div style={{ fontSize: 11, color: '#4ade80', fontWeight: 800, marginTop: 4 }}>
+                ✦ 已点亮 {state.activeTrials.length} 件试炼圣器永久存档！
+              </div>
+            )}
 
             <div
               className="grid-2"
@@ -185,11 +253,25 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine }) => {
               </div>
             </div>
 
+            {state.phase === 'victory' && (
+              <button
+                type="button"
+                className="df-btn df-btn-frost"
+                onClick={() => {
+                  engine.enterArchivePlaza();
+                  onEnterPlazaTab?.();
+                }}
+                style={{ width: '100%', marginTop: 12, padding: '10px', fontSize: 12.5 }}
+              >
+                🏛 进入中央广场挑战幻兽 (刷F4永久存档)
+              </button>
+            )}
+
             <button
               type="button"
               className="df-btn df-btn-primary"
               onClick={() => engine.restart(state.difficulty)}
-              style={{ width: '100%', marginTop: 14, padding: '10px' }}
+              style={{ width: '100%', marginTop: 8, padding: '10px' }}
             >
               再来一局 (N{state.difficulty})
             </button>

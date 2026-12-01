@@ -1,0 +1,81 @@
+name: Build iOS Unsigned IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-ios-ipa:
+    name: Build Unsigned iOS .ipa
+    runs-on: macos-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Remove Windows D-drive .npmrc paths for macOS runner
+        run: rm -f .npmrc
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile || pnpm install
+
+      - name: Build Web Bundle
+        run: pnpm build
+
+      - name: Sync Capacitor iOS Project
+        run: |
+          if [ ! -d "ios/App" ]; then
+            npx cap add ios
+          fi
+          npx cap sync ios
+
+      - name: Build Unsigned .xcarchive via xcodebuild
+        run: |
+          cd ios/App
+          if [ -f "App.xcworkspace/contents.xcworkspacedata" ]; then
+            xcodebuild -workspace App.xcworkspace \
+              -scheme App \
+              -configuration Release \
+              -sdk iphoneos \
+              -archivePath "$PWD/build/ThiefGoldTD.xcarchive" \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              archive
+          else
+            xcodebuild -project App.xcodeproj \
+              -scheme App \
+              -configuration Release \
+              -sdk iphoneos \
+              -archivePath "$PWD/build/ThiefGoldTD.xcarchive" \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              archive
+          fi
+
+      - name: Package Unsigned .ipa
+        run: |
+          mkdir -p build_ipa/Payload
+          cp -R ios/App/build/ThiefGoldTD.xcarchive/Products/Applications/App.app build_ipa/Payload/
+          cd build_ipa
+          zip -r ../ThiefGoldTD-unsigned.ipa Payload
+
+      - name: Upload Unsigned .ipa Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ThiefGoldTD-iOS-Unsigned-IPA
+          path: ThiefGoldTD-unsigned.ipa
+          retention-days: 30
