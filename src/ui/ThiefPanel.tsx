@@ -1,9 +1,11 @@
 import React from 'react';
 import { COMBAT_AURAS, GAMBLE_COSTS, MAX_AURA_LV, THIEF_MAX_EVO, getEvoTitle } from '../core/constants';
 import type { GameEngine } from '../core/engine';
+import { getEvoAppearance } from '../core/evoAppearance';
 import { formatExactCost, formatNumber, formatRate, formatTime } from '../core/format';
 import { getAuraUpgradeCost, getEvoCost } from '../core/formulas';
 import { GameIcon } from './GameIcon';
+import { ThiefEvoPortrait } from './ThiefEvoPortrait';
 
 interface Props {
   engine: GameEngine;
@@ -13,7 +15,9 @@ export const ThiefPanel: React.FC<Props> = ({ engine }) => {
   const { state, derived } = engine;
   const { thief } = state;
   const titleTier = getEvoTitle(thief.evoLevel);
+  const appearance = getEvoAppearance(thief.evoLevel);
   const isMaxEvo = thief.evoLevel >= THIEF_MAX_EVO;
+  const nextAppearance = !isMaxEvo ? getEvoAppearance(thief.evoLevel + 1) : null;
   const nextEvo = getEvoCost(thief.evoLevel + 1);
   const canEvolve = !isMaxEvo && state.wood >= nextEvo.wood && state.gold >= nextEvo.gold;
 
@@ -33,35 +37,29 @@ export const ThiefPanel: React.FC<Props> = ({ engine }) => {
   return (
     <div className="panel-stack">
       {/* Hero Identity + Core Combat Metrics */}
-      <div className="df-card" style={{ borderColor: 'rgba(250, 204, 21, 0.5)' }}>
+      <div className="df-card" style={{ borderColor: `${appearance.palette.glowColor}88` }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <div
-            style={{
-              width: 'calc(48px * var(--ui-scale))',
-              height: 'calc(48px * var(--ui-scale))',
-              borderRadius: 11,
-              background: 'radial-gradient(circle, rgba(251,191,36,0.28), rgba(15,12,24,0.95))',
-              border: `2px solid ${titleTier.glow}`,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-            }}
-          >
-            <GameIcon
-              name={thief.evoLevel >= 6 || state.archiveHook.activeMaskSkin ? 'thief_evolved' : 'thief_base'}
-              size="var(--icon-xl)"
-            />
-          </div>
+          <ThiefEvoPortrait
+            evoLevel={thief.evoLevel}
+            equipMaskSkin={state.archiveHook.activeMaskSkin}
+            size={68}
+          />
 
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span style={{ fontSize: 'var(--fs-lg)', fontWeight: 900, color: titleTier.color }}>
-                  {titleTier.title}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 'var(--fs-lg)', fontWeight: 900, color: appearance.palette.nameColor }}>
+                  {appearance.formName}
                 </span>
-                <span className="badge-mini" style={{ background: 'rgba(251,191,36,0.22)', color: '#fef08a', border: '1px solid rgba(250,204,21,0.45)' }}>
-                  {thief.evoLevel}/{THIEF_MAX_EVO}阶
+                <span
+                  className="badge-mini"
+                  style={{
+                    background: `${appearance.palette.armorDark}cc`,
+                    color: appearance.palette.nameColor,
+                    border: `1px solid ${appearance.palette.glowColor}`,
+                  }}
+                >
+                  {thief.evoLevel}/{THIEF_MAX_EVO}阶 · {titleTier.title}
                 </span>
               </div>
               <span style={{ fontSize: 'var(--fs-md)', fontWeight: 900, color: '#fdba74' }}>
@@ -296,16 +294,48 @@ export const ThiefPanel: React.FC<Props> = ({ engine }) => {
             </span>
           </div>
           {isMaxEvo ? (
-            <span className="cost-pill maxed" style={{ width: 'fit-content', marginTop: 2 }}>已满 51 阶 · 出神入化</span>
+            <span className="cost-pill maxed" style={{ width: 'fit-content', marginTop: 2 }}>已满 51 阶 · 万界财神魔尊</span>
           ) : (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 'auto', paddingTop: 2 }}>
-              <span className={`cost-pill ${state.wood >= nextEvo.wood ? 'wood' : 'insufficient'}`}>
-                {formatExactCost(nextEvo.wood)}木
-              </span>
-              <span className={`cost-pill ${state.gold >= nextEvo.gold ? '' : 'insufficient'}`}>
-                {formatExactCost(nextEvo.gold)}金
-              </span>
-            </div>
+            <>
+              {nextAppearance && (
+                <div
+                  title={`下一阶形象特色：${nextAppearance.featureHint}`}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    fontSize: 'var(--fs-xs)',
+                    color: nextAppearance.palette.nameColor,
+                    fontWeight: 800,
+                    lineHeight: 1.25,
+                    marginTop: 1,
+                    minWidth: 0,
+                  }}
+                >
+                  <span
+                    style={{
+                      width: 8,
+                      height: 8,
+                      borderRadius: '50%',
+                      background: nextAppearance.palette.glowColor,
+                      boxShadow: `0 0 6px ${nextAppearance.palette.glowColor}`,
+                      flexShrink: 0,
+                    }}
+                  />
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    下一阶形象预览: {nextAppearance.formName} · {nextAppearance.featureHint.split(' · ')[0]}
+                  </span>
+                </div>
+              )}
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 'auto', paddingTop: 2 }}>
+                <span className={`cost-pill ${state.wood >= nextEvo.wood ? 'wood' : 'insufficient'}`}>
+                  {formatExactCost(nextEvo.wood)}木
+                </span>
+                <span className={`cost-pill ${state.gold >= nextEvo.gold ? '' : 'insufficient'}`}>
+                  {formatExactCost(nextEvo.gold)}金
+                </span>
+              </div>
+            </>
           )}
         </button>
 

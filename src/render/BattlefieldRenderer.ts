@@ -6,12 +6,13 @@ import {
   ROAD_WIDTH,
   WORLD_HEIGHT,
   WORLD_WIDTH,
-  getEvoTitle,
 } from '../core/constants';
 import type { GameEngine } from '../core/engine';
+import { getEvoAppearance } from '../core/evoAppearance';
 import { getVisualRangeRadius } from '../core/formulas';
 import { EQUIP_TIERS } from '../core/stage2Data';
 import type { Enemy, SpriteKey } from '../core/types';
+import { drawEvolvedThief } from './drawThiefEvolution';
 import { SpriteAtlas } from './SpriteAtlas';
 
 export class BattlefieldRenderer {
@@ -505,9 +506,8 @@ export class BattlefieldRenderer {
   private drawThief(ctx: CanvasRenderingContext2D, engine: GameEngine) {
     const { thief, archiveHook } = engine.state;
     const { derived } = engine;
-    const sprite: SpriteKey =
-      thief.evoLevel >= 6 || archiveHook.activeMaskSkin ? 'thief_evolved' : 'thief_base';
-    const titleTier = getEvoTitle(thief.evoLevel);
+    const appearance = getEvoAppearance(thief.evoLevel);
+    const pal = appearance.palette;
 
     ctx.save();
     // 1. ALWAYS-VISIBLE IN-RUN COMBAT AURA (Gold / Frost / Haste / Crit — vivid from 00:00!)
@@ -548,61 +548,79 @@ export class BattlefieldRenderer {
       ctx.restore();
     }
 
-    // Contact shadow + evolutionary aura
-    if (thief.evoLevel >= 3) {
-      const auraR = 34 + Math.min(20, thief.evoLevel * 0.5);
-      const grad = ctx.createRadialGradient(thief.x, thief.y + 20, 4, thief.x, thief.y + 20, auraR);
-      grad.addColorStop(0, `${titleTier.glow}55`);
+    // Contact shadow + per-level evolutionary aura glow
+    if (thief.evoLevel >= 1) {
+      const auraR = (32 + Math.min(26, thief.evoLevel * 0.7)) * appearance.scale;
+      const grad = ctx.createRadialGradient(thief.x, thief.y + 18, 4, thief.x, thief.y + 18, auraR);
+      grad.addColorStop(0, `${pal.glowColor}66`);
       grad.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.arc(thief.x, thief.y + 20, auraR, 0, Math.PI * 2);
+      ctx.arc(thief.x, thief.y + 18, auraR, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
     ctx.beginPath();
-    ctx.ellipse(thief.x, thief.y + 24, 24, 10, 0, 0, Math.PI * 2);
+    ctx.ellipse(thief.x, thief.y + 24, 24 * appearance.scale, 10 * appearance.scale, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Breathing idle + Attack Squash & Stretch (scaleX=1.25, scaleY=0.80)
+    // Breathing idle + Attack Squash & Stretch (scaleX=1.22, scaleY=0.84)
     const idleBob = Math.sin(this.animClock * 4.5) * 2.2;
     let sx = 1;
     let sy = 1;
-    if (thief.attackAnimTimer > 0) {
-      const p = thief.attackAnimTimer / 0.14; // 1 -> 0
-      sx = 1 + 0.25 * p;
-      sy = 1 - 0.2 * p;
+    const attackProgress = thief.attackAnimTimer > 0 ? Math.min(1, thief.attackAnimTimer / 0.14) : 0;
+    if (attackProgress > 0) {
+      sx = 1 + 0.22 * attackProgress;
+      sy = 1 - 0.16 * attackProgress;
     }
 
-    this.drawSpriteCentered(ctx, sprite, thief.x, thief.y - 4 + idleBob, 86, thief.facing, sx, sy, 'none');
+    const baseEntry = this.atlas.get('thief_base');
+    drawEvolvedThief({
+      ctx,
+      x: thief.x,
+      y: thief.y - 4 + idleBob,
+      baseSize: 86,
+      evoLevel: thief.evoLevel,
+      equipMaskSkin: archiveHook.activeMaskSkin,
+      facing: thief.facing,
+      animClock: this.animClock,
+      attackProgress,
+      squashX: sx,
+      squashY: sy,
+      baseSpriteImg: baseEntry?.loaded ? baseEntry.img : null,
+      compactPortrait: false,
+    });
 
-    // Overhead Flame Title Banner (初出茅庐 -> 出神入化)
-    const bannerY = thief.y - 54 + idleBob * 0.5;
-    if (thief.evoLevel >= 10) {
-      const flick = Math.sin(this.animClock * 12) * 3;
-      const fg = ctx.createRadialGradient(thief.x, bannerY, 4, thief.x, bannerY, 36 + flick);
-      fg.addColorStop(0, `${titleTier.glow}70`);
+    // Overhead Per-Level Form Nametag ({evoLevel}阶 · {formName}) tinted in level theme color!
+    const crownClearance =
+      (appearance.scale - 1) * 40 +
+      (appearance.hasDharmaWheel ? 22 : appearance.hasHeadHalo ? 13 : thief.evoLevel >= 2 ? 8 : 0);
+    const bannerY = thief.y - 55 - crownClearance + idleBob * 0.5;
+    if (thief.evoLevel >= 4) {
+      const flick = Math.sin(this.animClock * 11) * 3;
+      const fg = ctx.createRadialGradient(thief.x, bannerY, 4, thief.x, bannerY, 38 + flick);
+      fg.addColorStop(0, `${pal.glowColor}66`);
       fg.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = fg;
       ctx.beginPath();
-      ctx.arc(thief.x, bannerY, 36 + flick, 0, Math.PI * 2);
+      ctx.arc(thief.x, bannerY, 38 + flick, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    const titleText = `${titleTier.title} · ${thief.evoLevel}阶`;
+    const titleText = `${thief.evoLevel}阶 · ${appearance.formName}`;
     ctx.font = 'bold 12px sans-serif';
-    const tw = ctx.measureText(titleText).width + 16;
-    ctx.fillStyle = 'rgba(13, 10, 20, 0.82)';
-    ctx.strokeStyle = titleTier.glow;
-    ctx.lineWidth = 1.4;
-    this.roundRect(ctx, thief.x - tw / 2, bannerY - 12, tw, 20, 10);
+    const tw = ctx.measureText(titleText).width + 18;
+    ctx.fillStyle = 'rgba(10, 9, 18, 0.88)';
+    ctx.strokeStyle = pal.glowColor;
+    ctx.lineWidth = 1.6;
+    this.roundRect(ctx, thief.x - tw / 2, bannerY - 12, tw, 21, 10.5);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = titleTier.color;
+    ctx.fillStyle = pal.nameColor;
     ctx.textAlign = 'center';
-    ctx.fillText(titleText, thief.x, bannerY + 2);
+    ctx.fillText(titleText, thief.x, bannerY + 2.5);
     ctx.restore();
   }
 

@@ -38,6 +38,7 @@ import {
   TOWER_STORM_BOLT_STUN,
   WAVE_DURATION,
 } from './constants';
+import { getEvoAppearance } from './evoAppearance';
 import { formatNumber } from './format';
 import {
   computeDerivedStats,
@@ -2418,24 +2419,27 @@ export class GameEngine {
     }
 
     if (evolved > 0) {
+      const appearance = getEvoAppearance(state.thief.evoLevel);
       const nextMult = getEvoStealMult(state.thief.evoLevel).toFixed(1);
       sfx.playEvolution();
       this.triggerHaptic('medium');
       this.triggerScreenShake(5.5, 0.28);
-      this.spawnLightPillar(state.thief.x, state.thief.y, 76, '#fde047', 'saint');
-      this.spawnShockwave(state.thief.x, state.thief.y, 125, '#fde047');
+      this.spawnLightPillar(state.thief.x, state.thief.y, 82, appearance.palette.glowColor, 'saint');
+      this.spawnShockwave(state.thief.x, state.thief.y, 132, appearance.palette.glowColor);
       this.spawnCoinSparks(state.thief.x, state.thief.y - 10, 18);
-      this.spawnBurstParticles(state.thief.x, state.thief.y, '#fef08a', 14);
+      this.spawnBurstParticles(state.thief.x, state.thief.y, appearance.palette.nameColor, 18);
       this.spawnFloatingText(
         state.thief.x,
-        state.thief.y - 48,
-        `⚡ 进化 Lv.${state.thief.evoLevel}！偷金×${nextMult}`,
-        '#fef08a',
+        state.thief.y - 98,
+        `✨ 升阶变身：【${state.thief.evoLevel}阶 · ${appearance.formName}】！`,
+        appearance.palette.nameColor,
         1.32,
         true,
         false
       );
-      this.showToast(`✨ 潜能进化至 ${state.thief.evoLevel} 阶！偷金倍率飙升至 ×${nextMult}！`);
+      this.showToast(
+        `✨ 升阶变身：【${state.thief.evoLevel}阶 · ${appearance.formName}】！偷金×${nextMult}`
+      );
       this.notify();
       return true;
     }
