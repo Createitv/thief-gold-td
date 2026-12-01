@@ -1,11 +1,12 @@
 import React from 'react';
 import { formatNumber, formatTime } from '../core/format';
-import { metaStore } from '../core/metaStore';
 import type { GameState } from '../core/types';
+import { getWaveDefinition } from '../core/waveCatalog';
 import { GameIcon } from './GameIcon';
 
 interface Props {
   state: GameState;
+  f4BadgeCount: number;
   onCycleSpeed: () => void;
   onTogglePause: () => void;
   onOpenGuide: () => void;
@@ -16,6 +17,7 @@ interface Props {
 
 export const TopHud: React.FC<Props> = ({
   state,
+  f4BadgeCount,
   onCycleSpeed,
   onTogglePause,
   onOpenGuide,
@@ -24,23 +26,27 @@ export const TopHud: React.FC<Props> = ({
   onOpenHiddenStats,
 }) => {
   const goldScale = 1 + state.goldHudPulse * 0.16;
-  const hasArchiveDot = metaStore.hasClaimableNotifications();
 
   const modeBadge =
     state.mode === 'casual'
       ? '休闲'
       : state.mode === 'endless'
       ? `无尽N${state.difficulty}`
-      : `N${state.difficulty}·T${state.tierMult}`;
+      : `N${state.difficulty}`;
+
+  const currentWaveDef = state.wave >= 1 ? getWaveDefinition(state.wave) : null;
+  const waveTooltip = currentWaveDef
+    ? `第${state.wave}波 · ${currentWaveDef.name}\nBuff【${currentWaveDef.buff.name}】：${currentWaveDef.buff.desc}`
+    : '备战倒计时结束后第1波荒野豺狼人来袭';
 
   return (
     <header className="top-hud">
-      {/* Left: Mode, Wave & Base HP */}
+      {/* Left: Mode, Wave + Current Monster & Buff Tag + Base HP */}
       <div className="hud-left">
-        <div className="hud-wave-pill">
+        <div className="hud-wave-pill" title={waveTooltip}>
           <span style={{ color: '#fbbf24' }}>{modeBadge}</span>
           {state.activeTrials.length > 0 && (
-            <span style={{ color: '#f87171', fontSize: 9.5 }}>试×{state.activeTrials.length}</span>
+            <span style={{ color: '#f87171', fontSize: 9 }}>试×{state.activeTrials.length}</span>
           )}
           <span style={{ color: '#475569' }}>|</span>
           <span>
@@ -50,10 +56,28 @@ export const TopHud: React.FC<Props> = ({
               ? '🏛广场'
               : state.mode === 'endless'
               ? `${state.wave}/100层`
-              : `${state.wave}/${state.maxWaves}波`}
+              : `第${state.wave}/${state.maxWaves}波`}
           </span>
+          {state.phase === 'playing' && currentWaveDef && (
+            <>
+              <span className="hud-wave-monster" style={{ color: '#f8fafc' }}>
+                · {currentWaveDef.name}
+              </span>
+              <span
+                className="wave-buff-tag"
+                style={{
+                  color: currentWaveDef.buff.color,
+                  borderColor: `${currentWaveDef.buff.color}88`,
+                }}
+              >
+                [{currentWaveDef.buff.tag}]
+              </span>
+            </>
+          )}
           {state.phase === 'playing' && state.wave < state.maxWaves && (
-            <span style={{ color: '#94a3b8', fontWeight: 600 }}>{formatTime(state.waveTimer)}</span>
+            <span style={{ color: '#94a3b8', fontWeight: 600, fontSize: 9.5 }}>
+              {formatTime(state.waveTimer)}
+            </span>
           )}
         </div>
 
@@ -148,7 +172,9 @@ export const TopHud: React.FC<Props> = ({
           title="F4 局外存档 / 抽卡 / 任务通行证 / 礼包码"
         >
           F4存档
-          {hasArchiveDot && <span className="hud-notif-dot" />}
+          {f4BadgeCount > 0 && (
+            <span className="hud-badge-pill">{f4BadgeCount > 9 ? '9+' : f4BadgeCount}</span>
+          )}
         </button>
         <button
           type="button"

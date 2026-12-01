@@ -1,13 +1,18 @@
 import {
   ATTACK_SPEED_COSTS,
   ATTACK_TECH_CONFIGS,
+  AURA_UPGRADE_COSTS,
+  BASIC_ATK_EARLY_COSTS,
   GOLD_MINE_LEVELS,
   GOLD_MINE_POS,
   GOLD_PIG_STEAL_MULT,
   GOLDEN_SPOT,
   MAX_ASPD_LV,
+  MAX_AURA_LV,
   MAX_MULTISHOT_LV,
   MAX_RANGE_LV,
+  MULTISHOT_TECH_COSTS,
+  RANGE_TECH_EARLY_COSTS,
   RES_TECH_CONFIGS,
   THIEF_ATK_STEAL_RATIO,
   THIEF_BASE_ASPD,
@@ -16,10 +21,12 @@ import {
   THIEF_BASE_STEAL,
   THIEF_INNATE_MULTISHOT,
   THIEF_MAX_EVO,
+  THIEF_RANGE_PER_LV,
 } from './constants';
 import { getEquipStats } from './stage2Data';
 import type {
   AttackTechTier,
+  CombatAuraId,
   DerivedStats,
   EquipmentInstance,
   GameState,
@@ -27,13 +34,24 @@ import type {
 } from './types';
 
 // ============================================================
-// Module 3: Thief Evolution Formula (Exact: 200*n^2 wood, 40000*n^2 gold)
+// Combat Aura Upgrade Cost (Lv.1..10)
+// ============================================================
+export function getAuraUpgradeCost(nextLevel: number): { gold: number; wood: number } {
+  if (nextLevel < 1 || nextLevel > MAX_AURA_LV) return { gold: Infinity, wood: Infinity };
+  return AURA_UPGRADE_COSTS[nextLevel - 1];
+}
+
+// ============================================================
+// Module 3: Thief Evolution Formula (Lv.1 = 200木 + 2万金, smooth scaling Lv.2+)
 // ============================================================
 export function getEvoCost(nextLevel: number): { wood: number; gold: number } {
   const n = Math.max(1, Math.min(THIEF_MAX_EVO, nextLevel));
+  if (n === 1) {
+    return { wood: 200, gold: 20_000 };
+  }
   return {
     wood: 200 * n * n,
-    gold: 40_000 * n * n,
+    gold: 35_000 * n * n,
   };
 }
 
@@ -47,6 +65,13 @@ export function getEvoStealMult(evoLevel: number): number {
 // ============================================================
 export function getAttackTechCost(tier: AttackTechTier, nextLevel: number): number {
   const cfg = ATTACK_TECH_CONFIGS.find((c) => c.tier === tier)!;
+  if (tier === 'basic') {
+    if (nextLevel <= BASIC_ATK_EARLY_COSTS.length) {
+      return BASIC_ATK_EARLY_COSTS[nextLevel - 1];
+    }
+    const linear = 48_000 + (nextLevel - 10) * cfg.stepCost;
+    return nextLevel >= cfg.cliffLevel ? linear * 4 : linear;
+  }
   const linear = cfg.baseCost + (nextLevel - 1) * cfg.stepCost;
   if (nextLevel >= cfg.cliffLevel) {
     return linear * 4;
@@ -66,12 +91,15 @@ export function getAttackSpeedCost(nextLevel: number): number {
 
 export function getRangeTechCost(nextLevel: number): number {
   if (nextLevel < 1 || nextLevel > MAX_RANGE_LV) return Infinity;
-  return 1_000_000 + (nextLevel - 1) * 500_000;
+  if (nextLevel <= RANGE_TECH_EARLY_COSTS.length) {
+    return RANGE_TECH_EARLY_COSTS[nextLevel - 1];
+  }
+  return 2_200_000 + (nextLevel - 10) * 600_000;
 }
 
 export function getMultishotTechCost(nextLevel: number): number {
   if (nextLevel < 1 || nextLevel > MAX_MULTISHOT_LV) return Infinity;
-  return 5_000_000 + (nextLevel - 1) * 5_000_000;
+  return MULTISHOT_TECH_COSTS[nextLevel - 1];
 }
 
 export function getGrowthTechCost(nextLevel: number): number {
@@ -279,12 +307,24 @@ export function computeDerivedStats(state: GameState): DerivedStats {
   const totalAgi = Math.floor((thief.baseAgi + eqFlatAgi) * (allStatMultBase + eqAgiPct));
   const totalInt = Math.floor((thief.baseInt + eqFlatInt) * (allStatMultBase + eqIntPct));
 
+  // 6. Active Combat Aura Effects (Always-Visible In-Run 4 Auras)
+  const activeAura: CombatAuraId = thief.auras.active;
+  const activeAuraLevel = Math.max(1, thief.auras.levels[activeAura] || 1);
+  const auraGoldBonusPct = activeAura === 'gold' ? 0.25 + 0.12 * (activeAuraLevel - 1) : 0;
+  const auraMinePigBurstPct = activeAura === 'gold' ? 0.15 + 0.05 * (activeAuraLevel - 1) : 0;
+  const auraFrostSlow = activeAura === 'frost' ? Math.min(0.45, 0.18 + 0.02 * activeAuraLevel) : 0;
+  const auraHasteBonusPct = activeAura === 'haste' ? 0.2 + 0.06 * activeAuraLevel : 0;
+  const auraArmorShredPct = activeAura === 'crit' ? 0.25 : 0;
+  const auraCritChanceBonus = activeAura === 'crit' ? 0.06 + 0.015 * activeAuraLevel : 0;
+  const auraAllDmgBonusPct = activeAura === 'crit' ? 0.2 + 0.1 * activeAuraLevel : 0;
+
   // 1 STR = +1 Base ATK (directly boosts gold steal!)
   const totalAtk = whiteAtk + totalStr;
 
   const attacksPerSec =
-    THIEF_BASE_ASPD * (1 + attrTech.attackSpeed * 0.1 + berserkAspdBonus + archiveHook.bonusAspdPct);
-  const attackRange = THIEF_BASE_RANGE + attrTech.attackRange * 50;
+    THIEF_BASE_ASPD *
+    (1 + attrTech.attackSpeed * 0.1 + berserkAspdBonus + archiveHook.bonusAspdPct + auraHasteBonusPct);
+  const attackRange = THIEF_BASE_RANGE + attrTech.attackRange * THIEF_RANGE_PER_LV;
   const multishotTargets = 1 + THIEF_INNATE_MULTISHOT + attrTech.multishot;
 
   const baseFixedSteal =
@@ -297,37 +337,46 @@ export function computeDerivedStats(state: GameState): DerivedStats {
     qiefengBonusPct +
     midasGoldPct +
     sacredGoldPct +
-    archiveHook.bonusGoldPct;
+    archiveHook.bonusGoldPct +
+    auraGoldBonusPct;
 
   const woodBonusPct = affixWoodPct + luckyAllResPct;
   const killEfficiencyPct = resTech.killEfficiency * 0.08 + affixKillPct + luckyAllResPct;
 
-  // Crit rates: ResTech caps at 30%, Treasures/Talents/Archive can add cleanly above 30% up to 95%
+  // Crit rates: ResTech caps at 30%, Treasures/Talents/Archive/Aura can add cleanly above 30% up to 95%
   const physCritChance = Math.min(
     0.95,
     Math.min(0.3, resTech.physCrit * 0.02) +
       roguelike.treasureCritBonus +
       berserkCritBonus +
-      archiveHook.bonusCritChance
+      archiveHook.bonusCritChance +
+      auraCritChanceBonus
   );
   const magicCritChance = Math.min(
     0.95,
     Math.min(0.3, resTech.magicCrit * 0.02) +
       roguelike.treasureCritBonus +
       berserkCritBonus +
-      archiveHook.bonusCritChance
+      archiveHook.bonusCritChance +
+      auraCritChanceBonus
   );
 
-  // Module 7 Amp Tech + Equipment + Relics + Qiefeng
+  // Module 7 Amp Tech + Equipment + Relics + Qiefeng + Crit Aura All-Dmg
+  const allDmgAuraMult = 1 + auraAllDmgBonusPct;
   const physDmgMult =
-    (1 + ampTech.physDmgPct + eqPhysDmgPct + archiveHook.bonusElemDmgPct) * (1 + qiefengBonusPct);
+    (1 + ampTech.physDmgPct + eqPhysDmgPct + archiveHook.bonusElemDmgPct) *
+    (1 + qiefengBonusPct) *
+    allDmgAuraMult;
   const magicDmgMult =
-    (1 + ampTech.magicDmgPct + eqMagicDmgPct + archiveHook.bonusElemDmgPct) * (1 + qiefengBonusPct);
+    (1 + ampTech.magicDmgPct + eqMagicDmgPct + archiveHook.bonusElemDmgPct) *
+    (1 + qiefengBonusPct) *
+    allDmgAuraMult;
   const physCritMult = 2.0 + ampTech.physCritDmgPct + eqPhysCritDmgPct + sacredCritDmg;
   const magicCritMult = 2.0 + ampTech.magicCritDmgPct + eqMagicCritDmgPct + sacredCritDmg;
 
   // CRITICAL GDD RULE: basicAtkDmgPct (Amp Tech + 淬炼宝珠) ONLY boosts white hit damage, NEVER gold steal!
-  const basicAtkDmgMult = (1 + ampTech.basicAtkDmgPct + eqBasicAtkDmgPct) * (1 + qiefengBonusPct);
+  const basicAtkDmgMult =
+    (1 + ampTech.basicAtkDmgPct + eqBasicAtkDmgPct) * (1 + qiefengBonusPct) * allDmgAuraMult;
 
   // AGI & INT 5-wave damage (ignores armor completely!)
   const agiWaveDamage =
@@ -370,9 +419,10 @@ export function computeDerivedStats(state: GameState): DerivedStats {
 
   const mineMult = getGoldMineConfig(mine.level).stealRate;
   const pigStealMult = GOLD_PIG_STEAL_MULT + archiveHook.bonusPigStealMult;
+  const minePigBurstMult = 1 + auraMinePigBurstPct;
   const goldStealCreep = Math.max(1, Math.round(baseStealCore * 1.0));
-  const goldStealMine = Math.max(1, Math.round(baseStealCore * mineMult));
-  const goldStealPig = Math.max(1, Math.round(baseStealCore * pigStealMult));
+  const goldStealMine = Math.max(1, Math.round(baseStealCore * mineMult * minePigBurstMult));
+  const goldStealPig = Math.max(1, Math.round(baseStealCore * pigStealMult * minePigBurstMult));
 
   // Golden Standing Spot check
   const distToMine = Math.hypot(thief.x - GOLD_MINE_POS.x, thief.y - GOLD_MINE_POS.y);
@@ -440,9 +490,18 @@ export function computeDerivedStats(state: GameState): DerivedStats {
     equipFlatAtk: eqFlatAtk,
     equipStrPct: eqStrPct,
     equipAgiPct: eqAgiPct,
+    activeAura,
+    activeAuraLevel,
+    auraGoldBonusPct,
+    auraMinePigBurstPct,
+    auraFrostSlow,
+    auraHasteBonusPct,
+    auraArmorShredPct,
+    auraCritChanceBonus,
+    auraAllDmgBonusPct,
   };
 }
 
 export function getVisualRangeRadius(logicalRange: number): number {
-  return 54 + logicalRange * 0.211;
+  return 104 + logicalRange * 0.25;
 }

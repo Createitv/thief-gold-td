@@ -1,4 +1,5 @@
 import React from 'react';
+import { COMBAT_AURAS } from '../core/constants';
 import type { GameEngine } from '../core/engine';
 import { formatNumber, formatRate } from '../core/format';
 
@@ -56,6 +57,14 @@ export const HiddenStatsModal: React.FC<Props> = ({ engine, onClose }) => {
             <Row k="总金币收益加成%" v={`+${Math.round(derived.goldBonusPct * 100)}%`} c="#4ade80" />
             <Row k="单刀偷金 (怪 / 矿 / 金猪)" v={`${formatNumber(derived.goldStealCreep)} / ${formatNumber(derived.goldStealMine)} / ${formatNumber(derived.goldStealPig)}`} c="#fef08a" />
             <Row k="金猪倍率 / 金矿倍率" v={`${derived.pigStealMult}x / ${Math.round(derived.mineMult * 100)}%`} c="#facc15" />
+            <Row
+              k="当前常驻光环"
+              v={(() => {
+                const a = COMBAT_AURAS.find((x) => x.id === derived.activeAura)!;
+                return `${a.emoji} ${a.name} Lv.${derived.activeAuraLevel}`;
+              })()}
+              c="#fde047"
+            />
           </div>
 
           <div>

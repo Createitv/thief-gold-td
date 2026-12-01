@@ -111,7 +111,9 @@ export const EquipmentPanel: React.FC<Props> = ({ engine }) => {
           style={{ padding: '5px 4px', alignItems: 'center' }}
         >
           <span style={{ fontSize: 10.5, fontWeight: 800, color: '#e2e8f0' }}>N级箱</span>
-          <span style={{ fontSize: 9.5, color: '#fde047', fontWeight: 800 }}>100万</span>
+          <span style={{ fontSize: 9.5, color: '#fde047', fontWeight: 800 }}>
+            {formatExactCost(EQUIP_BUY_N_COST)}
+          </span>
         </button>
 
         <button
@@ -121,7 +123,9 @@ export const EquipmentPanel: React.FC<Props> = ({ engine }) => {
           style={{ padding: '5px 4px', alignItems: 'center' }}
         >
           <span style={{ fontSize: 10.5, fontWeight: 800, color: '#86efac' }}>R级箱</span>
-          <span style={{ fontSize: 9.5, color: '#fde047', fontWeight: 800 }}>300万</span>
+          <span style={{ fontSize: 9.5, color: '#fde047', fontWeight: 800 }}>
+            {formatExactCost(EQUIP_BUY_R_COST)}
+          </span>
         </button>
 
         <button
@@ -149,7 +153,9 @@ export const EquipmentPanel: React.FC<Props> = ({ engine }) => {
           style={{ padding: '5px 4px', alignItems: 'center' }}
         >
           <span style={{ fontSize: 10.5, fontWeight: 800, color: '#7dd3fc' }}>重铸类型</span>
-          <span style={{ fontSize: 9.5, color: '#fde047', fontWeight: 800 }}>50万</span>
+          <span style={{ fontSize: 9.5, color: '#fde047', fontWeight: 800 }}>
+            {formatExactCost(EQUIP_REFORGE_COST)}
+          </span>
         </button>
       </div>
 
@@ -232,7 +238,7 @@ export const EquipmentPanel: React.FC<Props> = ({ engine }) => {
               style={{ fontSize: 10, padding: '3px 8px' }}
               onClick={() => engine.reforgeSelectedEquip()}
             >
-              重铸(50万)
+              重铸({formatExactCost(EQUIP_REFORGE_COST)})
             </button>
             {selectedInst.tierIndex === 9 && (
               <button

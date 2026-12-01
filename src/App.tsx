@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { WORLD_HEIGHT, WORLD_WIDTH } from './core/constants';
 import { GameEngine } from './core/engine';
+import { formatExactCost } from './core/format';
 import { getEvoCost } from './core/formulas';
-import { metaStore } from './core/metaStore';
+import { computeDockBadges } from './core/notifications';
 import { EQUIP_BUY_N_COST, EQUIP_BUY_R_COST } from './core/stage2Data';
 import type { BottomTab } from './core/types';
 import { BattlefieldRenderer } from './render/BattlefieldRenderer';
@@ -15,6 +16,7 @@ import { EquipmentPanel } from './ui/EquipmentPanel';
 import { GameIcon } from './ui/GameIcon';
 import { GuideModal } from './ui/GuideModal';
 import { HiddenStatsModal } from './ui/HiddenStatsModal';
+import { MilestoneBar } from './ui/MilestoneBar';
 import { QuestsPanel } from './ui/QuestsPanel';
 import { RoguelikeModals } from './ui/RoguelikeModals';
 import { RoguelikePanel } from './ui/RoguelikePanel';
@@ -24,10 +26,10 @@ import { ThiefPanel } from './ui/ThiefPanel';
 import { TopHud } from './ui/TopHud';
 
 const TAB_TITLES: Record<BottomTab, string> = {
-  thief: '小偷面板 · 进化与赌词条',
+  thief: '小偷面板 · 常驻光环 / 进化 / 词条',
   equip: '装备商店 · 11阶黄砖3合1 · 点圣吞噬',
   challenge: '挑战中心 · 12格精英与无敌金猪',
-  tech: '科技中心 · 属性断崖 / 资源 / 高级商店',
+  tech: '科技中心 · 属性 / 资源 / 高级商店',
   tianshu: '天书修士 · 4槽水晶法术 & 独立增幅',
   gamble: '肉鸽博弈 · 天赋 / 投资 / 梭哈 / 幸运',
   defense: '城防设施 · 可升级金矿 & 双控箭塔',
@@ -241,19 +243,13 @@ export const App: React.FC = () => {
   const canEvoNotify =
     state.thief.evoLevel < 51 && state.wood >= nextEvo.wood && state.gold >= nextEvo.gold;
   const pigReadyNotify = state.challenges.pigCharges > 0;
-  const luckyNotify = state.roguelike.luckyPoints > 0 || !state.roguelike.talentId;
-  const crystalNotify =
-    state.crystals >= 100 && state.tianshuSlots.some((s) => s.skillId === null);
-  const bg = metaStore.data.beginner;
-  const questNotify =
-    metaStore.hasClaimableNotifications() ||
-    (bg.step1Done && !bg.step1Claimed) ||
-    (bg.step2Done && !bg.step2Claimed) ||
-    (bg.step3Done && !bg.step3Claimed) ||
-    (bg.step4Done && !bg.step4Claimed);
+  const badges = computeDockBadges(engine);
 
   const canBuyN = state.gold >= EQUIP_BUY_N_COST;
   const canBuyR = state.gold >= EQUIP_BUY_R_COST;
+
+  const renderTabBadge = (count: number) =>
+    count > 0 ? <span className="tab-badge">{count > 9 ? '9+' : count}</span> : null;
 
   return (
     <div className="app-viewport" onPointerDown={tryLockLandscape}>
@@ -264,6 +260,7 @@ export const App: React.FC = () => {
         {/* Top Compact Single-Row Landscape HUD (~34-38px) */}
         <TopHud
           state={state}
+          f4BadgeCount={badges.f4Count}
           onCycleSpeed={() => engine.cycleSpeed()}
           onTogglePause={() => engine.togglePause()}
           onOpenGuide={() => setGuideOpen(true)}
@@ -315,20 +312,20 @@ export const App: React.FC = () => {
                 type="button"
                 className={`hotbar-btn ${canBuyN ? 'hotbar-ready' : ''}`}
                 onClick={() => engine.buyEquipBox('N')}
-                title="金币抽装 · N级装备箱 (100万金)"
+                title={`金币抽装 · N级装备箱 (${formatExactCost(EQUIP_BUY_N_COST)}金)`}
               >
                 <GameIcon name="orb_verdant" size={14} />
-                <span>N箱100w</span>
+                <span>N箱2.5w</span>
               </button>
 
               <button
                 type="button"
                 className={`hotbar-btn ${canBuyR ? 'hotbar-ready' : ''}`}
                 onClick={() => engine.buyEquipBox('R')}
-                title="高阶抽装 · R级装备箱 (300万金)"
+                title={`高阶抽装 · R级装备箱 (${formatExactCost(EQUIP_BUY_R_COST)}金)`}
               >
                 <GameIcon name="orb_omni" size={14} />
-                <span>R箱300w</span>
+                <span>R箱15w</span>
               </button>
 
               <button
@@ -342,7 +339,7 @@ export const App: React.FC = () => {
 
               <button
                 type="button"
-                className="hotbar-btn"
+                className={`hotbar-btn ${badges.hasBagMerge ? 'hotbar-ready' : ''}`}
                 onClick={() => engine.mergeAllEquip()}
                 title="全装一键3合1 (快捷键 G)"
               >
@@ -353,14 +350,23 @@ export const App: React.FC = () => {
 
           {/* Right Landscape Command Dock (~42-44%) */}
           <aside className="command-dock">
-            {/* Compact 8-Tab Navigation Bar */}
+            {/* Live "🎯 下一暴爽突破" One-Click Milestone Bar */}
+            <MilestoneBar
+              engine={engine}
+              onJump={(tab, sub) => {
+                if (sub) setTechSubTab(sub);
+                setActiveTab(tab);
+              }}
+            />
+
+            {/* Compact 8-Tab Navigation Bar with Live Actionable Count Badges */}
             <nav className="dock-tabs">
               <button
                 type="button"
                 className={`dock-tab ${activeTab === 'thief' ? 'active' : ''}`}
                 onClick={() => setActiveTab('thief')}
               >
-                {canEvoNotify && <span className="nav-dot" />}
+                {renderTabBadge(badges.tabs.thief)}
                 <GameIcon
                   name={state.thief.evoLevel >= 6 || state.archiveHook.activeMaskSkin ? 'thief_evolved' : 'thief_base'}
                   size={15}
@@ -373,6 +379,7 @@ export const App: React.FC = () => {
                 className={`dock-tab ${activeTab === 'equip' ? 'active' : ''}`}
                 onClick={() => setActiveTab('equip')}
               >
+                {renderTabBadge(badges.tabs.equip)}
                 <GameIcon name="orb_omni" size={15} />
                 <span>装备</span>
               </button>
@@ -382,7 +389,7 @@ export const App: React.FC = () => {
                 className={`dock-tab ${activeTab === 'challenge' ? 'active' : ''}`}
                 onClick={() => setActiveTab('challenge')}
               >
-                {pigReadyNotify && <span className="nav-dot" />}
+                {renderTabBadge(badges.tabs.challenge)}
                 <GameIcon name="gold_pig" size={15} />
                 <span>挑战</span>
               </button>
@@ -392,6 +399,7 @@ export const App: React.FC = () => {
                 className={`dock-tab ${activeTab === 'tech' ? 'active' : ''}`}
                 onClick={() => setActiveTab('tech')}
               >
+                {renderTabBadge(badges.tabs.tech)}
                 <GameIcon name="sword_divine" size={15} />
                 <span>科技</span>
               </button>
@@ -401,7 +409,7 @@ export const App: React.FC = () => {
                 className={`dock-tab ${activeTab === 'tianshu' ? 'active' : ''}`}
                 onClick={() => setActiveTab('tianshu')}
               >
-                {crystalNotify && <span className="nav-dot" />}
+                {renderTabBadge(badges.tabs.tianshu)}
                 <GameIcon name="crystal" size={15} />
                 <span>天书</span>
               </button>
@@ -411,7 +419,7 @@ export const App: React.FC = () => {
                 className={`dock-tab ${activeTab === 'gamble' ? 'active' : ''}`}
                 onClick={() => setActiveTab('gamble')}
               >
-                {luckyNotify && <span className="nav-dot" />}
+                {renderTabBadge(badges.tabs.gamble)}
                 <GameIcon name="crimson_gem" size={15} />
                 <span>肉鸽</span>
               </button>
@@ -421,6 +429,7 @@ export const App: React.FC = () => {
                 className={`dock-tab ${activeTab === 'defense' ? 'active' : ''}`}
                 onClick={() => setActiveTab('defense')}
               >
+                {renderTabBadge(badges.tabs.defense)}
                 <GameIcon name="gold_mine" size={15} />
                 <span>城防</span>
               </button>
@@ -430,7 +439,7 @@ export const App: React.FC = () => {
                 className={`dock-tab ${activeTab === 'quests' ? 'active' : ''}`}
                 onClick={() => setActiveTab('quests')}
               >
-                {questNotify && <span className="nav-dot" />}
+                {renderTabBadge(badges.tabs.quests)}
                 <GameIcon name="evolve" size={15} />
                 <span>任务</span>
               </button>

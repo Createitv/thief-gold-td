@@ -195,10 +195,10 @@ export const EQUIP_TIERS: ReadonlyArray<EquipTierMeta> = [
   { index: 10, code: '圣级', label: '圣级', color: '#fef08a', border: '#facc15', bg: '#422006', glow: '0 0 18px rgba(250,204,21,0.95)', flatMult: 2048, pctMult: 36.0 },
 ];
 
-export const EQUIP_BUY_N_COST = 1_000_000; // 100万
-export const EQUIP_BUY_R_COST = 3_000_000; // 300万
+export const EQUIP_BUY_N_COST = 25_000; // 2.5万 (smooth early Minute 1-2 draws & 3-in-1 merges!)
+export const EQUIP_BUY_R_COST = 150_000; // 15万
 export const EQUIP_BUY_Y_COST = 50_000_000_000; // 500亿
-export const EQUIP_REFORGE_COST = 500_000; // 50万
+export const EQUIP_REFORGE_COST = 100_000; // 10万
 export const EQUIP_SAINT_COST = 1_000_000_000_000_000; // 1,000兆金币 = 1e15
 export const EQUIP_DEVOUR_MAX = 9;
 export const EQUIP_AUTO_SORT_INTERVAL = 10; // 10s

@@ -24,7 +24,7 @@ export const QuestsPanel: React.FC<Props> = ({ engine }) => {
     done: boolean;
     claimed: boolean;
   }> = [
-    { step: 1, title: '① 瞬移至★黄金站位角', reward: '4万金币', done: bg.step1Done, claimed: bg.step1Claimed },
+    { step: 1, title: '① 点击战场测试闪烁瞬移', reward: '4万金币', done: bg.step1Done, claimed: bg.step1Claimed },
     { step: 2, title: '② 开自动挑战1 & 升1级攻速', reward: '200木材', done: bg.step2Done, claimed: bg.step2Claimed },
     { step: 3, title: '③ 完成小偷1阶进化(F)', reward: '普通券×2', done: bg.step3Done, claimed: bg.step3Claimed },
     { step: 4, title: '④ 召金猪并抵第5波', reward: '普通券×8', done: bg.step4Done, claimed: bg.step4Claimed },

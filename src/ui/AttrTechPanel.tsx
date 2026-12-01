@@ -190,7 +190,7 @@ export const AttrTechPanel: React.FC<Props> = ({ engine }) => {
             </span>
           </div>
           <div style={{ fontSize: 11, fontWeight: 800, color: '#f8fafc' }}>攻击距离</div>
-          <div style={{ fontSize: 9.5, color: '#94a3b8' }}>每级 +50 射程</div>
+          <div style={{ fontSize: 9.5, color: '#94a3b8' }}>每级 +35 射程</div>
           <div style={{ fontSize: 10.5, fontWeight: 800, color: rangeMax ? '#4ade80' : '#fef08a' }}>
             {rangeMax ? '已满级' : `${formatExactCost(rangeCost)} 金`}
           </div>

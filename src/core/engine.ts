@@ -1,6 +1,7 @@
 import { sfx } from '../audio/sfx';
 import {
   CHALLENGE_META,
+  COMBAT_AURAS,
   COURTYARD_BOUNDS,
   CREEP_SPAWN_INTERVAL,
   CREEPS_PER_WAVE,
@@ -13,7 +14,9 @@ import {
   GOLD_PIG_RECHARGE_TIME,
   GOLDEN_SPOT,
   INITIAL_BASE_HP,
+  INITIAL_START_GOLD,
   MAX_ASPD_LV,
+  MAX_AURA_LV,
   MAX_MULTISHOT_LV,
   MAX_RANGE_LV,
   PRE_GAME_COUNTDOWN,
@@ -41,7 +44,9 @@ import {
   getArmorReduction,
   getAttackSpeedCost,
   getAttackTechCost,
+  getAuraUpgradeCost,
   getEvoCost,
+  getEvoStealMult,
   getGrowthTechCost,
   getHighShopKillCost,
   getHighShopWoodCost,
@@ -52,6 +57,7 @@ import {
 } from './formulas';
 import { haptics } from './haptics';
 import { metaStore } from './metaStore';
+import { getWaveDefinition } from './waveCatalog';
 import {
   AMP_TECH_CONFIGS,
   EQUIP_AUTO_SORT_INTERVAL,
@@ -83,6 +89,7 @@ import type {
   AttackTechTier,
   BulkBuyMode,
   ChallengeKey,
+  CombatAuraId,
   DerivedStats,
   Enemy,
   EnemyKind,
@@ -213,21 +220,29 @@ export class GameEngine {
         rewardCrystals: 0,
         isChallenge: false,
         goldStealMult: 1,
+        waveNum: 0,
+        barrierHp: 0,
+        maxBarrierHp: 0,
+        hasteTimer: 0,
+        frenzied: false,
+        armorShredTimer: 0,
       });
     }
     for (let i = 0; i < MAX_PROJECTILES; i++) {
       this.projectiles.push({
         active: false,
-        kind: 'dagger',
+        kind: 'coin',
         x: 0,
         y: 0,
         vx: 0,
         vy: 0,
         angle: 0,
+        spinPhase: 0,
         targetId: null,
         damage: 0,
         isCrit: false,
         ignoresArmor: false,
+        damageType: 'basic',
         speed: 450,
         life: 0,
         maxLife: 1,
@@ -312,6 +327,8 @@ export class GameEngine {
         color: '#fbbf24',
         life: 0,
         maxLife: 0.5,
+        isCoinSpark: false,
+        spinOffset: 0,
       });
     }
     for (let i = 0; i < MAX_LIGHTNING_CHAINS; i++) {
@@ -391,7 +408,7 @@ export class GameEngine {
       paused: false,
       bulkMode: 1,
 
-      gold: cfg.mode === 'casual' ? 20_000 : 0,
+      gold: cfg.mode === 'casual' ? 20_000 : INITIAL_START_GOLD,
       wood: 0,
       kills: 0,
       killsFrac: 0,
@@ -401,8 +418,8 @@ export class GameEngine {
       crystals: 0,
 
       thief: {
-        x: GOLDEN_SPOT.x - 76,
-        y: GOLDEN_SPOT.y + 76,
+        x: GOLDEN_SPOT.x,
+        y: GOLDEN_SPOT.y,
         facing: 1,
         evoLevel: 0,
         baseStr: 0,
@@ -416,6 +433,15 @@ export class GameEngine {
         agiGambleLevel: 0,
         intGambleLevel: 0,
         affixes: [],
+        auras: {
+          active: 'gold',
+          levels: {
+            gold: 1,
+            frost: 0,
+            haste: 0,
+            crit: 0,
+          },
+        },
         totalGoldStolen: 0,
         totalHits: 0,
       },
@@ -573,6 +599,12 @@ export class GameEngine {
       },
       archiveHook: archive,
       goldHudPulse: 0,
+      screenShakeTimer: 0,
+      screenShakeIntensity: 0,
+      waveBannerText: null,
+      waveBannerSub: null,
+      waveBannerColor: '#fde047',
+      waveBannerTimer: 0,
       bossWarningText: null,
       bossWarningTimer: 0,
       toastText: null,
@@ -646,6 +678,17 @@ export class GameEngine {
     const { state } = this;
 
     if (state.goldHudPulse > 0) state.goldHudPulse = Math.max(0, state.goldHudPulse - clampedReal * 4.5);
+    if (state.screenShakeTimer > 0) {
+      state.screenShakeTimer = Math.max(0, state.screenShakeTimer - clampedReal);
+      if (state.screenShakeTimer <= 0) state.screenShakeIntensity = 0;
+    }
+    if (state.waveBannerTimer > 0) {
+      state.waveBannerTimer -= clampedReal;
+      if (state.waveBannerTimer <= 0) {
+        state.waveBannerText = null;
+        state.waveBannerSub = null;
+      }
+    }
     if (state.bossWarningTimer > 0) {
       state.bossWarningTimer -= clampedReal;
       if (state.bossWarningTimer <= 0) state.bossWarningText = null;
@@ -824,7 +867,7 @@ export class GameEngine {
 
       // Beginner Guide 4-step live detection
       const bg = metaStore.data.beginner;
-      if (!bg.step1Done && this.hasBlinkedThisRun && derived.inGoldenSpot) {
+      if (!bg.step1Done && this.hasBlinkedThisRun) {
         metaStore.updateBeginnerStep(1);
       }
       if (!bg.step2Done && state.challenges.autoChallenge1 && state.attrTech.attackSpeed >= 1) {
@@ -845,7 +888,10 @@ export class GameEngine {
     if (state.waveCreepsRemaining > 0) {
       state.waveSpawnTimer -= dt;
       if (state.waveSpawnTimer <= 0) {
-        state.waveSpawnTimer += CREEP_SPAWN_INTERVAL;
+        const waveDef = getWaveDefinition(state.wave);
+        const interval =
+          waveDef.buff.mechanic === 'swarm' ? CREEP_SPAWN_INTERVAL * 0.72 : CREEP_SPAWN_INTERVAL;
+        state.waveSpawnTimer += interval;
         state.waveCreepsRemaining--;
         this.spawnWaveCreep(state.wave);
         if (state.waveCreepsRemaining === 0 && state.wave % 5 === 0) {
@@ -887,15 +933,24 @@ export class GameEngine {
       state.roguelike.luckyPoints += add;
     }
 
+    const waveDef = getWaveDefinition(state.wave);
+    const waveUnit = state.mode === 'endless' ? '层' : '波';
+    state.waveBannerText = `第${state.wave}${waveUnit} · ${waveDef.name} [${waveDef.buff.tag}]`;
+    state.waveBannerSub = `${waveDef.buff.name}：${waveDef.buff.desc}`;
+    state.waveBannerColor = waveDef.buff.color;
+    state.waveBannerTimer = 3.8;
+
     if (state.wave === state.maxWaves) {
+      const finalName = waveDef.bossName ?? '[终极魔王] 灭世深渊领主';
       state.bossWarningText =
         state.mode === 'endless'
-          ? `无尽第${state.wave}层 · 终极魔尊降临！`
-          : '第40波 · 终极魔尊降临（漏掉-32生命！）';
+          ? `无尽第${state.wave}层 · ${finalName} 降临！`
+          : `第40波 · ${finalName} 降临（漏掉-32生命！）`;
       state.bossWarningTimer = 5.0;
       sfx.playBossHorn();
     } else if (state.wave % 5 === 0) {
-      state.bossWarningText = `第${state.wave}${state.mode === 'endless' ? '层' : '波'} · 阶段BOSS即将来袭（漏掉-10生命）`;
+      const bossLabel = waveDef.bossName ?? `第${state.wave}波首领`;
+      state.bossWarningText = `第${state.wave}${waveUnit} · ${bossLabel} 来袭（漏掉-10生命）`;
       state.bossWarningTimer = 4.0;
       sfx.playBossHorn();
     }
@@ -904,62 +959,117 @@ export class GameEngine {
 
   private spawnWaveCreep(wave: number) {
     const preset = this.getDifficultyPreset();
-    const speedMult = this.state.activeTrials.includes('trial1') ? 1.25 : 1.0;
-    const baseHp = 95 * Math.pow(1.29, wave - 1) * preset.hpMult;
-    const armor = Math.floor(wave * 1.15 + preset.armorBonus);
-    const sprite: SpriteKey = wave >= 25 && wave % 2 === 0 ? 'boss_demon' : 'creep_gnoll';
+    const waveDef = getWaveDefinition(wave);
+    const mech = waveDef.buff.mechanic;
+
+    let speedMult = this.state.activeTrials.includes('trial1') ? 1.25 : 1.0;
+    let baseHp = 80 * Math.pow(1.27, wave - 1) * preset.hpMult;
+    let armor = Math.floor(wave * 0.9 + preset.armorBonus);
+    let scale = waveDef.scale;
+    let goldStealMult = 1.0;
+    let rewardGold = Math.round(38 * Math.pow(1.16, Math.min(wave - 1, 60)));
+    let barrierHp = 0;
+
+    if (mech === 'swift') speedMult *= 1.22;
+    else if (mech === 'ironclad') armor += 5 + Math.floor(wave * 0.4);
+    else if (mech === 'bone_guard') armor += 6 + Math.floor(wave * 0.35);
+    else if (mech === 'colossus') {
+      baseHp *= 1.4;
+      speedMult *= 0.88;
+      scale = Math.min(1.35, scale * 1.1);
+    } else if (mech === 'barrier') {
+      barrierHp = Math.round(baseHp * 0.15);
+    } else if (mech === 'treasure') {
+      goldStealMult = 1.35;
+      rewardGold = Math.round(rewardGold * 1.4);
+    } else if (mech === 'swarm') {
+      speedMult *= 1.08;
+    }
 
     this.allocEnemy({
       kind: 'creep',
-      sprite,
-      name: `第${wave}波魔怪`,
+      sprite: waveDef.sprite,
+      name: waveDef.name,
       hp: baseHp,
       armor,
-      baseSpeed: (58 + Math.min(26, wave * 0.55)) * speedMult,
-      radius: 17,
-      scale: wave >= 25 ? 0.92 : 0.86,
+      baseSpeed: (56 + Math.min(26, wave * 0.52)) * speedMult,
+      radius: Math.round(16 * Math.max(0.9, scale)),
+      scale,
       invulnerable: false,
       lifetime: 0,
       leakDamage: 1,
-      rewardGold: Math.round(35 * Math.pow(1.16, Math.min(wave - 1, 60))),
+      rewardGold,
       rewardWood: 0,
       rewardKills: 1,
       rewardKillsIgnoreEff: false,
       rewardPop: 0,
       rewardCrystals: 0,
       isChallenge: false,
-      goldStealMult: 1,
+      goldStealMult,
+      waveNum: wave,
+      visualOverlay: waveDef.overlay,
+      themeColor: waveDef.themeColor,
+      accentColor: waveDef.accentColor,
+      buffMechanic: mech,
+      buffTag: waveDef.buff.tag,
+      barrierHp,
     });
   }
 
   private spawnWaveBoss(wave: number) {
     const preset = this.getDifficultyPreset();
-    const speedMult = this.state.activeTrials.includes('trial1') ? 1.25 : 1.0;
+    const waveDef = getWaveDefinition(wave);
+    const mech = waveDef.buff.mechanic;
     const isFinal = wave === this.state.maxWaves;
-    const baseHp = 95 * Math.pow(1.29, wave - 1) * preset.hpMult * (isFinal ? 48 : 22);
-    const armor = Math.floor(wave * 2.2 + preset.armorBonus * 1.5 + (isFinal ? 30 : 8));
+
+    let speedMult = this.state.activeTrials.includes('trial1') ? 1.25 : 1.0;
+    const bossHpMult = isFinal ? 48 : wave <= 5 ? 14 : wave <= 10 ? 18 : 22;
+    let baseHp = 80 * Math.pow(1.27, wave - 1) * preset.hpMult * bossHpMult;
+    let armor = Math.floor(wave * 1.4 + preset.armorBonus * 1.5 + (isFinal ? 30 : 4));
+    let goldStealMult = 1.6;
+    let barrierHp = 0;
+
+    if (mech === 'swift') speedMult *= 1.15;
+    else if (mech === 'ironclad') armor += 6 + Math.floor(wave * 0.35);
+    else if (mech === 'bone_guard') armor += 7 + Math.floor(wave * 0.3);
+    else if (mech === 'colossus') {
+      baseHp *= 1.25;
+      speedMult *= 0.9;
+    } else if (mech === 'barrier') {
+      barrierHp = Math.round(baseHp * 0.15);
+    } else if (mech === 'treasure') {
+      goldStealMult = 2.1;
+    }
+
     const crystalDrop = Math.round(25 * (wave / 5)) + this.state.archiveHook.crystalBonus;
 
     this.allocEnemy({
       kind: isFinal ? 'final_boss' : 'stage_boss',
-      sprite: isFinal ? 'beast_mammoth' : 'boss_demon',
-      name: isFinal ? '终极霜魔巨兽' : `第${wave}波 恐惧领主`,
+      sprite: waveDef.bossSprite ?? (isFinal ? 'beast_mammoth' : 'boss_demon'),
+      name: waveDef.bossName ?? (isFinal ? '[终极魔王] 灭世深渊领主' : `[首领] 第${wave}波魔王`),
       hp: baseHp,
       armor,
-      baseSpeed: (isFinal ? 40 : 45) * speedMult,
+      baseSpeed: (isFinal ? 38 : 43) * speedMult,
       radius: isFinal ? 30 : 25,
       scale: isFinal ? 1.48 : 1.28,
       invulnerable: false,
       lifetime: 0,
       leakDamage: isFinal ? this.state.maxBaseHp : 10,
-      rewardGold: Math.round(12_000 * Math.pow(1.32, Math.min(wave / 5, 16))),
-      rewardWood: Math.round(150 * (wave / 5)),
+      rewardGold: Math.round(14_000 * Math.pow(1.32, Math.min(wave / 5, 16))),
+      rewardWood: Math.round(160 * (wave / 5)),
       rewardKills: 15,
       rewardKillsIgnoreEff: false,
       rewardPop: 0,
       rewardCrystals: crystalDrop,
       isChallenge: false,
-      goldStealMult: 1.5,
+      goldStealMult,
+      waveNum: wave,
+      visualOverlay: waveDef.overlay,
+      themeColor: waveDef.themeColor,
+      accentColor: waveDef.accentColor,
+      buffMechanic: mech,
+      buffTag: waveDef.buff.tag,
+      barrierHp,
     });
   }
 
@@ -1015,6 +1125,28 @@ export class GameEngine {
     if (thief.attackAnimTimer > 0) thief.attackAnimTimer = Math.max(0, thief.attackAnimTimer - dt);
     if (mine.hitFlashTimer > 0) mine.hitFlashTimer = Math.max(0, mine.hitFlashTimer - dt);
 
+    const rangePx = getVisualRangeRadius(derived.attackRange);
+
+    // Always-active Combat Aura passive field (Frost slow / Crit armor shred) within Thief's attack range!
+    if (derived.activeAura === 'frost' && derived.auraFrostSlow > 0) {
+      for (let i = 0; i < this.enemies.length; i++) {
+        const e = this.enemies[i];
+        if (!e.active) continue;
+        if (Math.hypot(e.x - thief.x, e.y - thief.y) <= rangePx + e.radius) {
+          e.slowTimer = Math.max(e.slowTimer, 0.35);
+          e.slowFactor = Math.max(e.slowFactor, derived.auraFrostSlow);
+        }
+      }
+    } else if (derived.activeAura === 'crit' && derived.auraArmorShredPct > 0) {
+      for (let i = 0; i < this.enemies.length; i++) {
+        const e = this.enemies[i];
+        if (!e.active) continue;
+        if (Math.hypot(e.x - thief.x, e.y - thief.y) <= rangePx + e.radius) {
+          e.armorShredTimer = Math.max(e.armorShredTimer, 0.35);
+        }
+      }
+    }
+
     if (thief.blinkPauseTimer > 0) {
       thief.blinkPauseTimer = Math.max(0, thief.blinkPauseTimer - dt);
       return;
@@ -1022,8 +1154,6 @@ export class GameEngine {
 
     thief.attackCooldown -= dt;
     if (thief.attackCooldown > 0) return;
-
-    const rangePx = getVisualRangeRadius(derived.attackRange);
 
     const inRange: Enemy[] = [];
     for (let i = 0; i < this.enemies.length; i++) {
@@ -1072,42 +1202,44 @@ export class GameEngine {
       thief.x + Math.cos(primaryAngle) * 20,
       thief.y + Math.sin(primaryAngle) * 20,
       primaryAngle,
-      thief.evoLevel >= 6 ? '#fde047' : '#f59e0b'
+      '#fde047'
     );
 
-    // Attack each enemy target independently (white basic damage uses basicAtkDmgMult, NEVER affects steal!)
+    // Throw gleaming spinning Gold Coins at each target (white basic damage uses basicAtkDmgMult, NEVER affects steal!)
     for (let i = 0; i < chosen.length; i++) {
       const target = chosen[i];
       this.spawnProjectile({
-        kind: 'dagger',
+        kind: 'coin',
         x: thief.x,
-        y: thief.y - 6,
+        y: thief.y - 8,
         targetId: target.id,
         angle: Math.atan2(target.y - thief.y, target.x - thief.x),
         damage: derived.totalAtk * derived.basicAtkDmgMult,
         isCrit: false,
         ignoresArmor: false,
-        speed: 820,
-        maxLife: 0.7,
+        damageType: 'basic',
+        speed: 700,
+        maxLife: 0.78,
         stunDuration: 0,
-        color: thief.evoLevel >= 6 ? '#fde047' : '#e2e8f0',
+        color: '#facc15',
       });
     }
 
     if (hitMine) {
       this.spawnProjectile({
-        kind: 'dagger',
+        kind: 'coin',
         x: thief.x,
-        y: thief.y - 6,
+        y: thief.y - 8,
         targetId: -1,
         angle: Math.atan2(mine.y - thief.y, mine.x - thief.x),
         damage: 0,
         isCrit: false,
         ignoresArmor: true,
-        speed: 820,
-        maxLife: 0.7,
+        damageType: 'basic',
+        speed: 700,
+        maxLife: 0.78,
         stunDuration: 0,
-        color: '#fbbf24',
+        color: '#fde047',
       });
     }
 
@@ -1143,6 +1275,7 @@ export class GameEngine {
         damage: dmg,
         isCrit,
         ignoresArmor: true,
+        damageType: isPhys ? 'phys' : 'magic',
         speed: isPhys ? 470 : 430,
         maxLife: 0.95,
         stunDuration: 0,
@@ -1183,7 +1316,7 @@ export class GameEngine {
       for (let hop = 0; hop < 5 && current; hop++) {
         hitSet.add(current.id);
         points.push({ x: current.x, y: current.y - 8 });
-        this.applyDamageToEnemy(current, dmg, true, isCrit, '#c084fc');
+        this.applyDamageToEnemy(current, dmg, true, isCrit, '#c084fc', 'phys');
         this.spawnBurstParticles(current.x, current.y, '#c084fc', 4);
 
         // Find nearest next unhit enemy
@@ -1216,6 +1349,7 @@ export class GameEngine {
         damage: dmg,
         isCrit,
         ignoresArmor: true,
+        damageType: 'phys',
         speed: 560,
         maxLife: 1.0,
         stunDuration: 0,
@@ -1235,7 +1369,7 @@ export class GameEngine {
         const e = this.enemies[i];
         if (!e.active || e.invulnerable) continue;
         if (Math.hypot(e.x - cx, e.y - cy) <= 115 + e.radius) {
-          this.applyDamageToEnemy(e, dmg, true, isCrit, '#c084fc');
+          this.applyDamageToEnemy(e, dmg, true, isCrit, '#c084fc', 'magic');
         }
       }
       sfx.playWaveProc('int');
@@ -1254,7 +1388,7 @@ export class GameEngine {
           e.slowTimer = Math.max(e.slowTimer, 1.5);
           e.slowFactor = Math.max(e.slowFactor, 0.45);
           if (!e.invulnerable) {
-            this.applyDamageToEnemy(e, dmg, true, isCrit, '#38bdf8');
+            this.applyDamageToEnemy(e, dmg, true, isCrit, '#38bdf8', 'magic');
           }
         }
       }
@@ -1311,9 +1445,10 @@ export class GameEngine {
           y: tower.y - 24,
           targetId: best.id,
           angle: Math.atan2(best.y - tower.y, best.x - tower.x),
-          damage: Math.max(250, this.derived.totalAtk * 0.4),
+          damage: Math.max(280, this.derived.totalAtk * 0.45),
           isCrit: false,
           ignoresArmor: true,
+          damageType: 'magic',
           speed: 520,
           maxLife: 1.2,
           stunDuration: TOWER_STORM_BOLT_STUN,
@@ -1322,16 +1457,18 @@ export class GameEngine {
       }
 
       if (tower.attackCooldown <= 0) {
-        tower.attackCooldown = 0.9;
+        const towerHaste = 1 + this.derived.auraHasteBonusPct;
+        tower.attackCooldown = 0.85 / towerHaste;
         this.spawnProjectile({
           kind: 'tower_arrow',
           x: tower.x,
           y: tower.y - 22,
           targetId: best.id,
           angle: Math.atan2(best.y - tower.y, best.x - tower.x),
-          damage: 35 + this.state.wave * 25,
+          damage: 45 + this.state.wave * 35 + Math.floor(this.derived.totalAtk * 0.12),
           isCrit: false,
           ignoresArmor: false,
+          damageType: 'basic',
           speed: 620,
           maxLife: 1.0,
           stunDuration: 0,
@@ -1371,7 +1508,7 @@ export class GameEngine {
                 : p.kind === 'agi_wave'
                 ? '#fb923c'
                 : '#38bdf8';
-            this.applyDamageToEnemy(e, p.damage, true, p.isCrit, col);
+            this.applyDamageToEnemy(e, p.damage, true, p.isCrit, col, p.damageType);
           }
         }
         continue;
@@ -1403,18 +1540,18 @@ export class GameEngine {
       const dist = Math.hypot(dx, dy);
       if (dist <= p.speed * dt + target.radius * 0.75) {
         p.active = false;
-        if (p.kind === 'dagger') {
+        if (p.kind === 'coin' || p.kind === 'dagger') {
           this.onThiefHitEnemy(target, p.damage);
         } else if (p.kind === 'storm_bolt') {
           target.stunTimer = Math.max(target.stunTimer, p.stunDuration);
           this.spawnShockwave(target.x, target.y, 48, '#facc15');
           this.spawnFloatingText(target.x, target.y - 28, '眩晕 2.5s!', '#fde047', 1.0, false, false);
           if (!target.invulnerable && target.shieldActiveTimer <= 0) {
-            this.applyDamageToEnemy(target, p.damage, true, false, '#facc15');
+            this.applyDamageToEnemy(target, p.damage, true, false, '#facc15', 'magic');
           }
         } else {
           if (!target.invulnerable && target.shieldActiveTimer <= 0) {
-            this.applyDamageToEnemy(target, p.damage, false, false, '#cbd5e1');
+            this.applyDamageToEnemy(target, p.damage, false, false, '#cbd5e1', 'basic');
           }
         }
       } else {
@@ -1442,13 +1579,13 @@ export class GameEngine {
       state.mine.x + (Math.random() - 0.5) * 28,
       state.mine.y - 24,
       `+${formatNumber(stolen)}`,
-      '#fde047',
+      derived.activeAura === 'gold' ? '#fef08a' : '#fde047',
       0.95,
       false,
       true
     );
     this.spawnFlyingCoin(state.mine.x, state.mine.y - 12, false);
-    this.spawnBurstParticles(state.mine.x, state.mine.y - 8, '#fbbf24', 3);
+    this.spawnCoinSparks(state.mine.x, state.mine.y - 8, derived.activeAura === 'gold' ? 6 : 4);
   }
 
   private onThiefHitEnemy(enemy: Enemy, rawWhiteDmg: number) {
@@ -1485,13 +1622,13 @@ export class GameEngine {
       );
       this.spawnFlyingCoin(enemy.x, enemy.y - 14, true);
       this.spawnFlyingCoin(enemy.x + 8, enemy.y - 8, true);
-      this.spawnBurstParticles(enemy.x, enemy.y, '#fde047', 6);
+      this.spawnCoinSparks(enemy.x, enemy.y, 6);
     } else {
       this.spawnFloatingText(
         enemy.x + (Math.random() - 0.5) * 20,
         enemy.y - 22,
         `+${formatNumber(stolen)}`,
-        '#fde047',
+        enemy.buffMechanic === 'treasure' ? '#fef08a' : '#fde047',
         0.88,
         false,
         true
@@ -1499,11 +1636,12 @@ export class GameEngine {
       if (Math.random() < 0.55) {
         this.spawnFlyingCoin(enemy.x, enemy.y - 8, false);
       }
+      this.spawnCoinSparks(enemy.x, enemy.y - 4, 4);
     }
 
     // White basic damage (blocked if invulnerable OR Trial 6 shield active!)
     if (!enemy.invulnerable) {
-      this.applyDamageToEnemy(enemy, rawWhiteDmg, false, false, '#ffffff');
+      this.applyDamageToEnemy(enemy, rawWhiteDmg, false, false, '#ffffff', 'basic');
     }
 
     // Module 7: TianShu 4-slot passive procs (15% on every basic & multishot hit!)
@@ -1517,7 +1655,8 @@ export class GameEngine {
     damage: number,
     ignoresArmor: boolean,
     isCrit: boolean,
-    color: string
+    color: string,
+    damageType: 'basic' | 'phys' | 'magic' = 'basic'
   ) {
     if (!enemy.active || enemy.invulnerable) return;
 
@@ -1529,9 +1668,42 @@ export class GameEngine {
       return;
     }
 
-    const finalDmg = ignoresArmor ? damage : damage * (1 - getArmorReduction(enemy.armor));
+    // Wave Buff: 幻影 (15% dodge damage while still having yielded stolen gold!)
+    if (enemy.buffMechanic === 'phantom' && Math.random() < 0.15) {
+      this.spawnFloatingText(enemy.x, enemy.y - 18, '闪避', '#67e8f9', 0.82, false, false);
+      return;
+    }
 
-    enemy.hp -= finalDmg;
+    let dmg = damage;
+    // Wave Buff: 魔抗鳞 (-25% magic dmg) / 物抗骨 (+25% magic dmg taken)
+    if (damageType === 'magic') {
+      if (enemy.buffMechanic === 'spell_ward') dmg *= 0.75;
+      else if (enemy.buffMechanic === 'bone_guard') dmg *= 1.25;
+    }
+
+    const effectiveArmor =
+      enemy.armorShredTimer > 0 ? enemy.armor * (1 - this.derived.auraArmorShredPct) : enemy.armor;
+    const finalDmg = ignoresArmor ? dmg : dmg * (1 - getArmorReduction(effectiveArmor));
+
+    // Wave Buff: 护盾 absorbs damage into barrierHp first
+    if (enemy.barrierHp > 0) {
+      if (enemy.barrierHp >= finalDmg) {
+        enemy.barrierHp -= finalDmg;
+      } else {
+        const overflow = finalDmg - enemy.barrierHp;
+        enemy.barrierHp = 0;
+        enemy.hp -= overflow;
+      }
+    } else {
+      enemy.hp -= finalDmg;
+    }
+
+    // Wave Buff: 狂怒 triggers below 40% HP
+    if (enemy.buffMechanic === 'frenzy' && !enemy.frenzied && enemy.hp > 0 && enemy.hp / enemy.maxHp <= 0.4) {
+      enemy.frenzied = true;
+      this.spawnFloatingText(enemy.x, enemy.y - 26, '狂怒!', '#fb7185', 0.9, false, false);
+    }
+
     enemy.hitFlashTimer = 0.045;
     enemy.squashTimer = 0.08;
 
@@ -1623,7 +1795,19 @@ export class GameEngine {
     if (derived.killAgiGain > 0) state.thief.baseAgi += derived.killAgiGain;
     if (derived.killIntGain > 0) state.thief.baseInt += derived.killIntGain;
 
-    this.spawnBurstParticles(enemy.x, enemy.y, enemy.isChallenge ? '#c084fc' : '#f87171', 8);
+    // Wave Buff: 余烬 death pulse hastes nearby creeps for 2.5s
+    if (enemy.buffMechanic === 'ember') {
+      this.spawnShockwave(enemy.x, enemy.y, 88, '#fb923c');
+      for (let i = 0; i < this.enemies.length; i++) {
+        const other = this.enemies[i];
+        if (!other.active || other.kind === 'gold_pig') continue;
+        if (Math.hypot(other.x - enemy.x, other.y - enemy.y) <= 135) {
+          other.hasteTimer = Math.max(other.hasteTimer, 2.5);
+        }
+      }
+    }
+
+    this.spawnBurstParticles(enemy.x, enemy.y, enemy.isChallenge ? '#c084fc' : enemy.themeColor ?? '#f87171', 8);
   }
 
   private updateEnemies(dt: number) {
@@ -1644,6 +1828,13 @@ export class GameEngine {
         if (e.slowTimer === 0) e.slowFactor = 0;
       }
       if (e.stunTimer > 0) e.stunTimer = Math.max(0, e.stunTimer - dt);
+      if (e.hasteTimer > 0) e.hasteTimer = Math.max(0, e.hasteTimer - dt);
+      if (e.armorShredTimer > 0) e.armorShredTimer = Math.max(0, e.armorShredTimer - dt);
+
+      // Wave Buff: 再生 (2% maxHP/s regeneration)
+      if (e.buffMechanic === 'regen' && !e.invulnerable && e.hp > 0 && e.hp < e.maxHp) {
+        e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.02 * dt);
+      }
 
       // Trial 6: Periodic Golden Invulnerability Bubble Shield (2.0s every 8.0s)
       if (hasTrial6 && e.kind !== 'gold_pig' && !e.invulnerable) {
@@ -1673,7 +1864,9 @@ export class GameEngine {
       aliveCount++;
 
       if (e.stunTimer <= 0) {
-        const speed = e.baseSpeed * (1 - e.slowFactor);
+        const frenzyMult = e.frenzied ? 1.35 : 1.0;
+        const hasteMult = e.hasteTimer > 0 ? 1.2 : 1.0;
+        const speed = e.baseSpeed * frenzyMult * hasteMult * (1 - Math.min(0.7, e.slowFactor));
         const wp = ROAD_WAYPOINTS[e.waypointIndex];
         if (wp) {
           const dx = wp.x - e.x;
@@ -1832,6 +2025,13 @@ export class GameEngine {
     isChallenge: boolean;
     goldStealMult: number;
     phantomBeastId?: PhantomBeastId;
+    waveNum?: number;
+    visualOverlay?: string;
+    themeColor?: string;
+    accentColor?: string;
+    buffMechanic?: string;
+    buffTag?: string;
+    barrierHp?: number;
     startX?: number;
     startY?: number;
     startWaypoint?: number;
@@ -1875,6 +2075,17 @@ export class GameEngine {
         e.isChallenge = cfg.isChallenge;
         e.goldStealMult = cfg.goldStealMult;
         e.phantomBeastId = cfg.phantomBeastId;
+        e.waveNum = cfg.waveNum ?? 0;
+        e.visualOverlay = cfg.visualOverlay;
+        e.themeColor = cfg.themeColor;
+        e.accentColor = cfg.accentColor;
+        e.buffMechanic = cfg.buffMechanic;
+        e.buffTag = cfg.buffTag;
+        e.barrierHp = cfg.barrierHp ?? 0;
+        e.maxBarrierHp = cfg.barrierHp ?? 0;
+        e.hasteTimer = 0;
+        e.frenzied = false;
+        e.armorShredTimer = 0;
         return e;
       }
     }
@@ -1899,6 +2110,7 @@ export class GameEngine {
     damage: number;
     isCrit: boolean;
     ignoresArmor: boolean;
+    damageType?: 'basic' | 'phys' | 'magic';
     speed: number;
     maxLife: number;
     stunDuration: number;
@@ -1912,12 +2124,14 @@ export class GameEngine {
         p.x = cfg.x;
         p.y = cfg.y;
         p.angle = cfg.angle;
+        p.spinPhase = Math.random() * Math.PI * 2;
         p.vx = Math.cos(cfg.angle) * cfg.speed;
         p.vy = Math.sin(cfg.angle) * cfg.speed;
         p.targetId = cfg.targetId;
         p.damage = cfg.damage;
         p.isCrit = cfg.isCrit;
         p.ignoresArmor = cfg.ignoresArmor;
+        p.damageType = cfg.damageType ?? 'basic';
         p.speed = cfg.speed;
         p.life = 0;
         p.maxLife = cfg.maxLife;
@@ -2044,9 +2258,39 @@ export class GameEngine {
         pt.color = color;
         pt.life = 0;
         pt.maxLife = 0.35 + Math.random() * 0.25;
+        pt.isCoinSpark = false;
+        pt.spinOffset = 0;
         spawned++;
       }
     }
+  }
+
+  private spawnCoinSparks(x: number, y: number, count: number) {
+    let spawned = 0;
+    for (let i = 0; i < this.particles.length && spawned < count; i++) {
+      const pt = this.particles[i];
+      if (!pt.active) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = 55 + Math.random() * 115;
+        pt.active = true;
+        pt.x = x;
+        pt.y = y;
+        pt.vx = Math.cos(a) * spd;
+        pt.vy = Math.sin(a) * spd - 24;
+        pt.size = 3.2 + Math.random() * 2.2;
+        pt.color = spawned % 2 === 0 ? '#fef08a' : '#facc15';
+        pt.life = 0;
+        pt.maxLife = 0.34 + Math.random() * 0.2;
+        pt.isCoinSpark = true;
+        pt.spinOffset = Math.random() * Math.PI * 2;
+        spawned++;
+      }
+    }
+  }
+
+  private triggerScreenShake(intensity: number, duration = 0.24) {
+    this.state.screenShakeIntensity = Math.max(this.state.screenShakeIntensity, intensity);
+    this.state.screenShakeTimer = Math.max(this.state.screenShakeTimer, duration);
   }
 
   private spawnLightningChain(points: Array<{ x: number; y: number }>, color: string) {
@@ -2174,19 +2418,24 @@ export class GameEngine {
     }
 
     if (evolved > 0) {
+      const nextMult = getEvoStealMult(state.thief.evoLevel).toFixed(1);
       sfx.playEvolution();
       this.triggerHaptic('medium');
-      this.spawnShockwave(state.thief.x, state.thief.y, 95, '#fde047');
-      this.spawnBurstParticles(state.thief.x, state.thief.y, '#fde047', 16);
+      this.triggerScreenShake(5.5, 0.28);
+      this.spawnLightPillar(state.thief.x, state.thief.y, 76, '#fde047', 'saint');
+      this.spawnShockwave(state.thief.x, state.thief.y, 125, '#fde047');
+      this.spawnCoinSparks(state.thief.x, state.thief.y - 10, 18);
+      this.spawnBurstParticles(state.thief.x, state.thief.y, '#fef08a', 14);
       this.spawnFloatingText(
         state.thief.x,
-        state.thief.y - 45,
-        `进化 Lv.${state.thief.evoLevel}！`,
+        state.thief.y - 48,
+        `⚡ 进化 Lv.${state.thief.evoLevel}！偷金×${nextMult}`,
         '#fef08a',
-        1.25,
+        1.32,
         true,
         false
       );
+      this.showToast(`✨ 潜能进化至 ${state.thief.evoLevel} 阶！偷金倍率飙升至 ×${nextMult}！`);
       this.notify();
       return true;
     }
@@ -2197,6 +2446,88 @@ export class GameEngine {
       this.notify();
     }
     return false;
+  }
+
+  // ============================================================
+  // 4 Always-Visible Combat Auras: Instant Free Switch + Upgrade
+  // ============================================================
+  public selectOrUnlockAura(id: CombatAuraId): boolean {
+    sfx.unlock();
+    const { state } = this;
+    const cfg = COMBAT_AURAS.find((a) => a.id === id);
+    if (!cfg) return false;
+
+    const lv = state.thief.auras.levels[id];
+    if (lv >= 1) {
+      if (state.thief.auras.active === id) return true;
+      state.thief.auras.active = id;
+      sfx.playBlink();
+      this.spawnShockwave(state.thief.x, state.thief.y, 70, cfg.borderColor);
+      this.spawnBurstParticles(state.thief.x, state.thief.y, cfg.color, 10);
+      this.showToast(`光环切换：${cfg.emoji} ${cfg.name} Lv.${lv}`);
+      this.notify();
+      return true;
+    }
+
+    // Locked (Lv.0) -> Unlock Lv.1 and activate immediately
+    const cost = getAuraUpgradeCost(1);
+    if (state.gold < cost.gold || state.wood < cost.wood) {
+      sfx.playError();
+      this.showToast(`解锁【${cfg.name}】需 ${formatNumber(cost.gold)} 金币`);
+      this.notify();
+      return false;
+    }
+    state.gold -= cost.gold;
+    state.wood -= cost.wood;
+    state.thief.auras.levels[id] = 1;
+    state.thief.auras.active = id;
+    sfx.playEvolution();
+    this.triggerHaptic('medium');
+    this.spawnShockwave(state.thief.x, state.thief.y, 95, cfg.borderColor);
+    this.spawnBurstParticles(state.thief.x, state.thief.y, cfg.color, 16);
+    this.showToast(`✨ 解锁并激活 ${cfg.emoji} ${cfg.name} Lv.1！`);
+    this.notify();
+    return true;
+  }
+
+  public upgradeAura(id: CombatAuraId): boolean {
+    sfx.unlock();
+    const { state } = this;
+    const cfg = COMBAT_AURAS.find((a) => a.id === id);
+    if (!cfg) return false;
+
+    const currentLv = state.thief.auras.levels[id];
+    if (currentLv >= MAX_AURA_LV) {
+      sfx.playError();
+      this.showToast(`${cfg.name} 已满级 Lv.${MAX_AURA_LV}！`);
+      this.notify();
+      return false;
+    }
+
+    const nextLv = currentLv + 1;
+    const cost = getAuraUpgradeCost(nextLv);
+    if (state.gold < cost.gold || state.wood < cost.wood) {
+      sfx.playError();
+      this.showToast(
+        `升级【${cfg.name} Lv.${nextLv}】需 ${formatNumber(cost.gold)}金${
+          cost.wood > 0 ? ` + ${formatNumber(cost.wood)}木` : ''
+        }`
+      );
+      this.notify();
+      return false;
+    }
+
+    state.gold -= cost.gold;
+    state.wood -= cost.wood;
+    state.thief.auras.levels[id] = nextLv;
+    state.thief.auras.active = id;
+    sfx.playUpgrade();
+    this.triggerHaptic('light');
+    this.spawnShockwave(state.thief.x, state.thief.y, 82, cfg.borderColor);
+    this.spawnBurstParticles(state.thief.x, state.thief.y, cfg.color, 12);
+    this.showToast(`${cfg.emoji} ${cfg.name} 升至 Lv.${nextLv}！`);
+    this.notify();
+    return true;
   }
 
   public castStomp(): boolean {
@@ -2314,8 +2645,10 @@ export class GameEngine {
 
     const waveRef = Math.max(1, state.wave);
     const preset = this.getDifficultyPreset();
-    const hp = 140 * Math.pow(1.25, Math.min(waveRef - 1, 55)) * meta.hpMult * preset.hpMult;
-    const armor = Math.floor(meta.armorBase + waveRef * 0.9 + preset.armorBonus);
+    const hp = 110 * Math.pow(1.24, Math.min(waveRef - 1, 55)) * meta.hpMult * preset.hpMult;
+    const armor = Math.floor(
+      meta.armorBase + (meta.row === 1 ? waveRef * 0.45 : waveRef * 0.9) + preset.armorBonus
+    );
     const stageScale = 1 + Math.floor(waveRef / 5) * 0.45;
     // Ensure Row 2 Elites drop Crystals reliably so TianShu is actively usable!
     const crystalTierMult = state.difficulty >= 6 ? 2.5 : 1.5;
@@ -2465,7 +2798,19 @@ export class GameEngine {
 
     sfx.playPigSpawn();
     this.triggerHaptic('medium');
-    this.spawnShockwave(600, 274, 110, '#fde047');
+    this.triggerScreenShake(5.0, 0.25);
+    this.spawnLightPillar(600, 274, 84, '#fde047', 'saint');
+    this.spawnShockwave(600, 274, 130, '#fde047');
+    this.spawnCoinSparks(600, 274, 16);
+    this.spawnFloatingText(
+      600,
+      238,
+      `🐷 ${this.derived.pigStealMult}倍无敌金猪降临！`,
+      '#fef08a',
+      1.3,
+      true,
+      true
+    );
     this.showToast(
       freeBonus
         ? `宝物触发！额外无敌金猪现身（${this.derived.pigStealMult}倍偷金）！`
@@ -3094,7 +3439,24 @@ export class GameEngine {
       this.sortEquipBag(true);
       if (!silent) {
         sfx.playEvolution();
-        this.triggerHaptic('light');
+        this.triggerHaptic(highestCreatedTier >= 3 ? 'heavy' : 'light');
+      }
+      if (highestCreatedTier >= 3) {
+        // SSR+ / Z / Saint merge celebration VFX!
+        const tierCode = EQUIP_TIERS[highestCreatedTier].code;
+        this.triggerScreenShake(5.5, 0.26);
+        this.spawnLightPillar(this.state.thief.x, this.state.thief.y, 82, '#fde047', 'saint');
+        this.spawnShockwave(this.state.thief.x, this.state.thief.y, 145, EQUIP_TIERS[highestCreatedTier].border);
+        this.spawnCoinSparks(this.state.thief.x, this.state.thief.y - 12, 18);
+        this.spawnFloatingText(
+          this.state.thief.x,
+          this.state.thief.y - 52,
+          `✨ 合成突破 [${tierCode}]！`,
+          EQUIP_TIERS[highestCreatedTier].color,
+          1.3,
+          true,
+          false
+        );
       }
       this.showToast(
         `一键合成 ${totalMerges} 次！最高合成 [${EQUIP_TIERS[highestCreatedTier].code}] 阶装备`
@@ -3140,9 +3502,20 @@ export class GameEngine {
 
     sfx.playEvolution();
     this.triggerHaptic('heavy');
-    this.spawnLightPillar(state.thief.x, state.thief.y, 92, '#fde047', 'saint');
-    this.spawnShockwave(state.thief.x, state.thief.y, 190, '#facc15');
-    this.spawnBurstParticles(state.thief.x, state.thief.y, '#fef08a', 32);
+    this.triggerScreenShake(7.5, 0.36);
+    this.spawnLightPillar(state.thief.x, state.thief.y, 96, '#fde047', 'saint');
+    this.spawnShockwave(state.thief.x, state.thief.y, 195, '#facc15');
+    this.spawnCoinSparks(state.thief.x, state.thief.y - 10, 24);
+    this.spawnBurstParticles(state.thief.x, state.thief.y, '#fef08a', 20);
+    this.spawnFloatingText(
+      state.thief.x,
+      state.thief.y - 56,
+      `✨ 点圣成功！[圣级]觉醒！`,
+      '#fef08a',
+      1.38,
+      true,
+      false
+    );
 
     const def = EQUIP_DEFS.find((d) => d.kind === target!.kind)!;
     this.showToast(`✨ 点圣成功！[圣级]${def.name} 觉醒【${affix.label}】！`);

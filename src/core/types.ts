@@ -62,6 +62,13 @@ export interface RolledAffix {
   statTarget?: 'agi' | 'int';
 }
 
+export type CombatAuraId = 'gold' | 'frost' | 'haste' | 'crit';
+
+export interface CombatAuraState {
+  active: CombatAuraId;
+  levels: Record<CombatAuraId, number>; // 0 = locked, 1..10 = unlocked level
+}
+
 export interface ThiefState {
   x: number;
   y: number;
@@ -78,6 +85,7 @@ export interface ThiefState {
   agiGambleLevel: 0 | 1 | 2;
   intGambleLevel: 0 | 1 | 2;
   affixes: RolledAffix[];
+  auras: CombatAuraState;
   totalGoldStolen: number;
   totalHits: number;
 }
@@ -120,9 +128,22 @@ export interface Enemy {
   isChallenge: boolean;
   goldStealMult: number; // 1 normal, 30 gold_pig
   phantomBeastId?: PhantomBeastId;
+  // Per-wave visual & buff properties
+  waveNum: number;
+  visualOverlay?: string;
+  themeColor?: string;
+  accentColor?: string;
+  buffMechanic?: string;
+  buffTag?: string;
+  barrierHp: number;
+  maxBarrierHp: number;
+  hasteTimer: number; // from ember death pulse
+  frenzied: boolean;
+  armorShredTimer: number; // from crit judgement aura
 }
 
 export type ProjectileKind =
+  | 'coin'
   | 'dagger'
   | 'agi_wave'
   | 'int_wave'
@@ -138,10 +159,12 @@ export interface Projectile {
   vx: number;
   vy: number;
   angle: number;
+  spinPhase: number;
   targetId: number | null; // -1 for gold mine, >0 for enemy, null for directional wave
   damage: number;
   isCrit: boolean;
   ignoresArmor: boolean;
+  damageType: 'basic' | 'phys' | 'magic';
   speed: number;
   life: number;
   maxLife: number;
@@ -220,6 +243,8 @@ export interface Particle {
   color: string;
   life: number;
   maxLife: number;
+  isCoinSpark: boolean;
+  spinOffset: number;
 }
 
 /** Stage 2 Canvas VFX: Lightning Chain (紫电连锁), Meteor Pillar (奥术星落 / 点圣金柱) */
@@ -527,6 +552,16 @@ export interface DerivedStats {
   equipFlatAtk: number;
   equipStrPct: number;
   equipAgiPct: number;
+  // Active Combat Aura derived values
+  activeAura: CombatAuraId;
+  activeAuraLevel: number;
+  auraGoldBonusPct: number;
+  auraMinePigBurstPct: number;
+  auraFrostSlow: number;
+  auraHasteBonusPct: number;
+  auraArmorShredPct: number;
+  auraCritChanceBonus: number;
+  auraAllDmgBonusPct: number;
 }
 
 export interface ActivePigSummary {
@@ -584,6 +619,12 @@ export interface GameState {
 
   // UI Feedback
   goldHudPulse: number; // triggers HUD 1.0 -> 1.22 -> 1.0 pulse
+  screenShakeTimer: number;
+  screenShakeIntensity: number;
+  waveBannerText: string | null;
+  waveBannerSub: string | null;
+  waveBannerColor: string;
+  waveBannerTimer: number;
   bossWarningText: string | null;
   bossWarningTimer: number;
   toastText: string | null;

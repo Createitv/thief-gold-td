@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import type { GameEngine } from '../core/engine';
+import { computeDockBadges } from '../core/notifications';
 import { AttrTechPanel } from './AttrTechPanel';
 import { ResShopPanel } from './ResShopPanel';
 
@@ -19,6 +20,7 @@ export const TechHubPanel: React.FC<Props> = ({ engine, activeSub, onChangeSub }
     onChangeSub?.(next);
   };
   const { state } = engine;
+  const badges = computeDockBadges(engine);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
@@ -28,14 +30,20 @@ export const TechHubPanel: React.FC<Props> = ({ engine, activeSub, onChangeSub }
           className={`subtab-pill ${sub === 'attr' ? 'active' : ''}`}
           onClick={() => setSub('attr')}
         >
-          属性科技 (四档攻 / 攻速 / 成长)
+          <span>属性科技 (四档攻/攻速/距离)</span>
+          {badges.techAttr > 0 && (
+            <span className="subtab-badge">{badges.techAttr > 9 ? '9+' : badges.techAttr}</span>
+          )}
         </button>
         <button
           type="button"
           className={`subtab-pill ${sub === 'resource' ? 'active' : ''}`}
           onClick={() => setSub('resource')}
         >
-          资源科技 & 高级商店 ({Math.floor(state.kills)}杀)
+          <span>资源科技 & 商店 ({Math.floor(state.kills)}杀)</span>
+          {badges.techRes > 0 && (
+            <span className="subtab-badge">{badges.techRes > 9 ? '9+' : badges.techRes}</span>
+          )}
         </button>
       </div>
 

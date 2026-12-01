@@ -1,4 +1,4 @@
-import type { AttackTechTier, ChallengeKey, ResTechKey, SpriteKey } from './types';
+import type { AttackTechTier, ChallengeKey, CombatAuraId, ResTechKey, SpriteKey } from './types';
 
 // Logical world coordinate system for the Battlefield Canvas (aspect ~ 4:3)
 export const WORLD_WIDTH = 1000;
@@ -82,18 +82,108 @@ export const WAVE_DURATION = 42; // seconds between waves (40 waves ≈ 28-30 mi
 export const CREEP_SPAWN_INTERVAL = 0.62; // 40 * 0.62 = 24.8s spawn window per wave
 
 // Module 3: Thief Constants
-export const THIEF_BASE_ATK = 45;
+export const INITIAL_START_GOLD = 3_000;
+export const THIEF_BASE_ATK = 60;
 export const THIEF_BASE_ASPD = 1.25; // attacks/sec
-export const THIEF_BASE_RANGE = 400; // +50 per Range Tech Lv (Lv.12 = 1000 range!)
+export const THIEF_BASE_RANGE = 480; // +35 per Range Tech Lv (covers Mid/Pig + Mine + Bottom at 00:00!)
+export const THIEF_RANGE_PER_LV = 35;
 export const THIEF_INNATE_MULTISHOT = 2; // 1 primary + 2 secondary = 3 targets
 export const THIEF_BLINK_PAUSE = 0.15; // seconds
 export const THIEF_STOMP_CD = 180; // seconds
 export const THIEF_STOMP_STUN = 5.0; // seconds
 export const THIEF_STOMP_RADIUS = 270;
 export const THIEF_MAX_EVO = 51;
-export const THIEF_BASE_STEAL = 18;
-export const THIEF_ATK_STEAL_RATIO = 0.22; // Atk -> gold steal conversion
+export const THIEF_BASE_STEAL = 160; // ~180-220/hit at Lv.0 (with Lv.1 Gold Aura ~220/hit!)
+export const THIEF_ATK_STEAL_RATIO = 0.25; // Atk -> gold steal conversion
 export const GAMBLE_COSTS: readonly [number, number] = [10_000_000, 45_000_000]; // 1000万 / 4500万
+
+// 4 Always-Visible Switchable & Upgradable Combat Auras
+export const MAX_AURA_LV = 10;
+
+export interface CombatAuraConfig {
+  id: CombatAuraId;
+  emoji: string;
+  name: string;
+  shortName: string;
+  color: string;
+  borderColor: string;
+  bgTint: string;
+  getDesc: (lv: number) => string;
+}
+
+export const COMBAT_AURAS: ReadonlyArray<CombatAuraConfig> = [
+  {
+    id: 'gold',
+    emoji: '💰',
+    name: '金辉贪婪光环',
+    shortName: '金辉贪婪',
+    color: '#fde047',
+    borderColor: '#facc15',
+    bgTint: 'rgba(133, 77, 14, 0.35)',
+    getDesc: (lv) => {
+      const effLv = Math.max(1, lv);
+      const pct = 25 + 12 * (effLv - 1);
+      const burst = 15 + 5 * (effLv - 1);
+      return `偷金 +${pct}% · 矿/金猪额外爆金 +${burst}%`;
+    },
+  },
+  {
+    id: 'frost',
+    emoji: '❄️',
+    name: '玄霜减速光环',
+    shortName: '玄霜减速',
+    color: '#38bdf8',
+    borderColor: '#0ea5e9',
+    bgTint: 'rgba(12, 74, 110, 0.38)',
+    getDesc: (lv) => {
+      const effLv = Math.max(1, lv);
+      const slow = 18 + 2 * effLv;
+      return `射程内全敌减速 ${slow}% (含BOSS多偷刀!)`;
+    },
+  },
+  {
+    id: 'haste',
+    emoji: '⚡',
+    name: '疾风狂暴光环',
+    shortName: '疾风狂暴',
+    color: '#34d399',
+    borderColor: '#10b981',
+    bgTint: 'rgba(6, 78, 59, 0.38)',
+    getDesc: (lv) => {
+      const effLv = Math.max(1, lv);
+      const haste = 20 + 6 * effLv;
+      return `小偷 & 箭塔攻速 +${haste}%`;
+    },
+  },
+  {
+    id: 'crit',
+    emoji: '🔥',
+    name: '破甲裁决光环',
+    shortName: '破甲裁决',
+    color: '#fb7185',
+    borderColor: '#f43f5e',
+    bgTint: 'rgba(136, 19, 55, 0.38)',
+    getDesc: (lv) => {
+      const effLv = Math.max(1, lv);
+      const crit = (6 + 1.5 * effLv).toFixed(1).replace(/\.0$/, '');
+      const dmg = 20 + 10 * effLv;
+      return `破甲25% · 双暴+${crit}% · 全伤+${dmg}%`;
+    },
+  },
+];
+
+export const AURA_UPGRADE_COSTS: ReadonlyArray<{ gold: number; wood: number }> = [
+  { gold: 2_000, wood: 0 },       // Lv.1 (Unlock)
+  { gold: 8_000, wood: 0 },       // Lv.2
+  { gold: 22_000, wood: 80 },     // Lv.3
+  { gold: 55_000, wood: 180 },    // Lv.4
+  { gold: 120_000, wood: 350 },   // Lv.5
+  { gold: 280_000, wood: 650 },   // Lv.6
+  { gold: 650_000, wood: 1_200 }, // Lv.7
+  { gold: 1_500_000, wood: 2_200 }, // Lv.8
+  { gold: 3_500_000, wood: 4_000 }, // Lv.9
+  { gold: 8_000_000, wood: 7_000 }, // Lv.10
+];
 
 export interface EvoTitleTier {
   minLv: number;
@@ -146,8 +236,8 @@ export const CHALLENGE_META: Record<ChallengeKey, ChallengeMeta> = {
     shortDesc: '+1万+金币',
     cooldown: 14,
     sprite: 'creep_gnoll',
-    hpMult: 1.8,
-    armorBase: 2,
+    hpMult: 1.5,
+    armorBase: 0,
     crystalsBase: 0,
   },
   wood: {
@@ -157,8 +247,8 @@ export const CHALLENGE_META: Record<ChallengeKey, ChallengeMeta> = {
     shortDesc: '+250木材',
     cooldown: 14,
     sprite: 'creep_gnoll',
-    hpMult: 1.9,
-    armorBase: 2,
+    hpMult: 1.6,
+    armorBase: 0,
     crystalsBase: 0,
   },
   kill: {
@@ -168,8 +258,8 @@ export const CHALLENGE_META: Record<ChallengeKey, ChallengeMeta> = {
     shortDesc: '+50固定杀敌',
     cooldown: 16,
     sprite: 'creep_gnoll',
-    hpMult: 2.1,
-    armorBase: 3,
+    hpMult: 1.8,
+    armorBase: 1,
     crystalsBase: 0,
   },
   pop: {
@@ -179,8 +269,8 @@ export const CHALLENGE_META: Record<ChallengeKey, ChallengeMeta> = {
     shortDesc: '+1人口(限60)',
     cooldown: 22,
     sprite: 'creep_gnoll',
-    hpMult: 2.4,
-    armorBase: 4,
+    hpMult: 2.1,
+    armorBase: 2,
     crystalsBase: 0,
   },
   ogre: {
@@ -292,28 +382,41 @@ export const ATTACK_TECH_CONFIGS: ReadonlyArray<AttackTechConfig> = [
   },
 ];
 
-// Exact 30-level Attack Speed Cost Ladder (in gold):
-// Lv.1=4w, Lv.2=12w, Lv.3=20w ... Lv.20=200w -> Lv.21 CLIFF = 800w/lv!
+// Smooth Early Curve for Basic Attack (Lv.1=800 -> Lv.10=48,000, then linear +16k, Lv.31+ x4 cliff)
+export const BASIC_ATK_EARLY_COSTS: ReadonlyArray<number> = [
+  800,    // Lv.1
+  1_500,  // Lv.2
+  2_800,  // Lv.3
+  5_000,  // Lv.4
+  9_000,  // Lv.5
+  14_500, // Lv.6
+  22_000, // Lv.7
+  31_000, // Lv.8
+  40_000, // Lv.9
+  48_000, // Lv.10
+];
+
+// Smooth 30-level Attack Speed Cost Ladder (Lv.1=1,000 -> Lv.8=45,000 -> Lv.20=200万 -> Lv.21 CLIFF = 800万/lv!)
 export const ATTACK_SPEED_COSTS: ReadonlyArray<number> = [
-  40_000, // Lv.1
-  120_000, // Lv.2
-  200_000, // Lv.3
-  280_000, // Lv.4
-  360_000, // Lv.5
-  440_000, // Lv.6
-  520_000, // Lv.7
-  600_000, // Lv.8
-  680_000, // Lv.9
-  760_000, // Lv.10
-  880_000, // Lv.11
-  1_000_000, // Lv.12
-  1_120_000, // Lv.13
-  1_240_000, // Lv.14
-  1_360_000, // Lv.15
-  1_480_000, // Lv.16
-  1_600_000, // Lv.17
-  1_720_000, // Lv.18
-  1_860_000, // Lv.19
+  1_000,     // Lv.1
+  2_200,     // Lv.2
+  4_500,     // Lv.3
+  8_500,     // Lv.4
+  14_000,    // Lv.5
+  22_000,    // Lv.6
+  32_000,    // Lv.7
+  45_000,    // Lv.8
+  70_000,    // Lv.9
+  110_000,   // Lv.10
+  165_000,   // Lv.11
+  240_000,   // Lv.12
+  340_000,   // Lv.13
+  480_000,   // Lv.14
+  660_000,   // Lv.15
+  880_000,   // Lv.16
+  1_150_000, // Lv.17
+  1_450_000, // Lv.18
+  1_750_000, // Lv.19
   2_000_000, // Lv.20
   // Lv.21~30 Price Cliff: 800万/级!
   8_000_000,
@@ -326,6 +429,34 @@ export const ATTACK_SPEED_COSTS: ReadonlyArray<number> = [
   8_000_000,
   8_000_000,
   8_000_000,
+];
+
+// Smooth Attack Range Costs (+35 range/lv): 5,000 -> 1.5万 -> 4万 -> 10万...
+export const RANGE_TECH_EARLY_COSTS: ReadonlyArray<number> = [
+  5_000,
+  15_000,
+  40_000,
+  100_000,
+  220_000,
+  420_000,
+  700_000,
+  1_100_000,
+  1_600_000,
+  2_200_000,
+];
+
+// Smooth Multishot Costs (+1 target/lv): 6万 -> 18万 -> 45万 -> 100万...
+export const MULTISHOT_TECH_COSTS: ReadonlyArray<number> = [
+  60_000,
+  180_000,
+  450_000,
+  1_000_000,
+  2_200_000,
+  4_500_000,
+  8_500_000,
+  15_000_000,
+  25_000_000,
+  40_000_000,
 ];
 
 export const MAX_ASPD_LV = 30;

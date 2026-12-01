@@ -122,25 +122,44 @@ body,
 .hud-wave-pill {
   display: flex;
   align-items: center;
-  gap: 4px;
-  background: rgba(15, 23, 42, 0.78);
-  border: 1px solid rgba(251, 191, 36, 0.34);
+  gap: 3px;
+  background: rgba(15, 23, 42, 0.82);
+  border: 1px solid rgba(251, 191, 36, 0.36);
   border-radius: 999px;
-  padding: 2px 7px;
-  font-size: 10.5px;
+  padding: 2px 6px;
+  font-size: 10px;
   font-weight: 800;
   white-space: nowrap;
+  max-width: 245px;
+  overflow: hidden;
+}
+
+.hud-wave-monster {
+  max-width: 78px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wave-buff-tag {
+  font-size: 9px;
+  font-weight: 900;
+  padding: 0 3px;
+  border-radius: 4px;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  background: rgba(9, 8, 15, 0.72);
+  line-height: 1.25;
 }
 
 .hud-hp-pill {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
   background: rgba(127, 29, 29, 0.4);
   border: 1px solid rgba(248, 113, 113, 0.45);
   border-radius: 999px;
-  padding: 2px 7px;
-  font-size: 10.5px;
+  padding: 2px 6px;
+  font-size: 10px;
   font-weight: 800;
   color: #fecaca;
   white-space: nowrap;
@@ -149,10 +168,10 @@ body,
 .hud-currencies {
   flex: 1 1 auto;
   min-width: 0;
-  max-width: 440px;
+  max-width: 390px;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 4px;
+  gap: 3px;
 }
 
 .currency-chip {
@@ -223,6 +242,26 @@ body,
   border-radius: 50%;
   background: #ef4444;
   box-shadow: 0 0 6px #ef4444;
+}
+
+.hud-badge-pill {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
+  border: 1px solid #fef08a;
+  color: #ffffff;
+  font-size: 8px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  box-shadow: 0 0 6px rgba(239, 68, 68, 0.85);
 }
 
 .hud-btn-mini:active {
@@ -462,6 +501,110 @@ body,
   box-shadow: 0 0 6px #fde047;
 }
 
+/* Crisp Glowing Red-Gold Actionable Count Badges on Dock Tabs */
+.tab-badge {
+  position: absolute;
+  top: 1px;
+  right: 2px;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ef4444 0%, #dc2626 100%);
+  border: 1px solid rgba(254, 240, 138, 0.9);
+  color: #ffffff;
+  font-size: 8px;
+  font-weight: 900;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 7px rgba(239, 68, 68, 0.85);
+  z-index: 2;
+}
+
+/* Live "🎯 下一暴爽突破" One-Click Milestone Bar */
+.milestone-bar {
+  position: relative;
+  flex: 0 0 auto;
+  height: 25px;
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid rgba(250, 204, 21, 0.45);
+  background: linear-gradient(90deg, #1b1409 0%, #171225 100%);
+  padding: 0 6px;
+  cursor: pointer;
+  overflow: hidden;
+  text-align: left;
+}
+
+.milestone-bar.milestone-ready {
+  border-bottom-color: #fde047;
+  animation: milestonePulse 1.15s ease-in-out infinite alternate;
+}
+
+@keyframes milestonePulse {
+  from {
+    box-shadow: inset 0 0 8px rgba(250, 204, 21, 0.3);
+  }
+  to {
+    box-shadow: inset 0 0 18px rgba(250, 204, 21, 0.72);
+  }
+}
+
+.milestone-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, rgba(202, 138, 4, 0.45), rgba(250, 204, 21, 0.28));
+  pointer-events: none;
+  transition: width 0.2s ease-out;
+}
+
+.milestone-bar.milestone-ready .milestone-fill {
+  background: linear-gradient(90deg, rgba(217, 119, 6, 0.75), rgba(250, 204, 21, 0.45));
+}
+
+.milestone-content {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+}
+
+.milestone-text {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #fef08a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.milestone-cta {
+  flex-shrink: 0;
+  font-size: 8.8px;
+  font-weight: 900;
+  padding: 1.5px 6px;
+  border-radius: 999px;
+  background: rgba(15, 12, 24, 0.85);
+  border: 1px solid rgba(253, 224, 71, 0.7);
+  color: #fef08a;
+  white-space: nowrap;
+}
+
+.milestone-bar.milestone-ready .milestone-cta {
+  background: linear-gradient(180deg, #f59e0b 0%, #b45309 100%);
+  color: #fffbeb;
+  border-color: #fef9c3;
+}
+
+.aura-card.aura-active {
+  box-shadow: inset 0 0 0 1px rgba(254, 240, 138, 0.28);
+}
+
 .drawer-header {
   flex: 0 0 auto;
   display: flex;
@@ -653,6 +796,7 @@ body,
 }
 
 .subtab-pill {
+  position: relative;
   flex: 1;
   background: transparent;
   border: 1px solid transparent;
@@ -662,6 +806,27 @@ body,
   font-weight: 800;
   color: #94a3b8;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.subtab-badge {
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3.5px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
+  border: 1px solid rgba(254, 240, 138, 0.85);
+  color: #ffffff;
+  font-size: 8.5px;
+  font-weight: 900;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 6px rgba(239, 68, 68, 0.8);
 }
 
 .subtab-pill.active {

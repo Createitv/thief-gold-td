@@ -1,8 +1,8 @@
 import React from 'react';
-import { GAMBLE_COSTS, THIEF_MAX_EVO, getEvoTitle } from '../core/constants';
+import { COMBAT_AURAS, GAMBLE_COSTS, MAX_AURA_LV, THIEF_MAX_EVO, getEvoTitle } from '../core/constants';
 import type { GameEngine } from '../core/engine';
 import { formatExactCost, formatNumber, formatRate, formatTime } from '../core/format';
-import { getEvoCost } from '../core/formulas';
+import { getAuraUpgradeCost, getEvoCost } from '../core/formulas';
 import { GameIcon } from './GameIcon';
 
 interface Props {
@@ -153,6 +153,102 @@ export const ThiefPanel: React.FC<Props> = ({ engine }) => {
             </div>
           </div>
         </div>
+      </div>
+
+      {/* 4 Always-Visible Combat Auras: Instant Free Switch + Upgrade */}
+      <div className="section-label" style={{ margin: '1px 0 0' }}>
+        <span style={{ color: '#fef08a' }}>✦ 主角光环 · 常驻切换与升级</span>
+        <span style={{ color: '#94a3b8' }}>已解锁光环免费秒切</span>
+      </div>
+
+      <div className="grid-2" style={{ gap: 4 }}>
+        {COMBAT_AURAS.map((aura) => {
+          const lv = thief.auras.levels[aura.id];
+          const unlocked = lv >= 1;
+          const isActive = thief.auras.active === aura.id && unlocked;
+          const isMax = lv >= MAX_AURA_LV;
+          const nextCost = getAuraUpgradeCost(lv + 1);
+          const canAffordNext =
+            !isMax && state.gold >= nextCost.gold && state.wood >= nextCost.wood;
+
+          return (
+            <div
+              key={aura.id}
+              className={`df-card aura-card ${isActive ? 'aura-active' : ''} ${
+                !unlocked && canAffordNext ? 'affordable' : ''
+              }`}
+              onClick={() => engine.selectOrUnlockAura(aura.id)}
+              style={{
+                padding: '4px 6px',
+                cursor: 'pointer',
+                borderColor: isActive
+                  ? aura.borderColor
+                  : unlocked
+                  ? `${aura.borderColor}66`
+                  : undefined,
+                background: isActive ? aura.bgTint : undefined,
+                boxShadow: isActive ? `0 0 10px ${aura.borderColor}44` : undefined,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 3 }}>
+                <span style={{ fontSize: 10.5, fontWeight: 900, color: aura.color, whiteSpace: 'nowrap' }}>
+                  {aura.emoji} {aura.shortName}
+                </span>
+                <span
+                  className="badge-mini"
+                  style={{
+                    background: isActive ? aura.borderColor : unlocked ? '#1e293b' : '#334155',
+                    color: isActive ? '#09080f' : unlocked ? aura.color : '#94a3b8',
+                  }}
+                >
+                  {isActive ? `生效 Lv.${lv}` : unlocked ? `Lv.${lv}` : '未解锁'}
+                </span>
+              </div>
+
+              <div style={{ fontSize: 8.6, color: '#e2e8f0', lineHeight: 1.2 }}>
+                {aura.getDesc(lv)}
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 1, gap: 4 }}>
+                <span style={{ fontSize: 8.5, color: isActive ? '#fef08a' : unlocked ? '#4ade80' : '#94a3b8', fontWeight: 700 }}>
+                  {isActive ? '● 脚下生效中' : unlocked ? '点此免费切换' : `解锁 ${formatExactCost(nextCost.gold)}金`}
+                </span>
+                {unlocked && !isMax && (
+                  <button
+                    type="button"
+                    className={`df-btn ${canAffordNext ? 'df-btn-primary' : ''}`}
+                    disabled={!canAffordNext}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      engine.upgradeAura(aura.id);
+                    }}
+                    style={{ fontSize: 8.5, padding: '1px 5px', borderRadius: 5 }}
+                  >
+                    升Lv.{lv + 1} · {formatExactCost(nextCost.gold)}金
+                    {nextCost.wood > 0 ? `+${formatExactCost(nextCost.wood)}木` : ''}
+                  </button>
+                )}
+                {!unlocked && (
+                  <button
+                    type="button"
+                    className={`df-btn ${canAffordNext ? 'df-btn-primary' : ''}`}
+                    disabled={!canAffordNext}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      engine.selectOrUnlockAura(aura.id);
+                    }}
+                    style={{ fontSize: 8.5, padding: '1px 5px', borderRadius: 5 }}
+                  >
+                    解锁
+                  </button>
+                )}
+                {isMax && (
+                  <span style={{ fontSize: 8.5, color: '#4ade80', fontWeight: 800 }}>已满级</span>
+                )}
+              </div>
+            </div>
+          );
+        })}
       </div>
 
       {/* Warcraft 3 Style 2x2 Command Skill & Affix Grid */}

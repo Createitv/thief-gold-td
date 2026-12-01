@@ -27,7 +27,7 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab })
     reward: string;
     ready: boolean;
   } | null = !bg.step1Claimed
-    ? { step: 1, label: '引导①: 点击瞬移至★黄金站位角', reward: '领 4万金', ready: bg.step1Done }
+    ? { step: 1, label: '引导①: 点击战场任意位置测试闪烁瞬移', reward: '领 4万金', ready: bg.step1Done }
     : !bg.step2Claimed
     ? { step: 2, label: '引导②: 开启【自动挑战1】并升1级攻速', reward: '领 200木', ready: bg.step2Done }
     : !bg.step3Claimed
@@ -42,7 +42,7 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab })
       <div className="bf-banner-top">
         {state.phase === 'countdown' && (
           <div className="bf-pill bf-pill-countdown">
-            <span>⏳ 备战 {Math.ceil(state.countdownTimer)}s · 点地瞬移至黄金角</span>
+            <span>⏳ 备战 {Math.ceil(state.countdownTimer)}s · 已就位★黄金角 · 脚下金辉光环生效</span>
             <select
               value={state.difficulty}
               onChange={(e) => engine.setDifficulty(Number(e.target.value))}
@@ -134,6 +134,24 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab })
             <span>
               无敌金猪 {engine.derived.pigStealMult}×暴富中！剩余 {state.activePig.remaining.toFixed(1)}s
             </span>
+          </div>
+        )}
+
+        {state.waveBannerText && (
+          <div
+            className="bf-pill"
+            style={{
+              background: 'rgba(14, 12, 26, 0.9)',
+              border: `1px solid ${state.waveBannerColor}`,
+              color: '#f8fafc',
+              fontSize: 10,
+              gap: 6,
+            }}
+          >
+            <span style={{ color: state.waveBannerColor, fontWeight: 900 }}>{state.waveBannerText}</span>
+            {state.waveBannerSub && (
+              <span style={{ color: '#cbd5e1', fontSize: 9.5 }}>{state.waveBannerSub}</span>
+            )}
           </div>
         )}
 
