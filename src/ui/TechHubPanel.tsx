@@ -4,14 +4,21 @@ import { AmpTianShuPanel } from './AmpTianShuPanel';
 import { AttrTechPanel } from './AttrTechPanel';
 import { ResShopPanel } from './ResShopPanel';
 
-type TechSubTab = 'attr' | 'resource' | 'amp';
+export type TechSubTab = 'attr' | 'resource' | 'amp';
 
 interface Props {
   engine: GameEngine;
+  activeSub?: TechSubTab;
+  onChangeSub?: (sub: TechSubTab) => void;
 }
 
-export const TechHubPanel: React.FC<Props> = ({ engine }) => {
-  const [sub, setSub] = useState<TechSubTab>('attr');
+export const TechHubPanel: React.FC<Props> = ({ engine, activeSub, onChangeSub }) => {
+  const [internalSub, setInternalSub] = useState<TechSubTab>('attr');
+  const sub = activeSub ?? internalSub;
+  const setSub = (next: TechSubTab) => {
+    setInternalSub(next);
+    onChangeSub?.(next);
+  };
   const { state } = engine;
   const canComprehend =
     state.crystals >= 100 && state.tianshuSlots.some((s) => s.skillId === null);

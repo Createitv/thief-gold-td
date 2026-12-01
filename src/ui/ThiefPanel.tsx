@@ -48,7 +48,10 @@ export const ThiefPanel: React.FC<Props> = ({ engine }) => {
               flexShrink: 0,
             }}
           >
-            <GameIcon name={thief.evoLevel >= 6 ? 'thief_evolved' : 'thief_base'} size={42} />
+            <GameIcon
+              name={thief.evoLevel >= 6 || state.archiveHook.activeMaskSkin ? 'thief_evolved' : 'thief_base'}
+              size={42}
+            />
           </div>
 
           <div style={{ flex: 1, minWidth: 0 }}>

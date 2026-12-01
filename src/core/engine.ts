@@ -157,6 +157,7 @@ export class GameEngine {
   private autoChallengeTimer = 0;
   private crystalWandTimer = 0;
   private summonedPigThisRun = false;
+  private hasBlinkedThisRun = false;
   private listeners = new Set<() => void>();
 
   constructor(difficulty = 1) {
@@ -399,8 +400,8 @@ export class GameEngine {
       crystals: 0,
 
       thief: {
-        x: GOLDEN_SPOT.x,
-        y: GOLDEN_SPOT.y + 42,
+        x: GOLDEN_SPOT.x - 76,
+        y: GOLDEN_SPOT.y + 76,
         facing: 1,
         evoLevel: 0,
         baseStr: 0,
@@ -818,7 +819,7 @@ export class GameEngine {
 
       // Beginner Guide 4-step live detection
       const bg = metaStore.data.beginner;
-      if (!bg.step1Done && derived.inGoldenSpot && state.elapsedTime >= 0.5) {
+      if (!bg.step1Done && this.hasBlinkedThisRun && derived.inGoldenSpot) {
         metaStore.updateBeginnerStep(1);
       }
       if (!bg.step2Done && state.challenges.autoChallenge1 && state.attrTech.attackSpeed >= 1) {
@@ -2139,6 +2140,7 @@ export class GameEngine {
     thief.x = clampedX;
     thief.y = clampedY;
     thief.blinkPauseTimer = THIEF_BLINK_PAUSE;
+    this.hasBlinkedThisRun = true;
     this.spawnShockwave(clampedX, clampedY, 38, '#38bdf8');
     this.spawnBurstParticles(clampedX, clampedY, '#38bdf8', 7);
     sfx.playBlink();
@@ -3016,9 +3018,12 @@ export class GameEngine {
     return true;
   }
 
-  /** Auto-Sort Yellow-Brick 24-slot bag ONLY (never scrambles reserve!) */
+  /** Auto-Sort Yellow-Brick 24-slot bag ONLY (never scrambles reserve or drops player's bag selection!) */
   public sortEquipBag(silent = false) {
     const eq = this.state.equipment;
+    const selectedBagUid =
+      eq.selectedItem?.zone === 'bag' ? eq.bag[eq.selectedItem.index]?.uid ?? null : null;
+
     const items = eq.bag.filter((x): x is EquipmentInstance => x !== null);
     items.sort((a, b) => {
       if (b.tierIndex !== a.tierIndex) return b.tierIndex - a.tierIndex;
@@ -3029,7 +3034,12 @@ export class GameEngine {
     }
     eq.autoSortTimer = EQUIP_AUTO_SORT_INTERVAL;
     if (eq.selectedItem?.zone === 'bag') {
-      eq.selectedItem = null;
+      if (selectedBagUid) {
+        const newIdx = eq.bag.findIndex((x) => x?.uid === selectedBagUid);
+        eq.selectedItem = newIdx >= 0 ? { zone: 'bag', index: newIdx } : null;
+      } else {
+        eq.selectedItem = null;
+      }
     }
     if (!silent) {
       sfx.playUpgrade();
@@ -3566,6 +3576,7 @@ export class GameEngine {
     const prevSettings = { ...this.state.settings };
     this.clearPools();
     this.summonedPigThisRun = false;
+    this.hasBlinkedThisRun = false;
     this.state = this.createInitialState(cfg);
     this.state.settings = prevSettings;
     this.derived = computeDerivedStats(this.state);

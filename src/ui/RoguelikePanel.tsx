@@ -59,6 +59,7 @@ const HoldAllInButton: React.FC<{
       onPointerUp={stopHold}
       onPointerLeave={stopHold}
       onPointerCancel={stopHold}
+      onContextMenu={(e) => e.preventDefault()}
       className={`df-card clickable ${disabled ? 'disabled' : 'affordable'}`}
       style={{
         position: 'relative',

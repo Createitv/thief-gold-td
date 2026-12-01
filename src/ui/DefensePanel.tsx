@@ -6,13 +6,16 @@ import {
 } from '../core/constants';
 import type { GameEngine } from '../core/engine';
 import { formatExactCost, formatNumber } from '../core/format';
+import type { BottomTab } from '../core/types';
 import { GameIcon } from './GameIcon';
+import type { TechSubTab } from './TechHubPanel';
 
 interface Props {
   engine: GameEngine;
+  onQuickJump?: (tab: BottomTab, techSub?: TechSubTab) => void;
 }
 
-export const DefensePanel: React.FC<Props> = ({ engine }) => {
+export const DefensePanel: React.FC<Props> = ({ engine, onQuickJump }) => {
   const { state, derived } = engine;
   const { mine, towers } = state;
 
@@ -106,31 +109,34 @@ export const DefensePanel: React.FC<Props> = ({ engine }) => {
         })}
       </div>
 
-      {/* Clean Extensible Preview Hooks for Stage 2 (Modules 7, 9-12) */}
+      {/* Quick-Jump Shortcuts to Core Base Buildings */}
       <div className="section-label">
-        <span>基地进阶建筑（Stage 2 扩展槽位）</span>
+        <span>基地进阶建筑快捷入口</span>
+        <span style={{ color: '#fde047' }}>点击直达面板</span>
       </div>
       <div className="grid-3">
-        {[
-          { name: '增幅科技', desc: '物法暴伤乘区', icon: 'judgement_cannon' },
-          { name: '天书修士', desc: '水晶被动法术', icon: 'crystal' },
-          { name: '装备商店', desc: '11阶点圣吞噬', icon: 'orb_temper' },
-        ].map((b) => (
-          <div
+        {(
+          [
+            { name: '增幅科技', desc: '物法暴伤乘区', icon: 'judgement_cannon', tab: 'tech' as BottomTab, sub: 'amp' as TechSubTab },
+            { name: '天书修士', desc: '水晶被动法术', icon: 'crystal', tab: 'tech' as BottomTab, sub: 'amp' as TechSubTab },
+            { name: '装备商店', desc: '11阶点圣吞噬', icon: 'orb_temper', tab: 'equip' as BottomTab, sub: undefined },
+          ] as const
+        ).map((b) => (
+          <button
             key={b.name}
-            className="df-card"
+            type="button"
+            className="df-card clickable affordable"
+            onClick={() => onQuickJump?.(b.tab, b.sub)}
             style={{
               alignItems: 'center',
               textAlign: 'center',
-              opacity: 0.65,
-              borderStyle: 'dashed',
-              padding: '5px 4px',
+              padding: '6px 4px',
             }}
           >
-            <GameIcon name={b.icon} size={20} />
-            <div style={{ fontSize: 10, fontWeight: 800, color: '#cbd5e1' }}>{b.name}</div>
-            <div style={{ fontSize: 8.5, color: '#64748b' }}>{b.desc}</div>
-          </div>
+            <GameIcon name={b.icon} size={22} />
+            <div style={{ fontSize: 10.5, fontWeight: 800, color: '#fef08a' }}>{b.name}</div>
+            <div style={{ fontSize: 8.5, color: '#cbd5e1' }}>{b.desc}</div>
+          </button>
         ))}
       </div>
     </div>

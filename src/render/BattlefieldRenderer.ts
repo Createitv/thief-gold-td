@@ -293,8 +293,21 @@ export class BattlefieldRenderer {
     // 10. Pooled Floating Gold & Damage Popups
     this.drawFloatingTexts(ctx, engine);
 
-    // 11. Subtle bottom-left range/spot hint badge
-    if (derived.inGoldenSpot && state.phase !== 'victory' && state.phase !== 'defeat') {
+    // 11. Subtle bottom-left range/spot or Plaza badge
+    if (state.phase === 'plaza') {
+      ctx.save();
+      ctx.fillStyle = 'rgba(12, 32, 52, 0.82)';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.7)';
+      ctx.lineWidth = 1.4;
+      this.roundRect(ctx, 16, WORLD_HEIGHT - 40, 276, 26, 13);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#7dd3fc';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('🏛 中央存档广场 · 幻兽BOSS挑战开放中', 28, WORLD_HEIGHT - 23);
+      ctx.restore();
+    } else if (derived.inGoldenSpot && state.phase !== 'victory' && state.phase !== 'defeat') {
       ctx.save();
       ctx.fillStyle = 'rgba(20, 16, 10, 0.72)';
       ctx.strokeStyle = 'rgba(251, 191, 36, 0.55)';

@@ -56,11 +56,15 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab })
                 padding: '1px 4px',
               }}
             >
-              {DIFFICULTY_PRESETS.map((p) => (
-                <option key={p.n} value={p.n}>
-                  N{p.n}
-                </option>
-              ))}
+              {Array.from(
+                new Set([...DIFFICULTY_PRESETS.map((p) => p.n), 25, 41, state.difficulty])
+              )
+                .sort((a, b) => a - b)
+                .map((n) => (
+                  <option key={n} value={n}>
+                    N{n}
+                  </option>
+                ))}
             </select>
             <button
               type="button"

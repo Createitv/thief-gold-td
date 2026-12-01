@@ -14,7 +14,7 @@ import { HiddenStatsModal } from './ui/HiddenStatsModal';
 import { RoguelikeModals } from './ui/RoguelikeModals';
 import { RoguelikePanel } from './ui/RoguelikePanel';
 import { SettingsModal } from './ui/SettingsModal';
-import { TechHubPanel } from './ui/TechHubPanel';
+import { TechHubPanel, type TechSubTab } from './ui/TechHubPanel';
 import { ThiefPanel } from './ui/ThiefPanel';
 import { TopHud } from './ui/TopHud';
 
@@ -40,6 +40,7 @@ export const App: React.FC = () => {
   const canvasTransformRef = useRef({ scale: 1, offsetX: 0, offsetY: 0 });
 
   const [activeTab, setActiveTab] = useState<BottomTab>('thief');
+  const [techSubTab, setTechSubTab] = useState<TechSubTab>('attr');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [hiddenStatsOpen, setHiddenStatsOpen] = useState(false);
@@ -209,10 +210,24 @@ export const App: React.FC = () => {
           <div className="drawer-scroll">
             {activeTab === 'thief' && <ThiefPanel engine={engine} />}
             {activeTab === 'challenge' && <ChallengePanel engine={engine} />}
-            {activeTab === 'tech' && <TechHubPanel engine={engine} />}
+            {activeTab === 'tech' && (
+              <TechHubPanel
+                engine={engine}
+                activeSub={techSubTab}
+                onChangeSub={setTechSubTab}
+              />
+            )}
             {activeTab === 'equip' && <EquipmentPanel engine={engine} />}
             {activeTab === 'gamble' && <RoguelikePanel engine={engine} />}
-            {activeTab === 'defense' && <DefensePanel engine={engine} />}
+            {activeTab === 'defense' && (
+              <DefensePanel
+                engine={engine}
+                onQuickJump={(tab, sub) => {
+                  if (sub) setTechSubTab(sub);
+                  setActiveTab(tab);
+                }}
+              />
+            )}
           </div>
         </section>
 
