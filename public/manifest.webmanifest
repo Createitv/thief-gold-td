@@ -4,7 +4,7 @@
   "description": "暗黑魔幻肉鸽塔防 — 偷金进化、金猪暴富、十连科技爽游",
   "start_url": "/",
   "display": "standalone",
-  "orientation": "portrait",
+  "orientation": "landscape",
   "background_color": "#0d0b14",
   "theme_color": "#0d0b14",
   "icons": [

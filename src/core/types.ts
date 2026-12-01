@@ -1,6 +1,14 @@
 export type GamePhase = 'countdown' | 'playing' | 'plaza' | 'victory' | 'defeat';
 
-export type BottomTab = 'thief' | 'challenge' | 'tech' | 'equip' | 'gamble' | 'defense';
+export type BottomTab =
+  | 'thief'
+  | 'equip'
+  | 'challenge'
+  | 'tech'
+  | 'tianshu'
+  | 'gamble'
+  | 'defense'
+  | 'quests';
 
 export type GameMode = 'casual' | 'main' | 'endless';
 export type TierMultiplier = 1 | 2 | 3 | 4;
@@ -544,6 +552,7 @@ export interface GameState {
   baseHp: number;
   maxBaseHp: number;
   speed: GameSpeed;
+  paused: boolean;
   bulkMode: BulkBuyMode;
 
   // 5 Currencies

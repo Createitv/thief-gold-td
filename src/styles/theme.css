@@ -3,7 +3,7 @@
   --bg-panel: #13111e;
   --bg-card: #1b1829;
   --bg-card-hover: #242038;
-  --border-gold: rgba(217, 169, 64, 0.34);
+  --border-gold: rgba(217, 169, 64, 0.36);
   --border-subtle: rgba(148, 163, 184, 0.18);
   --gold: #fbbf24;
   --gold-bright: #fef08a;
@@ -15,7 +15,9 @@
   --text-main: #f1f5f9;
   --text-dim: #94a3b8;
   --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
 }
 
 * {
@@ -41,114 +43,113 @@ body,
   height: 100%;
   height: 100dvh;
   overflow: hidden;
-  background: radial-gradient(circle at 50% 20%, #1c1830 0%, #07060c 72%);
+  background: #07060c;
   color: var(--text-main);
   font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
   touch-action: manipulation;
   -webkit-touch-callout: none;
 }
 
-/* Desktop centered iPhone preview frame; full viewport on mobile portrait */
+/* ============================================================================
+   100% LANDSCAPE-FIRST STAGE (Default Landscape Everywhere + +90deg Auto-Rotate
+   when opened vertically in Mobile Safari so portrait viewports play immediately)
+   ============================================================================ */
 .app-viewport {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: #07060c;
 }
 
-.phone-shell {
+.app-landscape-stage {
+  position: relative;
   width: 100%;
   height: 100%;
-  max-width: 460px;
   display: flex;
   flex-direction: column;
   background: var(--bg-void);
-  position: relative;
   overflow: hidden;
   padding-top: var(--safe-top);
+  padding-right: var(--safe-right);
+  padding-bottom: var(--safe-bottom);
+  padding-left: var(--safe-left);
 }
 
-@media (min-width: 520px) and (min-height: 700px) {
-  .phone-shell {
-    width: 420px;
-    height: min(896px, calc(100vh - 24px));
-    border-radius: 34px;
-    border: 2px solid rgba(217, 169, 64, 0.38);
-    box-shadow:
-      0 24px 70px rgba(0, 0, 0, 0.78),
-      0 0 0 6px #0f0d18,
-      inset 0 0 0 1px rgba(255, 255, 255, 0.06);
-  }
+/* When viewportWidth < viewportHeight (e.g. 390x844 iPhone Safari held vertically),
+   immediately render full landscape stage rotated +90deg clockwise */
+.app-landscape-stage.auto-rotated {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vh;
+  width: 100dvh;
+  height: 100vw;
+  transform-origin: 0 0;
+  transform: translateX(100vw) rotate(90deg);
+  /* Physical safe-area edges rotate +90deg clockwise along with the stage */
+  padding-top: var(--safe-right);
+  padding-right: var(--safe-bottom);
+  padding-bottom: var(--safe-left);
+  padding-left: var(--safe-top);
 }
 
-/* Top HUD */
+/* ============================================================================
+   Top Compact Single-Row Landscape HUD (~34-38px tall)
+   ============================================================================ */
 .top-hud {
   flex: 0 0 auto;
-  background: linear-gradient(180deg, #191527 0%, #110f1b 100%);
+  height: 35px;
+  background: linear-gradient(180deg, #1b172c 0%, #100e1a 100%);
   border-bottom: 1px solid var(--border-gold);
-  padding: 6px 8px 5px;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  z-index: 20;
-}
-
-.hud-row-top {
+  padding: 0 7px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  z-index: 20;
+}
+
+.hud-left {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .hud-wave-pill {
   display: flex;
   align-items: center;
-  gap: 5px;
-  background: rgba(15, 23, 42, 0.7);
-  border: 1px solid rgba(251, 191, 36, 0.3);
+  gap: 4px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(251, 191, 36, 0.34);
   border-radius: 999px;
-  padding: 2px 8px;
-  font-size: 11px;
-  font-weight: 700;
+  padding: 2px 7px;
+  font-size: 10.5px;
+  font-weight: 800;
+  white-space: nowrap;
 }
 
 .hud-hp-pill {
   display: flex;
   align-items: center;
-  gap: 4px;
-  background: rgba(127, 29, 29, 0.35);
+  gap: 3px;
+  background: rgba(127, 29, 29, 0.4);
   border: 1px solid rgba(248, 113, 113, 0.45);
   border-radius: 999px;
-  padding: 2px 8px;
-  font-size: 11px;
+  padding: 2px 7px;
+  font-size: 10.5px;
   font-weight: 800;
   color: #fecaca;
-}
-
-.hud-controls {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.hud-btn-mini {
-  background: #231f35;
-  border: 1px solid rgba(217, 169, 64, 0.35);
-  color: var(--gold-bright);
-  border-radius: 7px;
-  padding: 3px 7px;
-  font-size: 11px;
-  font-weight: 800;
-  cursor: pointer;
-  line-height: 1.2;
-}
-
-.hud-btn-mini:active {
-  transform: scale(0.94);
+  white-space: nowrap;
 }
 
 .hud-currencies {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 440px;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 4px;
@@ -159,21 +160,21 @@ body,
   align-items: center;
   justify-content: center;
   gap: 3px;
-  background: rgba(10, 9, 18, 0.85);
+  background: rgba(10, 9, 18, 0.88);
   border: 1px solid rgba(148, 163, 184, 0.16);
-  border-radius: 8px;
-  padding: 3px 4px;
+  border-radius: 7px;
+  padding: 2px 4px;
   min-width: 0;
   transition: transform 0.08s ease-out;
 }
 
 .currency-chip.gold-chip {
-  border-color: rgba(251, 191, 36, 0.45);
-  background: linear-gradient(180deg, rgba(66, 42, 8, 0.55) 0%, rgba(16, 13, 24, 0.9) 100%);
+  border-color: rgba(251, 191, 36, 0.48);
+  background: linear-gradient(180deg, rgba(66, 42, 8, 0.58) 0%, rgba(16, 13, 24, 0.92) 100%);
 }
 
 .currency-val {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 800;
   white-space: nowrap;
   overflow: hidden;
@@ -181,14 +182,80 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
-/* Battlefield Container (Upper Half) */
+.hud-controls {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.hud-btn-mini {
+  position: relative;
+  background: #231f35;
+  border: 1px solid rgba(217, 169, 64, 0.35);
+  color: var(--gold-bright);
+  border-radius: 6px;
+  padding: 3px 6px;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.hud-btn-mini.active-btn {
+  background: linear-gradient(180deg, #b45309 0%, #78350f 100%);
+  border-color: #fde047;
+  color: #fffbeb;
+}
+
+.hud-btn-f4 {
+  border-color: rgba(250, 204, 21, 0.68);
+  color: #fef08a;
+}
+
+.hud-notif-dot {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ef4444;
+  box-shadow: 0 0 6px #ef4444;
+}
+
+.hud-btn-mini:active {
+  transform: scale(0.94);
+}
+
+/* ============================================================================
+   Main Landscape Split: Left Widescreen Battlefield | Right Command Dock
+   ============================================================================ */
+.landscape-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
+  overflow: hidden;
+}
+
+.battlefield-pane {
+  flex: 0 0 56%;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: #0b0e14;
+  border-right: 1.5px solid var(--border-gold);
+  position: relative;
+}
+
 .battlefield-wrap {
-  flex: 0 0 43%;
-  min-height: 225px;
-  max-height: 360px;
+  flex: 1 1 auto;
+  min-height: 0;
   position: relative;
   background: #0b0e14;
-  border-bottom: 1.5px solid var(--border-gold);
   overflow: hidden;
 }
 
@@ -200,18 +267,65 @@ body,
   touch-action: none;
 }
 
-/* Overlays on Battlefield */
+/* Quick-Action Hotbar Below Canvas (Zero Obstruction on Road / Hero) */
+.battlefield-hotbar {
+  flex: 0 0 auto;
+  height: 30px;
+  background: linear-gradient(180deg, #161325 0%, #0d0b15 100%);
+  border-top: 1px solid var(--border-gold);
+  padding: 3px 5px;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.hotbar-btn {
+  background: linear-gradient(180deg, #221d36 0%, #151223 100%);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  color: #e2e8f0;
+  border-radius: 6px;
+  padding: 0 3px;
+  font-size: 9.5px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hotbar-btn:active {
+  transform: scale(0.95);
+}
+
+.hotbar-btn.hotbar-ready {
+  border-color: rgba(251, 191, 36, 0.65);
+  background: linear-gradient(180deg, rgba(120, 53, 15, 0.55) 0%, #1d150c 100%);
+  color: #fef08a;
+}
+
+.hotbar-btn.hotbar-pig-ready {
+  border-color: #fde047;
+  background: linear-gradient(180deg, #ca8a04 0%, #854d0e 100%);
+  color: #fffbeb;
+  box-shadow: 0 0 8px rgba(250, 204, 21, 0.45);
+}
+
+/* Battlefield Floating Overlays */
 .bf-banner-top {
   position: absolute;
-  top: 6px;
+  top: 5px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 10;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  width: 92%;
+  gap: 3px;
+  width: 96%;
   pointer-events: none;
 }
 
@@ -219,13 +333,14 @@ body,
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 11px;
+  gap: 5px;
+  padding: 2.5px 9px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
   backdrop-filter: blur(6px);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+  max-width: 100%;
 }
 
 .bf-pill-countdown {
@@ -258,18 +373,18 @@ body,
 
 .bf-toast {
   position: absolute;
-  bottom: 8px;
+  bottom: 6px;
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(15, 13, 24, 0.9);
+  background: rgba(15, 13, 24, 0.92);
   border: 1px solid rgba(251, 191, 36, 0.55);
   color: #fef08a;
-  padding: 4px 12px;
+  padding: 3px 10px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
   white-space: nowrap;
-  max-width: 92%;
+  max-width: 94%;
   overflow: hidden;
   text-overflow: ellipsis;
   z-index: 12;
@@ -280,22 +395,71 @@ body,
   position: absolute;
   bottom: 8px;
   right: 8px;
-  width: 214px;
+  width: 200px;
   background: rgba(17, 14, 28, 0.95);
   border: 1.5px solid var(--gold);
-  border-radius: 12px;
-  padding: 8px 10px;
+  border-radius: 10px;
+  padding: 7px 9px;
   z-index: 15;
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.72);
 }
 
-/* Lower Interactive Panel Area */
-.drawer-area {
-  flex: 1 1 auto;
-  min-height: 0;
+/* ============================================================================
+   Right Landscape Command Dock (8-Tab Navigation + Multi-Column Content)
+   ============================================================================ */
+.command-dock {
+  flex: 1 1 44%;
+  min-width: 0;
+  height: 100%;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(180deg, #110f1b 0%, #0c0a14 100%);
+  background: linear-gradient(180deg, #12101d 0%, #0b0913 100%);
+  overflow: hidden;
+}
+
+.dock-tabs {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 2px;
+  padding: 3px 4px;
+  background: linear-gradient(180deg, #191529 0%, #110e1c 100%);
+  border-bottom: 1px solid var(--border-gold);
+}
+
+.dock-tab {
+  position: relative;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  padding: 3px 1px 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  color: var(--text-dim);
+  font-size: 9px;
+  font-weight: 800;
+  cursor: pointer;
+  line-height: 1.1;
+}
+
+.dock-tab.active {
+  background: linear-gradient(180deg, rgba(217, 119, 6, 0.3) 0%, rgba(120, 53, 15, 0.2) 100%);
+  border-color: rgba(251, 191, 36, 0.62);
+  color: var(--gold-bright);
+}
+
+.nav-dot {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #fde047;
+  box-shadow: 0 0 6px #fde047;
 }
 
 .drawer-header {
@@ -303,30 +467,34 @@ body,
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 5px 10px;
+  padding: 3px 7px;
   border-bottom: 1px solid var(--border-subtle);
-  background: rgba(20, 17, 32, 0.78);
+  background: rgba(20, 17, 32, 0.8);
 }
 
 .drawer-title {
-  font-size: 12px;
+  font-size: 10.5px;
   font-weight: 800;
   color: var(--gold-bright);
-  letter-spacing: 0.4px;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .bulk-pill {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 9px;
+  gap: 3px;
+  padding: 1.5px 7px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 800;
   border: 1px solid rgba(251, 191, 36, 0.45);
   background: #211c33;
   color: #cbd5e1;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .bulk-pill.active-10 {
@@ -341,7 +509,7 @@ body,
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 7px 8px 10px;
+  padding: 5px 6px 8px;
   -webkit-overflow-scrolling: touch;
 }
 
@@ -349,37 +517,39 @@ body,
   width: 4px;
 }
 .drawer-scroll::-webkit-scrollbar-thumb {
-  background: rgba(217, 169, 64, 0.25);
+  background: rgba(217, 169, 64, 0.28);
   border-radius: 4px;
 }
 
-/* Reusable Dark-Fantasy Cards & Buttons */
+/* ============================================================================
+   Reusable Dark-Fantasy Grids, Cards & Buttons (Tuned for Landscape Density)
+   ============================================================================ */
 .grid-4 {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 5px;
+  gap: 4px;
 }
 
 .grid-3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  gap: 5px;
 }
 
 .grid-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  gap: 5px;
 }
 
 .df-card {
   background: linear-gradient(180deg, #1d192c 0%, #141120 100%);
   border: 1px solid var(--border-subtle);
-  border-radius: 10px;
-  padding: 6px;
+  border-radius: 8px;
+  padding: 5px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   position: relative;
   transition: transform 0.08s ease, border-color 0.12s ease;
 }
@@ -419,15 +589,15 @@ body,
   border: 1px solid rgba(251, 191, 36, 0.55);
   background: linear-gradient(180deg, #3b2d16 0%, #241a0d 100%);
   color: var(--gold-bright);
-  border-radius: 8px;
-  padding: 6px 10px;
-  font-size: 12px;
+  border-radius: 7px;
+  padding: 4px 8px;
+  font-size: 11px;
   font-weight: 800;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 4px;
 }
 
 .df-btn:active {
@@ -452,116 +622,43 @@ body,
 }
 
 .badge-mini {
-  font-size: 9px;
+  font-size: 8.5px;
   font-weight: 800;
   padding: 1px 4px;
   border-radius: 4px;
-  line-height: 1.25;
+  line-height: 1.2;
   white-space: nowrap;
 }
 
 .section-label {
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 800;
   color: var(--text-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  margin: 6px 0 4px;
+  letter-spacing: 0.3px;
+  margin: 4px 0 3px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 6px;
 }
 
-/* Bottom Navigation Bar */
-.bottom-nav {
-  flex: 0 0 auto;
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  background: linear-gradient(180deg, #171426 0%, #0d0b15 100%);
-  border-top: 1px solid var(--border-gold);
-  padding: 4px 4px calc(4px + var(--safe-bottom));
-  gap: 3px;
-}
-
-.nav-tab {
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 9px;
-  padding: 5px 2px 4px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  color: var(--text-dim);
-  font-size: 10px;
-  font-weight: 700;
-  cursor: pointer;
-  position: relative;
-}
-
-.nav-tab.active {
-  background: linear-gradient(180deg, rgba(217, 119, 6, 0.25) 0%, rgba(120, 53, 15, 0.18) 100%);
-  border-color: rgba(251, 191, 36, 0.55);
-  color: var(--gold-bright);
-}
-
-.nav-dot {
-  position: absolute;
-  top: 3px;
-  right: 8px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #fde047;
-  box-shadow: 0 0 6px #fde047;
-}
-
-/* Modal Backdrop */
-.modal-backdrop {
-  position: absolute;
-  inset: 0;
-  background: rgba(5, 4, 10, 0.8);
-  backdrop-filter: blur(4px);
-  z-index: 40;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-}
-
-.modal-card {
-  width: 100%;
-  max-width: 360px;
-  max-height: 85%;
-  overflow-y: auto;
-  background: linear-gradient(180deg, #1b172b 0%, #110e1c 100%);
-  border: 1.5px solid var(--gold);
-  border-radius: 16px;
-  padding: 14px;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.85);
-}
-
-/* Stage 2 Additions: 6-Tab Nav, Sub-tabs, Equipment 6-col Grid & Yellow-Brick Zone */
-.bottom-nav-6 {
-  grid-template-columns: repeat(6, 1fr);
-}
-
+/* Sub-tabs & Equipment 6x4 Yellow-Brick Grid */
 .subtab-bar {
   display: flex;
-  gap: 5px;
+  gap: 4px;
   background: rgba(11, 10, 20, 0.78);
   border: 1px solid rgba(148, 163, 184, 0.18);
-  border-radius: 10px;
-  padding: 3px;
+  border-radius: 8px;
+  padding: 2.5px;
 }
 
 .subtab-pill {
   flex: 1;
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 7px;
-  padding: 5px 4px;
-  font-size: 10.5px;
+  border-radius: 6px;
+  padding: 3.5px 4px;
+  font-size: 10px;
   font-weight: 800;
   color: #94a3b8;
   cursor: pointer;
@@ -576,34 +673,34 @@ body,
 .equip-grid-6 {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 4px;
+  gap: 3px;
 }
 
 .yellow-brick-zone {
   background: rgba(161, 98, 7, 0.12);
   border: 1px solid rgba(234, 179, 8, 0.35);
-  border-radius: 10px;
-  padding: 5px;
+  border-radius: 8px;
+  padding: 4px;
 }
 
 .equip-slot {
   position: relative;
-  height: 54px;
-  border-radius: 8px;
+  height: 44px;
+  border-radius: 7px;
   border: 1.5px solid rgba(148, 163, 184, 0.2);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 1px;
-  padding: 2px;
+  padding: 1px;
   cursor: pointer;
   overflow: hidden;
   transition: transform 0.08s ease;
 }
 
 .equip-slot.compact {
-  height: 40px;
+  height: 33px;
 }
 
 .equip-slot:active {
@@ -614,19 +711,94 @@ body,
   position: absolute;
   top: 1px;
   left: 2px;
-  font-size: 8px;
+  font-size: 7.5px;
   font-weight: 900;
-  padding: 0 3px;
+  padding: 0 2.5px;
   border-radius: 3px;
-  line-height: 1.25;
+  line-height: 1.2;
 }
 
 .equip-name-mini {
-  font-size: 8px;
+  font-size: 7.5px;
   font-weight: 700;
   line-height: 1;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 100%;
+}
+
+/* ============================================================================
+   Landscape-Constrained Modals (ALWAYS bounded to 100% of .app-landscape-stage
+   so they auto-rotate properly in 390x844 and never clip in 844x390!)
+   ============================================================================ */
+.modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(5, 4, 10, 0.8);
+  backdrop-filter: blur(4px);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 12px;
+}
+
+.modal-card {
+  width: min(560px, calc(100% - 16px));
+  max-height: calc(100% - 14px);
+  overflow-y: auto;
+  background: linear-gradient(180deg, #1b172b 0%, #110e1c 100%);
+  border: 1.5px solid var(--gold);
+  border-radius: 13px;
+  padding: 10px 12px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.85);
+}
+
+.modal-card.modal-wide {
+  width: min(740px, calc(100% - 16px));
+}
+
+.modal-split-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  align-items: start;
+}
+
+/* ============================================================================
+   Desktop / iPad Landscape Enhancement (>= 1100px wide & >= 600px tall)
+   ============================================================================ */
+@media (min-width: 1100px) and (min-height: 600px) {
+  .top-hud {
+    height: 38px;
+    padding: 0 12px;
+  }
+
+  .battlefield-pane {
+    flex: 0 0 58%;
+  }
+
+  .battlefield-hotbar {
+    height: 34px;
+    padding: 4px 8px;
+    gap: 6px;
+  }
+
+  .hotbar-btn {
+    font-size: 11px;
+  }
+
+  .dock-tab {
+    padding: 5px 2px 4px;
+    font-size: 10.5px;
+  }
+
+  .drawer-scroll {
+    padding: 8px 10px 12px;
+  }
+
+  .equip-slot.compact {
+    height: 44px;
+  }
 }

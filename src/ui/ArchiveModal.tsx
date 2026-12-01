@@ -79,8 +79,8 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div
-        className="modal-card"
-        style={{ maxWidth: 396, maxHeight: '88%', padding: 12 }}
+        className="modal-card modal-wide"
+        style={{ padding: '10px 12px' }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -234,7 +234,7 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
               <span>藏品图鉴 ({Object.keys(meta.collection).length}/{GACHA_ITEMS.length})</span>
               <span style={{ color: '#fde047' }}>每100荣耀 = +2%三维 & +1%攻击</span>
             </div>
-            <div className="grid-2">
+            <div className="grid-3">
               {GACHA_ITEMS.map((item) => {
                 const owned = meta.collection[item.id] ?? 0;
                 const gv = GLORY_VALUES[item.rarity];
@@ -463,7 +463,7 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
               <span>S1 赛季通行证 (Lv.{bpLv}/30 · XP {meta.bpXp % 100}/100)</span>
               <span style={{ color: '#4ade80' }}>Lv.10普攻得木+1 · Lv.15假面</span>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 4 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(10, minmax(0, 1fr))', gap: 3 }}>
               {Array.from({ length: 30 }, (_, i) => i + 1).map((lv) => {
                 const reached = bpLv >= lv;
                 const claimed = meta.bpClaimedLevels.includes(lv);

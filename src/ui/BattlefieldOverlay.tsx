@@ -217,7 +217,7 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab })
       {/* Victory / Defeat Full Summary Overlay */}
       {(state.phase === 'victory' || state.phase === 'defeat') && (
         <div className="modal-backdrop">
-          <div className="modal-card" style={{ textAlign: 'center' }}>
+          <div className="modal-card modal-wide" style={{ textAlign: 'center', maxWidth: 460 }}>
             <div style={{ fontSize: 22, fontWeight: 900, color: state.phase === 'victory' ? '#fef08a' : '#f87171' }}>
               {state.phase === 'victory' ? '🏆 战役通关！' : '💀 防线失守'}
             </div>

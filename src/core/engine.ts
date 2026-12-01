@@ -388,6 +388,7 @@ export class GameEngine {
       baseHp: maxHp,
       maxBaseHp: maxHp,
       speed: 1,
+      paused: false,
       bulkMode: 1,
 
       gold: cfg.mode === 'casual' ? 20_000 : 0,
@@ -656,6 +657,10 @@ export class GameEngine {
 
     if (state.phase === 'victory' || state.phase === 'defeat') {
       this.updateVfx(clampedReal);
+      return;
+    }
+
+    if (state.paused) {
       return;
     }
 
@@ -3512,6 +3517,13 @@ export class GameEngine {
   public cycleSpeed() {
     const next: GameSpeed = this.state.speed === 1 ? 2 : this.state.speed === 2 ? 3 : 1;
     this.setSpeed(next);
+  }
+
+  public togglePause() {
+    sfx.unlock();
+    this.state.paused = !this.state.paused;
+    this.showToast(this.state.paused ? '游戏已暂停 (Space恢复)' : '游戏继续');
+    this.notify();
   }
 
   public setBulkMode(mode: BulkBuyMode) {

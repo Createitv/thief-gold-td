@@ -28,10 +28,10 @@ export class BattlefieldRenderer {
     const ctx = c.getContext('2d');
     if (!ctx) return;
 
-    // 1. Dark-Fantasy Enchanted Forest Turf Backdrop
-    const bgGrad = ctx.createRadialGradient(500, 380, 60, 500, 360, 640);
-    bgGrad.addColorStop(0, '#1d2b24');
-    bgGrad.addColorStop(0.55, '#141e1b');
+    // 1. Dark-Fantasy Enchanted Forest Turf Backdrop (seamlessly fades to #0b0e14 at edges)
+    const bgGrad = ctx.createRadialGradient(500, 360, 80, 500, 360, 580);
+    bgGrad.addColorStop(0, '#1f2e26');
+    bgGrad.addColorStop(0.62, '#141e1b');
     bgGrad.addColorStop(1, '#0b0e14');
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);

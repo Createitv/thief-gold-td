@@ -117,8 +117,8 @@ export const DefensePanel: React.FC<Props> = ({ engine, onQuickJump }) => {
       <div className="grid-3">
         {(
           [
-            { name: '增幅科技', desc: '物法暴伤乘区', icon: 'judgement_cannon', tab: 'tech' as BottomTab, sub: 'amp' as TechSubTab },
-            { name: '天书修士', desc: '水晶被动法术', icon: 'crystal', tab: 'tech' as BottomTab, sub: 'amp' as TechSubTab },
+            { name: '增幅科技', desc: '物法暴伤乘区', icon: 'judgement_cannon', tab: 'tianshu' as BottomTab, sub: undefined },
+            { name: '天书修士', desc: '水晶被动法术', icon: 'crystal', tab: 'tianshu' as BottomTab, sub: undefined },
             { name: '装备商店', desc: '11阶点圣吞噬', icon: 'orb_temper', tab: 'equip' as BottomTab, sub: undefined },
           ] as const
         ).map((b) => (

@@ -2,15 +2,20 @@ import React, { useEffect, useRef, useState } from 'react';
 import { WORLD_HEIGHT, WORLD_WIDTH } from './core/constants';
 import { GameEngine } from './core/engine';
 import { getEvoCost } from './core/formulas';
+import { metaStore } from './core/metaStore';
+import { EQUIP_BUY_N_COST, EQUIP_BUY_R_COST } from './core/stage2Data';
 import type { BottomTab } from './core/types';
 import { BattlefieldRenderer } from './render/BattlefieldRenderer';
+import { AmpTianShuPanel } from './ui/AmpTianShuPanel';
 import { ArchiveModal } from './ui/ArchiveModal';
 import { BattlefieldOverlay } from './ui/BattlefieldOverlay';
 import { ChallengePanel } from './ui/ChallengePanel';
 import { DefensePanel } from './ui/DefensePanel';
 import { EquipmentPanel } from './ui/EquipmentPanel';
 import { GameIcon } from './ui/GameIcon';
+import { GuideModal } from './ui/GuideModal';
 import { HiddenStatsModal } from './ui/HiddenStatsModal';
+import { QuestsPanel } from './ui/QuestsPanel';
 import { RoguelikeModals } from './ui/RoguelikeModals';
 import { RoguelikePanel } from './ui/RoguelikePanel';
 import { SettingsModal } from './ui/SettingsModal';
@@ -20,12 +25,21 @@ import { TopHud } from './ui/TopHud';
 
 const TAB_TITLES: Record<BottomTab, string> = {
   thief: '小偷面板 · 进化与赌词条',
-  challenge: '【挑战中心】12格 · 金猪暴富',
-  tech: '【属性 / 资源 / 增幅 / 天书】科技中心',
-  equip: '【装备商店】11阶 · 黄砖3合1 · 点圣吞噬',
-  gamble: '【博弈肉鸽】投资 · 四合一 · 梭哈 · 幸运',
-  defense: '【可升级金矿】&【防御箭塔】',
+  equip: '装备商店 · 11阶黄砖3合1 · 点圣吞噬',
+  challenge: '挑战中心 · 12格精英与无敌金猪',
+  tech: '科技中心 · 属性断崖 / 资源 / 高级商店',
+  tianshu: '天书修士 · 4槽水晶法术 & 独立增幅',
+  gamble: '肉鸽博弈 · 天赋 / 投资 / 梭哈 / 幸运',
+  defense: '城防设施 · 可升级金矿 & 双控箭塔',
+  quests: '任务中心 · 引导 / 签到 / 日常 / 通行证',
 };
+
+function readViewportSize() {
+  return {
+    w: window.innerWidth,
+    h: window.innerHeight,
+  };
+}
 
 export const App: React.FC = () => {
   const engineRef = useRef<GameEngine | null>(null);
@@ -38,13 +52,49 @@ export const App: React.FC = () => {
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const canvasTransformRef = useRef({ scale: 1, offsetX: 0, offsetY: 0 });
+  const orientationLockTriedRef = useRef(false);
+
+  const [viewport, setViewport] = useState(readViewportSize);
+  const isAutoRotated = viewport.w < viewport.h;
+  const isAutoRotatedRef = useRef(isAutoRotated);
+  isAutoRotatedRef.current = isAutoRotated;
 
   const [activeTab, setActiveTab] = useState<BottomTab>('thief');
   const [techSubTab, setTechSubTab] = useState<TechSubTab>('attr');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [hiddenStatsOpen, setHiddenStatsOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [, setUiTick] = useState(0);
+
+  // Track viewport orientation & resize for forced default-landscape stage
+  useEffect(() => {
+    const syncViewport = () => setViewport(readViewportSize());
+    window.addEventListener('resize', syncViewport);
+    window.addEventListener('orientationchange', syncViewport);
+    window.visualViewport?.addEventListener('resize', syncViewport);
+    return () => {
+      window.removeEventListener('resize', syncViewport);
+      window.removeEventListener('orientationchange', syncViewport);
+      window.visualViewport?.removeEventListener('resize', syncViewport);
+    };
+  }, []);
+
+  // Attempt native Screen Orientation landscape lock on first user interaction
+  const tryLockLandscape = () => {
+    if (orientationLockTriedRef.current) return;
+    orientationLockTriedRef.current = true;
+    try {
+      const orient = screen.orientation as ScreenOrientation & {
+        lock?: (orientation: string) => Promise<void>;
+      };
+      orient?.lock?.('landscape')?.catch(() => {
+        // Unsupported in mobile Safari; CSS +90deg stage handles portrait seamlessly
+      });
+    } catch {
+      // Ignore unsupported environments
+    }
+  };
 
   // 60fps Game Loop + Throttled 15fps React HUD Sync + Immediate Action Sync
   useEffect(() => {
@@ -62,31 +112,37 @@ export const App: React.FC = () => {
 
       const canvas = canvasRef.current;
       if (canvas) {
-        const rect = canvas.getBoundingClientRect();
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const targetW = Math.max(1, Math.round(rect.width * dpr));
-        const targetH = Math.max(1, Math.round(rect.height * dpr));
-        if (canvas.width !== targetW || canvas.height !== targetH) {
-          canvas.width = targetW;
-          canvas.height = targetH;
-        }
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.setTransform(1, 0, 0, 1, 0, 0);
-          ctx.fillStyle = '#0b0e14';
-          ctx.fillRect(0, 0, targetW, targetH);
+        // IMPORTANT: Use clientWidth/clientHeight (true un-rotated logical CSS dimensions),
+        // NOT getBoundingClientRect() which swaps width & height when CSS-rotated +90deg!
+        const cw = canvas.clientWidth;
+        const ch = canvas.clientHeight;
+        if (cw > 0 && ch > 0) {
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const targetW = Math.max(1, Math.round(cw * dpr));
+          const targetH = Math.max(1, Math.round(ch * dpr));
+          if (canvas.width !== targetW || canvas.height !== targetH) {
+            canvas.width = targetW;
+            canvas.height = targetH;
+          }
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.fillStyle = '#0b0e14';
+            ctx.fillRect(0, 0, targetW, targetH);
 
-          const scale = Math.min(targetW / WORLD_WIDTH, targetH / WORLD_HEIGHT);
-          const offsetX = (targetW - WORLD_WIDTH * scale) * 0.5;
-          const offsetY = (targetH - WORLD_HEIGHT * scale) * 0.5;
-          canvasTransformRef.current = {
-            scale: scale / dpr,
-            offsetX: offsetX / dpr,
-            offsetY: offsetY / dpr,
-          };
+            // Uniform scale preserves 1:1 sprite aspect ratio & circular range rings!
+            const scale = Math.min(targetW / WORLD_WIDTH, targetH / WORLD_HEIGHT);
+            const offsetX = (targetW - WORLD_WIDTH * scale) * 0.5;
+            const offsetY = (targetH - WORLD_HEIGHT * scale) * 0.5;
+            canvasTransformRef.current = {
+              scale: scale / dpr,
+              offsetX: offsetX / dpr,
+              offsetY: offsetY / dpr,
+            };
 
-          ctx.setTransform(scale, 0, 0, scale, offsetX, offsetY);
-          renderer.render(ctx, engine, dt);
+            ctx.setTransform(scale, 0, 0, scale, offsetX, offsetY);
+            renderer.render(ctx, engine, dt);
+          }
         }
       }
 
@@ -106,7 +162,7 @@ export const App: React.FC = () => {
     };
   }, [engine, renderer]);
 
-  // Classic KK Hotkeys (F, Z, X, A, T, G, TAB, F4, 1..6)
+  // Classic KK Hotkeys (F, Z, X, A, T, G, Space, TAB, F4, 1..8)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (
@@ -126,6 +182,11 @@ export const App: React.FC = () => {
         setArchiveOpen((v) => !v);
         return;
       }
+      if (e.key === ' ') {
+        e.preventDefault();
+        engine.togglePause();
+        return;
+      }
       const k = e.key.toLowerCase();
       if (k === 'f') engine.evolveThief();
       else if (k === 'z') {
@@ -136,25 +197,42 @@ export const App: React.FC = () => {
       else if (k === 't') engine.toggleBulkMode();
       else if (k === 'g') engine.mergeAllEquip();
       else if (k === '1') setActiveTab('thief');
-      else if (k === '2') setActiveTab('challenge');
-      else if (k === '3') setActiveTab('tech');
-      else if (k === '4') setActiveTab('equip');
-      else if (k === '5') setActiveTab('gamble');
-      else if (k === '6') setActiveTab('defense');
+      else if (k === '2') setActiveTab('equip');
+      else if (k === '3') setActiveTab('challenge');
+      else if (k === '4') setActiveTab('tech');
+      else if (k === '5') setActiveTab('tianshu');
+      else if (k === '6') setActiveTab('gamble');
+      else if (k === '7') setActiveTab('defense');
+      else if (k === '8') setActiveTab('quests');
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [engine, activeTab]);
 
+  // Exact pointer-to-world coordinate mapping for BOTH native landscape (0deg)
+  // and auto-rotated portrait (+90deg clockwise via translateX(100vw) rotate(90deg))!
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    tryLockLandscape();
     const canvas = canvasRef.current;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
-    const cssX = e.clientX - rect.left;
-    const cssY = e.clientY - rect.top;
+    const cw = Math.max(1, canvas.clientWidth);
+    const ch = Math.max(1, canvas.clientHeight);
+
+    let localX: number;
+    let localY: number;
+    if (isAutoRotatedRef.current) {
+      // +90deg clockwise: local +x runs down (+clientY), local +y runs left (-clientX from rect.right)
+      localX = ((e.clientY - rect.top) / Math.max(1, rect.height)) * cw;
+      localY = ((rect.right - e.clientX) / Math.max(1, rect.width)) * ch;
+    } else {
+      localX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * cw;
+      localY = ((e.clientY - rect.top) / Math.max(1, rect.height)) * ch;
+    }
+
     const { scale, offsetX, offsetY } = canvasTransformRef.current;
-    const worldX = (cssX - offsetX) / scale;
-    const worldY = (cssY - offsetY) / scale;
+    const worldX = (localX - offsetX) / scale;
+    const worldY = (localY - offsetY) / scale;
     engine.handleCanvasTap(worldX, worldY);
   };
 
@@ -166,137 +244,241 @@ export const App: React.FC = () => {
   const luckyNotify = state.roguelike.luckyPoints > 0 || !state.roguelike.talentId;
   const crystalNotify =
     state.crystals >= 100 && state.tianshuSlots.some((s) => s.skillId === null);
+  const bg = metaStore.data.beginner;
+  const questNotify =
+    metaStore.hasClaimableNotifications() ||
+    (bg.step1Done && !bg.step1Claimed) ||
+    (bg.step2Done && !bg.step2Claimed) ||
+    (bg.step3Done && !bg.step3Claimed) ||
+    (bg.step4Done && !bg.step4Claimed);
+
+  const canBuyN = state.gold >= EQUIP_BUY_N_COST;
+  const canBuyR = state.gold >= EQUIP_BUY_R_COST;
 
   return (
-    <div className="app-viewport">
-      <div className="phone-shell">
-        {/* Top Currency & Wave Status HUD */}
+    <div className="app-viewport" onPointerDown={tryLockLandscape}>
+      <div
+        className={`app-landscape-stage ${isAutoRotated ? 'auto-rotated' : ''}`}
+        data-landscape-rotated={isAutoRotated ? 'true' : 'false'}
+      >
+        {/* Top Compact Single-Row Landscape HUD (~34-38px) */}
         <TopHud
           state={state}
           onCycleSpeed={() => engine.cycleSpeed()}
+          onTogglePause={() => engine.togglePause()}
+          onOpenGuide={() => setGuideOpen(true)}
           onOpenSettings={() => setSettingsOpen(true)}
           onOpenArchive={() => setArchiveOpen(true)}
           onOpenHiddenStats={() => setHiddenStatsOpen(true)}
         />
 
-        {/* Upper Half: 60fps Dark-Fantasy Interactive Battlefield */}
-        <div className="battlefield-wrap">
-          <canvas
-            ref={canvasRef}
-            className="battlefield-canvas"
-            onPointerDown={handlePointerDown}
-          />
-          <BattlefieldOverlay
-            engine={engine}
-            onEnterPlazaTab={() => setActiveTab('challenge')}
-          />
+        {/* Main Landscape Split: Left Widescreen Battlefield (~56-58%) | Right 8-Tab Command Dock (~42-44%) */}
+        <div className="landscape-body">
+          {/* Left-Center Widescreen Battlefield Pane */}
+          <section className="battlefield-pane">
+            <div className="battlefield-wrap">
+              <canvas
+                ref={canvasRef}
+                className="battlefield-canvas"
+                data-thief-pos={`${Math.round(state.thief.x)},${Math.round(state.thief.y)}`}
+                onPointerDown={handlePointerDown}
+              />
+              <BattlefieldOverlay
+                engine={engine}
+                onEnterPlazaTab={() => setActiveTab('challenge')}
+              />
+            </div>
+
+            {/* Quick-Action Hotbar Anchored Cleanly Below Canvas (Never Covers Track or Hero) */}
+            <div className="battlefield-hotbar">
+              <button
+                type="button"
+                className={`hotbar-btn ${pigReadyNotify ? 'hotbar-pig-ready' : ''}`}
+                onClick={() => engine.triggerGoldPig()}
+                title="召唤无敌金猪 (Z) · 30秒30倍偷金"
+              >
+                <GameIcon name="gold_pig" size={14} />
+                <span>金猪({state.challenges.pigCharges}/3)</span>
+              </button>
+
+              <button
+                type="button"
+                className={`hotbar-btn ${canEvoNotify ? 'hotbar-ready' : ''}`}
+                onClick={() => engine.evolveThief()}
+                title="潜能进化 (F) · 消耗木材+金币"
+              >
+                <GameIcon name="evolve" size={14} />
+                <span>进化Lv.{state.thief.evoLevel}</span>
+              </button>
+
+              <button
+                type="button"
+                className={`hotbar-btn ${canBuyN ? 'hotbar-ready' : ''}`}
+                onClick={() => engine.buyEquipBox('N')}
+                title="金币抽装 · N级装备箱 (100万金)"
+              >
+                <GameIcon name="orb_verdant" size={14} />
+                <span>N箱100w</span>
+              </button>
+
+              <button
+                type="button"
+                className={`hotbar-btn ${canBuyR ? 'hotbar-ready' : ''}`}
+                onClick={() => engine.buyEquipBox('R')}
+                title="高阶抽装 · R级装备箱 (300万金)"
+              >
+                <GameIcon name="orb_omni" size={14} />
+                <span>R箱300w</span>
+              </button>
+
+              <button
+                type="button"
+                className="hotbar-btn"
+                onClick={() => engine.quickSwapLoadout()}
+                title="一键换装 (打钱套 ↔ 爆发套)"
+              >
+                <span>⇄ {state.equipment.activeSetLabel}</span>
+              </button>
+
+              <button
+                type="button"
+                className="hotbar-btn"
+                onClick={() => engine.mergeAllEquip()}
+                title="全装一键3合1 (快捷键 G)"
+              >
+                <span>⚒ 全合(G)</span>
+              </button>
+            </div>
+          </section>
+
+          {/* Right Landscape Command Dock (~42-44%) */}
+          <aside className="command-dock">
+            {/* Compact 8-Tab Navigation Bar */}
+            <nav className="dock-tabs">
+              <button
+                type="button"
+                className={`dock-tab ${activeTab === 'thief' ? 'active' : ''}`}
+                onClick={() => setActiveTab('thief')}
+              >
+                {canEvoNotify && <span className="nav-dot" />}
+                <GameIcon
+                  name={state.thief.evoLevel >= 6 || state.archiveHook.activeMaskSkin ? 'thief_evolved' : 'thief_base'}
+                  size={15}
+                />
+                <span>小偷</span>
+              </button>
+
+              <button
+                type="button"
+                className={`dock-tab ${activeTab === 'equip' ? 'active' : ''}`}
+                onClick={() => setActiveTab('equip')}
+              >
+                <GameIcon name="orb_omni" size={15} />
+                <span>装备</span>
+              </button>
+
+              <button
+                type="button"
+                className={`dock-tab ${activeTab === 'challenge' ? 'active' : ''}`}
+                onClick={() => setActiveTab('challenge')}
+              >
+                {pigReadyNotify && <span className="nav-dot" />}
+                <GameIcon name="gold_pig" size={15} />
+                <span>挑战</span>
+              </button>
+
+              <button
+                type="button"
+                className={`dock-tab ${activeTab === 'tech' ? 'active' : ''}`}
+                onClick={() => setActiveTab('tech')}
+              >
+                <GameIcon name="sword_divine" size={15} />
+                <span>科技</span>
+              </button>
+
+              <button
+                type="button"
+                className={`dock-tab ${activeTab === 'tianshu' ? 'active' : ''}`}
+                onClick={() => setActiveTab('tianshu')}
+              >
+                {crystalNotify && <span className="nav-dot" />}
+                <GameIcon name="crystal" size={15} />
+                <span>天书</span>
+              </button>
+
+              <button
+                type="button"
+                className={`dock-tab ${activeTab === 'gamble' ? 'active' : ''}`}
+                onClick={() => setActiveTab('gamble')}
+              >
+                {luckyNotify && <span className="nav-dot" />}
+                <GameIcon name="crimson_gem" size={15} />
+                <span>肉鸽</span>
+              </button>
+
+              <button
+                type="button"
+                className={`dock-tab ${activeTab === 'defense' ? 'active' : ''}`}
+                onClick={() => setActiveTab('defense')}
+              >
+                <GameIcon name="gold_mine" size={15} />
+                <span>城防</span>
+              </button>
+
+              <button
+                type="button"
+                className={`dock-tab ${activeTab === 'quests' ? 'active' : ''}`}
+                onClick={() => setActiveTab('quests')}
+              >
+                {questNotify && <span className="nav-dot" />}
+                <GameIcon name="evolve" size={15} />
+                <span>任务</span>
+              </button>
+            </nav>
+
+            <div className="drawer-header">
+              <span className="drawer-title">{TAB_TITLES[activeTab]}</span>
+              <button
+                type="button"
+                className={`bulk-pill ${state.bulkMode === 10 ? 'active-10' : ''}`}
+                onClick={() => engine.toggleBulkMode()}
+                title="切换单次/十连批量升级 (快捷键 T)"
+              >
+                <span>十连(T)</span>
+                <span>×{state.bulkMode}</span>
+              </button>
+            </div>
+
+            <div className="drawer-scroll">
+              {activeTab === 'thief' && <ThiefPanel engine={engine} />}
+              {activeTab === 'equip' && <EquipmentPanel engine={engine} />}
+              {activeTab === 'challenge' && <ChallengePanel engine={engine} />}
+              {activeTab === 'tech' && (
+                <TechHubPanel
+                  engine={engine}
+                  activeSub={techSubTab}
+                  onChangeSub={setTechSubTab}
+                />
+              )}
+              {activeTab === 'tianshu' && <AmpTianShuPanel engine={engine} />}
+              {activeTab === 'gamble' && <RoguelikePanel engine={engine} />}
+              {activeTab === 'defense' && (
+                <DefensePanel
+                  engine={engine}
+                  onQuickJump={(tab, sub) => {
+                    if (sub) setTechSubTab(sub);
+                    setActiveTab(tab);
+                  }}
+                />
+              )}
+              {activeTab === 'quests' && <QuestsPanel engine={engine} />}
+            </div>
+          </aside>
         </div>
 
-        {/* Lower Half: Single-Handed Module Drawer */}
-        <section className="drawer-area">
-          <div className="drawer-header">
-            <span className="drawer-title">{TAB_TITLES[activeTab]}</span>
-            <button
-              type="button"
-              className={`bulk-pill ${state.bulkMode === 10 ? 'active-10' : ''}`}
-              onClick={() => engine.toggleBulkMode()}
-              title="切换单次/十连批量升级 (快捷键 T)"
-            >
-              <span>十连(T):</span>
-              <span>×{state.bulkMode}</span>
-            </button>
-          </div>
-
-          <div className="drawer-scroll">
-            {activeTab === 'thief' && <ThiefPanel engine={engine} />}
-            {activeTab === 'challenge' && <ChallengePanel engine={engine} />}
-            {activeTab === 'tech' && (
-              <TechHubPanel
-                engine={engine}
-                activeSub={techSubTab}
-                onChangeSub={setTechSubTab}
-              />
-            )}
-            {activeTab === 'equip' && <EquipmentPanel engine={engine} />}
-            {activeTab === 'gamble' && <RoguelikePanel engine={engine} />}
-            {activeTab === 'defense' && (
-              <DefensePanel
-                engine={engine}
-                onQuickJump={(tab, sub) => {
-                  if (sub) setTechSubTab(sub);
-                  setActiveTab(tab);
-                }}
-              />
-            )}
-          </div>
-        </section>
-
-        {/* Bottom 6-Tab Navigation Bar */}
-        <nav className="bottom-nav bottom-nav-6">
-          <button
-            type="button"
-            className={`nav-tab ${activeTab === 'thief' ? 'active' : ''}`}
-            onClick={() => setActiveTab('thief')}
-          >
-            {canEvoNotify && <span className="nav-dot" />}
-            <GameIcon
-              name={state.thief.evoLevel >= 6 || state.archiveHook.activeMaskSkin ? 'thief_evolved' : 'thief_base'}
-              size={19}
-            />
-            <span>小偷</span>
-          </button>
-
-          <button
-            type="button"
-            className={`nav-tab ${activeTab === 'challenge' ? 'active' : ''}`}
-            onClick={() => setActiveTab('challenge')}
-          >
-            {pigReadyNotify && <span className="nav-dot" />}
-            <GameIcon name="gold_pig" size={19} />
-            <span>挑战</span>
-          </button>
-
-          <button
-            type="button"
-            className={`nav-tab ${activeTab === 'tech' ? 'active' : ''}`}
-            onClick={() => setActiveTab('tech')}
-          >
-            {crystalNotify && <span className="nav-dot" />}
-            <GameIcon name="sword_divine" size={19} />
-            <span>科技</span>
-          </button>
-
-          <button
-            type="button"
-            className={`nav-tab ${activeTab === 'equip' ? 'active' : ''}`}
-            onClick={() => setActiveTab('equip')}
-          >
-            <GameIcon name="orb_omni" size={19} />
-            <span>装备</span>
-          </button>
-
-          <button
-            type="button"
-            className={`nav-tab ${activeTab === 'gamble' ? 'active' : ''}`}
-            onClick={() => setActiveTab('gamble')}
-          >
-            {luckyNotify && <span className="nav-dot" />}
-            <GameIcon name="crimson_gem" size={19} />
-            <span>博弈</span>
-          </button>
-
-          <button
-            type="button"
-            className={`nav-tab ${activeTab === 'defense' ? 'active' : ''}`}
-            onClick={() => setActiveTab('defense')}
-          >
-            <GameIcon name="gold_mine" size={19} />
-            <span>防线</span>
-          </button>
-        </nav>
-
-        {/* Modals: Talent/Treasure 3-Pick, Settings/Mode/Trials, F4 Archive, TAB Hidden Stats */}
+        {/* Modals: Inside .app-landscape-stage so they auto-rotate & stay constrained to 100% stage bounds */}
         <RoguelikeModals engine={engine} />
+        {guideOpen && <GuideModal engine={engine} onClose={() => setGuideOpen(false)} />}
         {settingsOpen && <SettingsModal engine={engine} onClose={() => setSettingsOpen(false)} />}
         {archiveOpen && <ArchiveModal engine={engine} onClose={() => setArchiveOpen(false)} />}
         {hiddenStatsOpen && (

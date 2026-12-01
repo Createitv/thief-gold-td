@@ -7,6 +7,8 @@ import { GameIcon } from './GameIcon';
 interface Props {
   state: GameState;
   onCycleSpeed: () => void;
+  onTogglePause: () => void;
+  onOpenGuide: () => void;
   onOpenSettings: () => void;
   onOpenArchive: () => void;
   onOpenHiddenStats: () => void;
@@ -15,11 +17,13 @@ interface Props {
 export const TopHud: React.FC<Props> = ({
   state,
   onCycleSpeed,
+  onTogglePause,
+  onOpenGuide,
   onOpenSettings,
   onOpenArchive,
   onOpenHiddenStats,
 }) => {
-  const goldScale = 1 + state.goldHudPulse * 0.22;
+  const goldScale = 1 + state.goldHudPulse * 0.16;
   const hasArchiveDot = metaStore.hasClaimableNotifications();
 
   const modeBadge =
@@ -31,21 +35,22 @@ export const TopHud: React.FC<Props> = ({
 
   return (
     <header className="top-hud">
-      <div className="hud-row-top">
+      {/* Left: Mode, Wave & Base HP */}
+      <div className="hud-left">
         <div className="hud-wave-pill">
           <span style={{ color: '#fbbf24' }}>{modeBadge}</span>
           {state.activeTrials.length > 0 && (
-            <span style={{ color: '#f87171', fontSize: 10 }}>试炼×{state.activeTrials.length}</span>
+            <span style={{ color: '#f87171', fontSize: 9.5 }}>试×{state.activeTrials.length}</span>
           )}
-          <span style={{ color: '#64748b' }}>|</span>
+          <span style={{ color: '#475569' }}>|</span>
           <span>
             {state.phase === 'countdown'
               ? `备战 ${Math.ceil(state.countdownTimer)}s`
               : state.phase === 'plaza'
-              ? '🏛中央广场'
+              ? '🏛广场'
               : state.mode === 'endless'
-              ? `第${state.wave}/100层`
-              : `第${state.wave}/${state.maxWaves}波`}
+              ? `${state.wave}/100层`
+              : `${state.wave}/${state.maxWaves}波`}
           </span>
           {state.phase === 'playing' && state.wave < state.maxWaves && (
             <span style={{ color: '#94a3b8', fontWeight: 600 }}>{formatTime(state.waveTimer)}</span>
@@ -58,94 +63,103 @@ export const TopHud: React.FC<Props> = ({
             {state.baseHp}/{state.maxBaseHp}
           </span>
         </div>
-
-        <div className="hud-controls">
-          <button
-            type="button"
-            className="hud-btn-mini"
-            onClick={onOpenHiddenStats}
-            title="隐藏属性与独立乘区明细 (快捷键 TAB)"
-          >
-            TAB
-          </button>
-          <button
-            type="button"
-            className="hud-btn-mini"
-            onClick={onOpenArchive}
-            style={{ position: 'relative', borderColor: 'rgba(250,204,21,0.65)', color: '#fef08a' }}
-            title="F4 局外存档 / 抽卡 / 任务通行证 / 礼包码"
-          >
-            F4
-            {hasArchiveDot && (
-              <span
-                style={{
-                  position: 'absolute',
-                  top: -2,
-                  right: -2,
-                  width: 7,
-                  height: 7,
-                  borderRadius: '50%',
-                  background: '#ef4444',
-                  boxShadow: '0 0 6px #ef4444',
-                }}
-              />
-            )}
-          </button>
-          <button type="button" className="hud-btn-mini" onClick={onCycleSpeed}>
-            {state.speed}x
-          </button>
-          <button
-            type="button"
-            className="hud-btn-mini"
-            onClick={onOpenSettings}
-            aria-label="设置"
-            style={{ padding: '3px 5px', display: 'flex', alignItems: 'center' }}
-          >
-            <GameIcon name="settings" size={14} />
-          </button>
-        </div>
       </div>
 
-      {/* 5 Core Currencies (Module 2) */}
+      {/* Center: 5 Core Currencies in Compact Horizontal Bar */}
       <div className="hud-currencies">
         <div
           className="currency-chip gold-chip"
           style={{ transform: `scale(${goldScale.toFixed(3)})` }}
           title="金币"
         >
-          <GameIcon name="gold" size={14} />
+          <GameIcon name="gold" size={13} />
           <span className="currency-val" style={{ color: '#fef08a' }}>
             {formatNumber(state.gold)}
           </span>
         </div>
 
         <div className="currency-chip" title="木材（小偷F进化唯一材料）">
-          <GameIcon name="wood" size={14} />
+          <GameIcon name="wood" size={13} />
           <span className="currency-val" style={{ color: '#4ade80' }}>
             {formatNumber(state.wood)}
           </span>
         </div>
 
         <div className="currency-chip" title="杀敌数（资源科技货币）">
-          <GameIcon name="kills" size={14} />
+          <GameIcon name="kills" size={13} />
           <span className="currency-val" style={{ color: '#fca5a5' }}>
             {formatNumber(state.kills)}
           </span>
         </div>
 
         <div className="currency-chip" title="人口（可用 / 已获上限60）">
-          <GameIcon name="pop" size={14} />
+          <GameIcon name="pop" size={13} />
           <span className="currency-val" style={{ color: '#93c5fd' }}>
             {state.pop}/{state.maxPop}
           </span>
         </div>
 
         <div className="currency-chip" title="天书水晶（第2排精英/BOSS/水晶法杖产出）">
-          <GameIcon name="crystal" size={14} />
+          <GameIcon name="crystal" size={13} />
           <span className="currency-val" style={{ color: '#d8b4fe' }}>
             {formatNumber(state.crystals)}
           </span>
         </div>
+      </div>
+
+      {/* Right: Speed, Pause, Guide, TAB, F4, Settings */}
+      <div className="hud-controls">
+        <button
+          type="button"
+          className="hud-btn-mini"
+          onClick={onCycleSpeed}
+          title="切换战斗倍速 (1x/2x/3x)"
+        >
+          {state.speed}x
+        </button>
+        <button
+          type="button"
+          className={`hud-btn-mini ${state.paused ? 'active-btn' : ''}`}
+          onClick={onTogglePause}
+          title="暂停 / 继续 (Space)"
+        >
+          {state.paused ? '▶' : '⏸'}
+        </button>
+        <button
+          type="button"
+          className="hud-btn-mini"
+          onClick={onOpenGuide}
+          title="新手指引与核心技巧"
+        >
+          指引
+        </button>
+        <button
+          type="button"
+          className="hud-btn-mini"
+          onClick={onOpenHiddenStats}
+          title="隐藏属性与独立乘区明细 (快捷键 TAB)"
+        >
+          属性
+        </button>
+        <button
+          type="button"
+          className="hud-btn-mini hud-btn-f4"
+          onClick={onOpenArchive}
+          title="F4 局外存档 / 抽卡 / 任务通行证 / 礼包码"
+        >
+          F4存档
+          {hasArchiveDot && <span className="hud-notif-dot" />}
+        </button>
+        <button
+          type="button"
+          className="hud-btn-mini"
+          onClick={onOpenSettings}
+          aria-label="设置"
+          title="设置与难度/试炼/无尽模式"
+          style={{ padding: '3px 5px', display: 'flex', alignItems: 'center' }}
+        >
+          <GameIcon name="settings" size={13} />
+        </button>
       </div>
     </header>
   );

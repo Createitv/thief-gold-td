@@ -1,10 +1,9 @@
 import React, { useState } from 'react';
 import type { GameEngine } from '../core/engine';
-import { AmpTianShuPanel } from './AmpTianShuPanel';
 import { AttrTechPanel } from './AttrTechPanel';
 import { ResShopPanel } from './ResShopPanel';
 
-export type TechSubTab = 'attr' | 'resource' | 'amp';
+export type TechSubTab = 'attr' | 'resource';
 
 interface Props {
   engine: GameEngine;
@@ -20,38 +19,28 @@ export const TechHubPanel: React.FC<Props> = ({ engine, activeSub, onChangeSub }
     onChangeSub?.(next);
   };
   const { state } = engine;
-  const canComprehend =
-    state.crystals >= 100 && state.tianshuSlots.some((s) => s.skillId === null);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
       <div className="subtab-bar">
         <button
           type="button"
           className={`subtab-pill ${sub === 'attr' ? 'active' : ''}`}
           onClick={() => setSub('attr')}
         >
-          属性科技
+          属性科技 (四档攻 / 攻速 / 成长)
         </button>
         <button
           type="button"
           className={`subtab-pill ${sub === 'resource' ? 'active' : ''}`}
           onClick={() => setSub('resource')}
         >
-          资源&高级 ({state.kills}杀)
-        </button>
-        <button
-          type="button"
-          className={`subtab-pill ${sub === 'amp' ? 'active' : ''}`}
-          onClick={() => setSub('amp')}
-        >
-          增幅&天书 {canComprehend ? '✦' : ''}
+          资源科技 & 高级商店 ({Math.floor(state.kills)}杀)
         </button>
       </div>
 
       {sub === 'attr' && <AttrTechPanel engine={engine} />}
       {sub === 'resource' && <ResShopPanel engine={engine} />}
-      {sub === 'amp' && <AmpTianShuPanel engine={engine} />}
     </div>
   );
 };

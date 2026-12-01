@@ -258,47 +258,42 @@ export const EquipmentPanel: React.FC<Props> = ({ engine }) => {
         </div>
       )}
 
-      {/* 6 Equipped Slots + 1-Tap Quick Swap + 6 Reserve Slots */}
-      <div className="section-label" style={{ marginTop: 2 }}>
-        <span>已穿戴 (6格 · 当前: <b style={{ color: '#fef08a' }}>{eq.activeSetLabel}</b>)</span>
-        <button
-          type="button"
-          className="df-btn df-btn-primary"
-          onClick={() => engine.quickSwapLoadout()}
-          style={{ fontSize: 10, padding: '2px 8px', borderRadius: 999 }}
-        >
-          ⇄ 一键换装 (打钱↔爆发)
-        </button>
-      </div>
-      <div className="equip-grid-6">
-        {eq.equipped.map((it, i) => renderSlot(it, 'equipped', i, false))}
-      </div>
-
-      <div className="section-label" style={{ marginTop: 2 }}>
-        <span>换装暂存格 (6格 · 不受10秒自动整理影响)</span>
-        {hasZPlus && (
+      {/* 6 Equipped Slots + 1-Tap Quick Swap & 6 Reserve Slots Side-by-Side / Compact */}
+      <div className="section-label" style={{ marginTop: 1 }}>
+        <span>已穿戴 (6格 · <b style={{ color: '#fef08a' }}>{eq.activeSetLabel}</b>)</span>
+        <div style={{ display: 'flex', gap: 4 }}>
+          {hasZPlus && (
+            <button
+              type="button"
+              className="df-btn df-btn-primary"
+              onClick={() => engine.breakthroughSaint()}
+              disabled={state.gold < EQUIP_SAINT_COST}
+              style={{ fontSize: 9, padding: '1px 6px', borderRadius: 999 }}
+            >
+              ✨ 点圣({formatExactCost(EQUIP_SAINT_COST)})
+            </button>
+          )}
           <button
             type="button"
             className="df-btn df-btn-primary"
-            onClick={() => engine.breakthroughSaint()}
-            disabled={state.gold < EQUIP_SAINT_COST}
-            style={{ fontSize: 9.5, padding: '2px 7px', borderRadius: 999 }}
+            onClick={() => engine.quickSwapLoadout()}
+            style={{ fontSize: 9.5, padding: '1px 7px', borderRadius: 999 }}
           >
-            ✨ 点圣 ({formatExactCost(EQUIP_SAINT_COST)})
+            ⇄ 一键换装
           </button>
-        )}
+        </div>
       </div>
       <div className="equip-grid-6">
-        {eq.reserve.map((it, i) => renderSlot(it, 'reserve', i, true))}
+        {eq.equipped.map((it, i) => renderSlot(it, 'equipped', i, true))}
       </div>
 
       {/* 24-Slot Yellow-Brick Prep Warehouse */}
-      <div className="section-label" style={{ marginTop: 2 }}>
+      <div className="section-label" style={{ marginTop: 1 }}>
         <span style={{ color: '#fde047' }}>
-          黄色方砖区 (24格 · {Math.ceil(eq.autoSortTimer)}s自动整理)
+          黄色方砖区 (24格 · {Math.ceil(eq.autoSortTimer)}s整理)
         </span>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 3, fontSize: 9.5, cursor: 'pointer' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 2, fontSize: 9, cursor: 'pointer' }}>
             <input
               type="checkbox"
               checked={state.settings.autoMergeEquip}
@@ -311,7 +306,7 @@ export const EquipmentPanel: React.FC<Props> = ({ engine }) => {
             type="button"
             className="df-btn df-btn-primary"
             onClick={() => engine.mergeAllEquip()}
-            style={{ fontSize: 10, padding: '2px 8px', borderRadius: 999 }}
+            style={{ fontSize: 9.5, padding: '1px 7px', borderRadius: 999 }}
           >
             一键合成(G)
           </button>
@@ -321,8 +316,15 @@ export const EquipmentPanel: React.FC<Props> = ({ engine }) => {
         {eq.bag.map((it, i) => renderSlot(it, 'bag', i, true))}
       </div>
 
+      <div className="section-label" style={{ marginTop: 1 }}>
+        <span>换装暂存格 (6格 · 不受自动整理影响)</span>
+      </div>
+      <div className="equip-grid-6">
+        {eq.reserve.map((it, i) => renderSlot(it, 'reserve', i, true))}
+      </div>
+
       {/* 9 Permanent Devour Slots (吞噬装备) */}
-      <div className="section-label" style={{ marginTop: 2 }}>
+      <div className="section-label" style={{ marginTop: 1 }}>
         <span style={{ color: '#f0abfc' }}>
           吞噬装备栏 ({eq.devoured.length}/{EQUIP_DEVOUR_MAX} · Z+/圣级永久入体)
         </span>
