@@ -1,0 +1,17 @@
+{
+  "name": "小偷偷金TD",
+  "short_name": "小偷偷金TD",
+  "description": "暗黑魔幻肉鸽塔防 — 偷金进化、金猪暴富、十连科技爽游",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0d0b14",
+  "theme_color": "#0d0b14",
+  "icons": [
+    {
+      "src": "/assets/sprites/thief_evolved.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

@@ -5,3 +5,4 @@ dist/
 .pnpm-state/
 .tmp/
 *.log
+*.tsbuildinfo
