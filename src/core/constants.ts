@@ -132,8 +132,24 @@ export const GATE_AEGIS_UPGRADE_COSTS: ReadonlyArray<number> = [
 export const GATE_AEGIS_BASE_CD = 45;
 export const GATE_AEGIS_PUSHBACK = 0.15; // knocks enemies back 15% of corridor!
 
-// Raid Boss Active Mechanics & Map Event Constants
-export const BOSS_MAX_SINGLE_HIT_PCT = 0.08; // 8% MaxHP single-hit soft cap
+// Spawn-Corridor Momentum Ward & Raid Boss Per-Second Damage Ceiling Constants
+export const SPAWN_MOMENTUM_WARD_PROGRESS = 0.11; // First 11% of corridor emerging from portal
+export const SPAWN_MOMENTUM_WARD_DMG_MULT = 0.18; // -82% incoming HP damage (gold/wood steal stays 100%!)
+export const BOSS_STAGE_MAX_DPS_PCT = 0.075; // Stage Raid Boss max 7.5% MaxHP lost per game-second
+export const BOSS_STAGE_SHREDDED_DPS_PCT = 0.095; // Rises to 9.5%/s while armor-shredded by Crit Aura / Cannon
+export const BOSS_FINAL_MAX_DPS_PCT = 0.05; // Wave 40 Final Boss max 5.0% MaxHP lost per game-second
+export const BOSS_PHASE_BARRIER_DURATION = 1.2; // 1.2s Unstoppable Phase Barrier at 66% & 33% HP
+export const AUTO_EVOLVE_INTERVAL = 0.35; // Rapid ceremonial auto-evolve cadence (1 step / 0.35s)
+export const BOSS_WOOD_TRIBUTES: ReadonlyArray<number> = [
+  800,       // W5
+  3_500,     // W10
+  12_000,    // W15
+  40_000,    // W20
+  120_000,   // W25
+  320_000,   // W30
+  800_000,   // W35
+  1_800_000, // W40
+];
 export const BOSS_SLAM_CD = 7.0; // seconds between Red-Circle Slams
 export const BOSS_SLAM_RADIUS = 75;
 export const BOSS_SLAM_DURATION = 1.8; // countdown before detonation
@@ -329,11 +345,11 @@ export const CHALLENGE_META: Record<ChallengeKey, ChallengeMeta> = {
     key: 'wood',
     row: 1,
     name: '木材挑战',
-    shortDesc: '+250木材',
-    cooldown: 14,
+    shortDesc: '指数成长木材',
+    cooldown: 45,
     sprite: 'creep_gnoll',
-    hpMult: 1.6,
-    armorBase: 0,
+    hpMult: 2.2,
+    armorBase: 1,
     crystalsBase: 0,
   },
   kill: {
@@ -574,7 +590,7 @@ export const RES_TECH_CONFIGS: ReadonlyArray<ResTechConfig> = [
   {
     key: 'woodPerSec',
     name: '每秒木材 (W)',
-    effectText: '每秒木材 +5',
+    effectText: '秒木 +5起(随阶/波成长)',
     baseCost: 300,
     stepCost: 200, // 300 -> 500 -> 700 -> 900
     maxLevel: null,

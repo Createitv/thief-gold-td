@@ -1407,22 +1407,42 @@ export class BattlefieldRenderer {
       ctx.stroke();
     }
 
-    // Trial 6: Visible Golden Invulnerability Bubble Shield!
-    if (e.shieldActiveTimer > 0) {
-      const shieldR = Math.max(24, e.radius * 1.45);
-      const pulse = 0.72 + Math.sin(this.animClock * 14) * 0.2;
+    // Trial 6 OR Raid Boss 1.2s Unstoppable Phase Barrier: Visible Radiant Invulnerability Dome!
+    if (e.shieldActiveTimer > 0 || e.phaseBarrierTimer > 0) {
+      const isPhase = e.phaseBarrierTimer > 0;
+      const shieldR = Math.max(24, e.radius * (isPhase ? 1.56 : 1.45));
+      const pulse = 0.72 + Math.sin(this.animClock * 16) * 0.22;
       ctx.save();
       const sg = ctx.createRadialGradient(e.x - 5, e.y - 8, 4, e.x, e.y, shieldR);
-      sg.addColorStop(0, 'rgba(254, 249, 195, 0.36)');
-      sg.addColorStop(0.7, 'rgba(250, 204, 21, 0.24)');
-      sg.addColorStop(1, 'rgba(234, 179, 8, 0.55)');
+      if (isPhase) {
+        sg.addColorStop(0, 'rgba(254, 226, 226, 0.42)');
+        sg.addColorStop(0.65, 'rgba(251, 113, 133, 0.28)');
+        sg.addColorStop(1, 'rgba(250, 204, 21, 0.68)');
+      } else {
+        sg.addColorStop(0, 'rgba(254, 249, 195, 0.36)');
+        sg.addColorStop(0.7, 'rgba(250, 204, 21, 0.24)');
+        sg.addColorStop(1, 'rgba(234, 179, 8, 0.55)');
+      }
       ctx.fillStyle = sg;
-      ctx.strokeStyle = `rgba(254, 240, 138, ${pulse})`;
-      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = isPhase
+        ? `rgba(254, 240, 138, ${pulse})`
+        : `rgba(254, 240, 138, ${pulse})`;
+      ctx.lineWidth = isPhase ? 3.2 : 2.4;
       ctx.beginPath();
       ctx.arc(e.x, e.y - 2, shieldR, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+      ctx.restore();
+    } else if (e.trackProgress < 0.11 && !e.isChallenge && !isPig) {
+      // Subtle Portal Momentum Ward shimmer while emerging from spawn corridor (first 11% track)
+      ctx.save();
+      ctx.strokeStyle = 'rgba(192, 132, 252, 0.55)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.arc(e.x, e.y - walkBob, e.radius * 1.15, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
       ctx.restore();
     }
 

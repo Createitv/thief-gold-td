@@ -1,11 +1,16 @@
 import { sfx } from '../audio/sfx';
 import { getThiefSpriteKeyForEvo } from '../render/drawThiefEvolution';
 import {
-  BOSS_MAX_SINGLE_HIT_PCT,
+  AUTO_EVOLVE_INTERVAL,
+  BOSS_FINAL_MAX_DPS_PCT,
+  BOSS_PHASE_BARRIER_DURATION,
   BOSS_SLAM_CD,
   BOSS_SLAM_DURATION,
   BOSS_SLAM_RADIUS,
   BOSS_SLAM_STUN,
+  BOSS_STAGE_MAX_DPS_PCT,
+  BOSS_STAGE_SHREDDED_DPS_PCT,
+  BOSS_WOOD_TRIBUTES,
   CHALLENGE_META,
   COMBAT_AURAS,
   COURTYARD_BOUNDS,
@@ -37,6 +42,8 @@ import {
   ROAD_WAYPOINTS,
   ROW1_CHALLENGES,
   ROW2_CHALLENGES,
+  SPAWN_MOMENTUM_WARD_DMG_MULT,
+  SPAWN_MOMENTUM_WARD_PROGRESS,
   THIEF_BLINK_PAUSE,
   THIEF_MAX_EVO,
   THIEF_STOMP_CD,
@@ -71,6 +78,7 @@ import {
   getRangeTechCost,
   getResTechCost,
   getVisualRangeRadius,
+  getWaveDamageMitigation,
 } from './formulas';
 import { haptics } from './haptics';
 import { metaStore } from './metaStore';
@@ -223,6 +231,7 @@ export class GameEngine {
   private nextAffixId = 1;
   private nextEquipId = 1;
   private passiveAccum = 0;
+  private autoEvolveTimer = 0;
   private autoChallengeTimer = 0;
   private crystalWandTimer = 0;
   private summonedPigThisRun = false;
@@ -298,6 +307,9 @@ export class GameEngine {
         shadowBlinkTriggered: false,
         overdriveActive: false,
         bossEnraged: false,
+        damageTakenThisSec: 0,
+        bossPhase: 0,
+        phaseBarrierTimer: 0,
         trackProgress: 0,
       });
     }
@@ -610,6 +622,8 @@ export class GameEngine {
         isGoldenShield: false,
         armor: 0,
         enraged: false,
+        bossPhase: 0,
+        phaseBarrierActive: false,
         nextSkillProgress: 0,
         castingSlam: false,
         slamProgress: 0,
@@ -895,12 +909,12 @@ export class GameEngine {
     // 7. Enemies movement, Trial 6 shield cycles, leaks
     this.updateEnemies(dt);
 
-    // 8. Check Victory after Final Wave cleared
+    // 8. Check Victory after Final Wave cleared (only wave enemies block victory, NOT auto-challenges or Gold Pig!)
     if (
       state.phase === 'playing' &&
       state.wave >= state.maxWaves &&
       state.waveCreepsRemaining <= 0 &&
-      state.enemiesAlive === 0
+      !this.hasActiveWaveEnemies()
     ) {
       state.phase = 'victory';
       if (!state.matchRecorded) {
@@ -1002,17 +1016,24 @@ export class GameEngine {
       }
     }
 
-    // Periodic checks (0.2s): Auto-Evolve, Beginner Guide progress, Lucky points
-    this.passiveAccum += dt;
-    if (this.passiveAccum >= 0.2) {
-      this.passiveAccum = 0;
-
-      if (state.settings.autoEvolve && state.thief.evoLevel < THIEF_MAX_EVO) {
+    // Rapid Ceremonial Auto-Evolve: ticks 1 step every 0.35s when affordable
+    if (state.settings.autoEvolve && state.thief.evoLevel < THIEF_MAX_EVO) {
+      this.autoEvolveTimer += dt;
+      if (this.autoEvolveTimer >= AUTO_EVOLVE_INTERVAL) {
+        this.autoEvolveTimer = 0;
         const cost = getEvoCost(state.thief.evoLevel + 1);
         if (state.wood >= cost.wood && state.gold >= cost.gold) {
           this.evolveThief(true);
         }
       }
+    } else {
+      this.autoEvolveTimer = 0;
+    }
+
+    // Periodic checks (0.2s): Beginner Guide progress
+    this.passiveAccum += dt;
+    if (this.passiveAccum >= 0.2) {
+      this.passiveAccum = 0;
 
       // Beginner Guide 4-step live detection + instant auto-grant reward (zero MilestoneBar hijack!)
       const bg = metaStore.data.beginner;
@@ -1124,6 +1145,7 @@ export class GameEngine {
     }
 
     let waveCreepsAlive = 0;
+    let activeTrackEnemies = 0;
     let bossAlive = false;
     for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
@@ -1134,9 +1156,13 @@ export class GameEngine {
       }
       if (e.kind === 'creep' || e.kind === 'vanguard_raider') {
         waveCreepsAlive++;
+        activeTrackEnemies++;
+      } else if (e.kind !== 'gold_pig' && !e.isChallenge) {
+        activeTrackEnemies++;
       }
     }
 
+    // NEVER allow rushing past a Boss wave while Boss is unspawned or still alive!
     if (bossAlive || (state.wave % 5 === 0 && state.waveCreepsRemaining > 0)) {
       return {
         canRush: false,
@@ -1147,12 +1173,13 @@ export class GameEngine {
       };
     }
 
-    // Manual rush allows aggressive WC3-style wave-stacking once waveTimer <= 27 (or track nearly clear)!
-    const canRush =
-      state.waveTimer <= 27 || (state.waveCreepsRemaining <= 0 && waveCreepsAlive <= 6);
-    // Auto-chain stays safe: triggers only after current wave finishes spawning & active creeps <= 4!
+    // Pacing Gate:
+    // 1) Manual 提前叠波 requires >= 70% wave spawned (>= 28 creeps) AND active enemies on track < 22
+    // 2) Auto-Chain triggers ONLY when ALL 40 creeps spawned AND activeWaveCreeps === 0 AND no Boss alive!
+    const waveCreepsSpawned = CREEPS_PER_WAVE - state.waveCreepsRemaining;
+    const canRush = waveCreepsSpawned >= 28 && activeTrackEnemies < 22;
     const canAutoChain =
-      state.waveCreepsRemaining <= 0 && waveCreepsAlive <= 4 && state.waveTimer > 4;
+      state.waveCreepsRemaining <= 0 && waveCreepsAlive === 0 && state.waveTimer > 1.5;
 
     if (!canRush) {
       return {
@@ -1251,17 +1278,47 @@ export class GameEngine {
     this.notify();
   }
 
+  private hasActiveWaveEnemies(): boolean {
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      if (!e.active) continue;
+      if (
+        e.kind === 'creep' ||
+        e.kind === 'stage_boss' ||
+        e.kind === 'final_boss' ||
+        e.kind === 'vanguard_raider'
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   private computeWaveCreepBaseHp(wave: number, presetHpMult: number): number {
-    // Smooth mid-game curve (W6-12 ~0.74x, tapering back to 1.0x by W15) so Thief scales cleanly without a W8 wall!
-    const midCurveMult =
-      wave <= 5
-        ? 1.0
-        : wave <= 12
-        ? 0.74
-        : wave <= 15
-        ? 0.74 + ((wave - 12) / 3) * 0.26
-        : 1.0;
-    return (340 + (wave - 1) * 260) * Math.pow(1.26, wave - 1) * midCurveMult * presetHpMult;
+    // Calibrated 40-Wave Exponential HP Curve with 8 Major Act Step-Ups (W6, W11, W16, W21, W26, W31, W36)
+    // Matched directly to Thief's 6-layer multiplicative DPS + Wave Mitigation so EVERY wave's creeps
+    // take 5-14 hits and march visibly across 38%-78% of the gothic stone corridor!
+    const w = Math.max(1, wave);
+    const actIndex = Math.floor((w - 1) / 5);
+    const inAct = (w - 1) % 5; // 0..4
+    const actAnchors = [
+      2_600,          // Act 1 (W1..W5): W1=2.6K -> W5=240K
+      850_000,        // Act 2 (W6..W10): W6=850K -> W10=7.5M
+      12_500_000,     // Act 3 (W11..W15): W11=12.5M -> W15=42M
+      60_000_000,     // Act 4 (W16..W20): W16=60M -> W20=155M
+      195_000_000,    // Act 5 (W21..W25): W21=195M -> W25=430M
+      460_000_000,    // Act 6 (W26..W30): W26=460M -> W30=860M
+      820_000_000,    // Act 7 (W31..W35): W31=820M -> W35=1.45B
+      1_520_000_000,  // Act 8 (W36..W40): W36=1.52B -> W40=2.65B
+    ];
+    const intraBases = [3.1, 1.72, 1.35, 1.27, 1.22, 1.17, 1.16, 1.15];
+    let hp: number;
+    if (actIndex < actAnchors.length) {
+      hp = actAnchors[actIndex] * Math.pow(intraBases[actIndex], inAct);
+    } else {
+      hp = actAnchors[actAnchors.length - 1] * Math.pow(1.15, 4) * Math.pow(1.24, w - 40);
+    }
+    return hp * presetHpMult;
   }
 
   private spawnWaveCreep(wave: number) {
@@ -1272,7 +1329,9 @@ export class GameEngine {
 
     let speedMult = this.state.activeTrials.includes('trial1') ? 1.25 : 1.0;
     let baseHp = this.computeWaveCreepBaseHp(wave, preset.hpMult);
-    let armor = Math.floor(wave * 1.1 + preset.armorBonus);
+    let armor = Math.floor(
+      wave * 1.45 + (wave >= 15 ? (wave - 15) * 1.15 : 0) + preset.armorBonus
+    );
     const scale = waveDef.scale;
     let goldStealMult = 1.0;
     let rewardGold = Math.round(48 * Math.pow(1.16, Math.min(wave - 1, 60)));
@@ -1337,35 +1396,43 @@ export class GameEngine {
     const mech = waveDef.buff.mechanic;
     const isFinal = wave === this.state.maxWaves;
 
-    // Epic Raid Boss HP & Fair Armor Scaling: W5 Boss 甲10, W10 Boss 甲18, W15 Boss 甲26 -> 18-28s dramatic fight!
+    // True Multi-Phase Raid Boss HP, Speed & Tribute Scaling (W5 -> W40)!
     let speedMult = this.state.activeTrials.includes('trial1') ? 1.2 : 1.0;
     const stageIdx = Math.max(1, Math.round(wave / 5));
-    const bossHpMult = isFinal ? 32 : Math.min(26, 15.5 + stageIdx * 1.6);
+    const bossHpMult = isFinal ? 10.5 : 8.5 + stageIdx * 0.45;
     const baseHp = this.computeWaveCreepBaseHp(wave, preset.hpMult) * bossHpMult;
-    const armor = Math.floor(2 + stageIdx * 8 + preset.armorBonus * 1.2 + (isFinal ? 16 : 0));
-    const goldStealMult = 1.9;
-    const barrierHp = bossSpecies === 'mammoth' ? Math.round(baseHp * 0.25) : 0;
+    const armor = Math.floor(4 + stageIdx * 10 + preset.armorBonus * 1.25 + (isFinal ? 24 : 0));
+    const goldStealMult = 2.2;
+    const barrierHp = bossSpecies === 'mammoth' ? Math.round(baseHp * 0.22) : 0;
 
-    if (bossSpecies === 'golem' || bossSpecies === 'mammoth') speedMult *= 0.94;
+    if (bossSpecies === 'golem' || bossSpecies === 'mammoth') speedMult *= 0.96;
 
-    const crystalDrop = Math.round(30 * (wave / 5)) + this.state.archiveHook.crystalBonus;
+    const crystalDrop =
+      Math.round(45 * stageIdx * Math.pow(1.16, stageIdx - 1)) + this.state.archiveHook.crystalBonus;
+    const woodTribute =
+      stageIdx <= BOSS_WOOD_TRIBUTES.length
+        ? BOSS_WOOD_TRIBUTES[stageIdx - 1]
+        : Math.round(
+            BOSS_WOOD_TRIBUTES[BOSS_WOOD_TRIBUTES.length - 1] *
+              Math.pow(1.5, stageIdx - BOSS_WOOD_TRIBUTES.length)
+          );
 
     this.allocEnemy({
       kind: isFinal ? 'final_boss' : 'stage_boss',
       sprite: waveDef.bossSprite ?? (isFinal ? 'beast_mammoth' : 'boss_demon'),
       species: bossSpecies,
-      name: waveDef.bossName ?? (isFinal ? '[终极魔王] 灭世深渊领主' : `[首领] 第${wave}波魔王`),
+      name: waveDef.bossName ?? (isFinal ? '[终极魔王] 灭世深渊魔神' : `[首领] 第${wave}波魔王`),
       hp: baseHp,
       armor,
-      baseSpeed: (isFinal ? 34 : 38) * speedMult,
+      baseSpeed: (isFinal ? 56 : 62 + Math.min(10, stageIdx * 1.4)) * speedMult,
       radius: isFinal ? 32 : 27,
       scale: isFinal ? 1.55 : 1.38,
       invulnerable: false,
       lifetime: 0,
       leakDamage: isFinal ? this.state.maxBaseHp : 10,
-      rewardGold: Math.round(18_000 * Math.pow(1.32, Math.min(wave / 5, 16))),
-      rewardWood: Math.round(220 * (wave / 5)),
-      rewardKills: 18,
+      rewardGold: Math.round(22_000 * Math.pow(1.42, Math.min(stageIdx, 16))),
+      rewardWood: woodTribute,
+      rewardKills: 22,
       rewardKillsIgnoreEff: false,
       rewardPop: 0,
       rewardCrystals: crystalDrop,
@@ -1553,7 +1620,7 @@ export class GameEngine {
           bestTarget.stunTimer = Math.max(bestTarget.stunTimer, 0.8);
           this.spawnFloatingText(tx, ty - 38, '⚡九霄神雷!', '#e9d5ff', 1.1, true, false);
           sfx.playStormBolt();
-          this.applyDamageToEnemy(bestTarget, rawThunderDmg, true, isCrit, '#c084fc', 'magic', 3.0);
+          this.applyDamageToEnemy(bestTarget, rawThunderDmg, true, isCrit, '#c084fc', 'magic', 3.0, true);
         } else {
           thief.thunderJudgementTimer = 0.35;
         }
@@ -1791,7 +1858,7 @@ export class GameEngine {
       for (let hop = 0; hop < 5 && current; hop++) {
         hitSet.add(current.id);
         points.push({ x: current.x, y: current.y - 8 });
-        this.applyDamageToEnemy(current, dmg, true, isCrit, '#c084fc', 'phys');
+        this.applyDamageToEnemy(current, dmg, true, isCrit, '#c084fc', 'phys', 1.0, true);
         this.spawnBurstParticles(current.x, current.y, '#c084fc', 4);
 
         // Find nearest next unhit enemy
@@ -1844,7 +1911,7 @@ export class GameEngine {
         const e = this.enemies[i];
         if (!e.active || e.invulnerable) continue;
         if (Math.hypot(e.x - cx, e.y - cy) <= 115 + e.radius) {
-          this.applyDamageToEnemy(e, dmg, true, isCrit, '#c084fc', 'magic');
+          this.applyDamageToEnemy(e, dmg, true, isCrit, '#c084fc', 'magic', 1.0, true);
         }
       }
       sfx.playWaveProc('int');
@@ -1863,7 +1930,7 @@ export class GameEngine {
           e.slowTimer = Math.max(e.slowTimer, 1.5);
           e.slowFactor = Math.max(e.slowFactor, 0.45);
           if (!e.invulnerable) {
-            this.applyDamageToEnemy(e, dmg, true, isCrit, '#38bdf8', 'magic');
+            this.applyDamageToEnemy(e, dmg, true, isCrit, '#38bdf8', 'magic', 1.0, true);
           }
         }
       }
@@ -2049,7 +2116,7 @@ export class GameEngine {
                 : p.kind === 'agi_wave'
                 ? '#fb923c'
                 : '#38bdf8';
-            this.applyDamageToEnemy(e, p.damage, true, p.isCrit, col, p.damageType);
+            this.applyDamageToEnemy(e, p.damage, true, p.isCrit, col, p.damageType, 1.0, true);
           }
         }
         continue;
@@ -2088,7 +2155,7 @@ export class GameEngine {
         } else if (p.kind === 'flying_sword') {
           this.spawnSlashArc(target.x, target.y, p.angle, '#38bdf8');
           this.spawnBurstParticles(target.x, target.y, '#7dd3fc', 6);
-          this.applyDamageToEnemy(target, p.damage, true, p.isCrit, '#7dd3fc', 'phys');
+          this.applyDamageToEnemy(target, p.damage, true, p.isCrit, '#7dd3fc', 'phys', 1.0, true);
         } else if (p.kind === 'frost_shard') {
           // ❄️ Frost Tower AoE Ice Shards: 35% slow for 2.5s + splash damage!
           const cx = target.x;
@@ -2207,11 +2274,13 @@ export class GameEngine {
     state.thief.totalGoldStolen += stolen;
 
     if (derived.woodPerHit > 0) {
-      state.wood += derived.woodPerHit * (1 + derived.woodBonusPct);
+      const pigWoodMult = isPig ? 3 : 1;
+      state.wood += derived.woodPerHit * (1 + derived.woodBonusPct) * pigWoodMult;
     }
-    // Boss Perk 🐷 黄金牧场: hitting Gold Pig also drops +3 Wood per hit!
+    // Boss Perk 🐷 黄金牧场: hitting Gold Pig grants extra +50% Wood (at least +6/hit)!
     if (isPig && this.hasBossPerk('golden_ranch')) {
-      state.wood += 3 * (1 + derived.woodBonusPct);
+      const extraPigWood = Math.max(6, Math.floor(derived.woodPerHit * 0.5));
+      state.wood += extraPigWood * (1 + derived.woodBonusPct);
     }
 
     enemy.hitFlashTimer = 0.045;
@@ -2299,9 +2368,18 @@ export class GameEngine {
     isCrit: boolean,
     color: string,
     damageType: 'basic' | 'phys' | 'magic' = 'basic',
-    shieldMult = 1.0
+    shieldMult = 1.0,
+    isSkillOrWave = false
   ) {
     if (!enemy.active || enemy.invulnerable) return;
+
+    // Raid Boss Phase-Gate 1.2s Unstoppable Phase Barrier blocks all HP/shield damage!
+    if (enemy.phaseBarrierTimer > 0) {
+      if (Math.random() < 0.28) {
+        this.spawnFloatingText(enemy.x, enemy.y - 26, '🛡️ 阶段无敌', '#fef08a', 0.92, false, false);
+      }
+      return;
+    }
 
     // Trial 6: Golden Invulnerability Bubble Shield blocks all damage!
     if (enemy.shieldActiveTimer > 0) {
@@ -2327,6 +2405,25 @@ export class GameEngine {
 
     let dmg = damage;
 
+    // Spawn-Corridor Momentum Ward (出怪冲锋护体):
+    // 1) First 11% emerging from spawn portal: -82% incoming HP damage (gold & wood steal 100%!)
+    // 2) Upper Rampart march-in (11%..34% before rounding into Middle Courtyard): -68% HP damage
+    //    so waves visibly advance onto the main courtyard road & engage North/South Guard Towers!
+    if (enemy.trackProgress < SPAWN_MOMENTUM_WARD_PROGRESS) {
+      dmg *= SPAWN_MOMENTUM_WARD_DMG_MULT;
+    } else if (enemy.trackProgress < 0.36 && !enemy.isChallenge && enemy.kind !== 'treasure_goblin') {
+      dmg *= 0.32;
+    }
+
+    // Abyssal Wave Toughness (深渊魔抗/韧性): scales from Wave 10+ against armor-ignoring waves/skills/perks
+    if (isSkillOrWave) {
+      const refWave = enemy.waveNum > 0 ? enemy.waveNum : this.state.wave;
+      const mit = getWaveDamageMitigation(refWave);
+      if (mit > 0) {
+        dmg *= 1 - mit;
+      }
+    }
+
     // Boss Perk ❄️ 极寒碎裂: +45% all damage against slowed enemies!
     if (enemy.slowTimer > 0 && this.hasBossPerk('shatter_nova')) {
       dmg *= 1.45;
@@ -2346,14 +2443,31 @@ export class GameEngine {
     const effectiveArmor = Math.max(0, enemy.armor * Math.max(0.15, armorFactor));
     let finalDmg = ignoresArmor ? dmg : dmg * (1 - getArmorReduction(effectiveArmor));
 
-    // Raid Boss Per-Hit Soft Cap: max single-hit damage = 8% of Boss MaxHP!
+    // True Per-Second Raid Boss Damage Intake Ceiling (每秒最大承伤上限)!
+    // Guarantees multi-hit barrages can NEVER evaporate a Raid Boss in <1s!
     const isRaidBoss = enemy.kind === 'stage_boss' || enemy.kind === 'final_boss';
     if (isRaidBoss) {
-      const cap = Math.max(1, enemy.maxHp * BOSS_MAX_SINGLE_HIT_PCT);
-      if (finalDmg > cap) finalDmg = cap;
+      const isShredded = enemy.armorShredTimer > 0 || enemy.cannonShredTimer > 0;
+      const capPct =
+        enemy.kind === 'final_boss'
+          ? BOSS_FINAL_MAX_DPS_PCT
+          : isShredded
+          ? BOSS_STAGE_SHREDDED_DPS_PCT
+          : BOSS_STAGE_MAX_DPS_PCT;
+      const capPerSec = Math.max(1, enemy.maxHp * capPct);
+      const bucketCeiling = capPerSec * 0.45;
+      const availableBudget = Math.max(0, bucketCeiling - enemy.damageTakenThisSec);
+      if (availableBudget <= 0.01) {
+        enemy.hitFlashTimer = 0.03;
+        return;
+      }
+      if (finalDmg > availableBudget) {
+        finalDmg = availableBudget;
+      }
+      enemy.damageTakenThisSec += finalDmg;
     }
 
-    // Absorb Shield (Glacial Barrier / Arcane Ward / Boss Golden Enrage Shield)
+    // Absorb Shield (Glacial Barrier / Arcane Ward / Boss Golden Phase Shield)
     if (enemy.barrierHp > 0) {
       const shieldDmg = finalDmg * shieldMult;
       if (enemy.barrierHp > shieldDmg) {
@@ -2369,6 +2483,17 @@ export class GameEngine {
       }
     } else {
       enemy.hp -= finalDmg;
+    }
+
+    // Portal Momentum Ward & Upper-Rampart Hard Floor:
+    // No wave creep/Boss EVER dies invisibly inside the spawn doorway (<11%) or before rounding into
+    // the Middle Courtyard battlefield (<34%), guaranteeing every wave engages Thief + Guard Towers!
+    if (!enemy.isChallenge && enemy.kind !== 'treasure_goblin') {
+      if (enemy.trackProgress < SPAWN_MOMENTUM_WARD_PROGRESS && enemy.hp < enemy.maxHp * 0.45) {
+        enemy.hp = Math.max(1, Math.ceil(enemy.maxHp * 0.45));
+      } else if (enemy.trackProgress < 0.36 && enemy.hp < enemy.maxHp * 0.22) {
+        enemy.hp = Math.max(1, Math.ceil(enemy.maxHp * 0.22));
+      }
     }
 
     // Species 6 (Skeleton): Undying Bone locks first fatal blow at 1 HP for 1.0s!
@@ -2407,9 +2532,13 @@ export class GameEngine {
       this.spawnFloatingText(enemy.x, enemy.y - 26, '⚡暗影突进!', '#f0abfc', 0.92, false, false);
     }
 
-    // Raid Boss 50% HP Enrage Shield (35% MaxHP Golden Shield) + 3 Vanguard Raiders!
-    if (isRaidBoss && !enemy.bossEnraged && enemy.hp > 0 && enemy.hp / enemy.maxHp <= 0.5) {
-      this.triggerBossEnrage(enemy);
+    // True Multi-Phase Raid Boss Phase-Gate Roars at 66% HP & 33% HP!
+    if (isRaidBoss && enemy.bossPhase === 0 && enemy.hp <= enemy.maxHp * 0.66) {
+      enemy.hp = Math.max(1, Math.ceil(enemy.maxHp * 0.66));
+      this.triggerBossPhaseGate(enemy, 1);
+    } else if (isRaidBoss && enemy.bossPhase === 1 && enemy.hp <= enemy.maxHp * 0.33) {
+      enemy.hp = Math.max(1, Math.ceil(enemy.maxHp * 0.33));
+      this.triggerBossPhaseGate(enemy, 2);
     }
 
     enemy.hitFlashTimer = 0.045;
@@ -2432,26 +2561,67 @@ export class GameEngine {
     }
   }
 
-  private triggerBossEnrage(boss: Enemy) {
-    boss.bossEnraged = true;
-    const shieldAmt = Math.round(boss.maxHp * 0.35);
+  private triggerBossPhaseGate(boss: Enemy, phase: 1 | 2) {
+    const isFinal = boss.kind === 'final_boss';
+    boss.bossPhase = phase;
+    boss.phaseBarrierTimer = BOSS_PHASE_BARRIER_DURATION; // 1.2s Unstoppable Phase Barrier!
+    boss.stunTimer = 0; // Unstoppable cleanses stun!
+    if (phase === 1) {
+      boss.hasteTimer = Math.max(boss.hasteTimer, 1.5);
+    } else {
+      boss.bossEnraged = true;
+      boss.hasteTimer = Math.max(boss.hasteTimer, 2.2);
+    }
+
+    const shieldPct = phase === 1 ? (isFinal ? 0.16 : 0.14) : isFinal ? 0.2 : 0.18;
+    const shieldAmt = Math.round(boss.maxHp * shieldPct);
     boss.barrierHp += shieldAmt;
     boss.maxBarrierHp = Math.max(boss.maxBarrierHp, boss.barrierHp);
     boss.isGoldenShield = true;
 
     sfx.playBossHorn();
     this.triggerHaptic('heavy');
-    this.triggerScreenShake(7.0, 0.38);
-    this.spawnLightPillar(boss.x, boss.y, 92, '#facc15', 'saint');
-    this.spawnShockwave(boss.x, boss.y, 145, '#facc15');
-    this.spawnFloatingText(boss.x, boss.y - 46, '🛡️ 狂暴护盾+35% · 召唤先锋!', '#fef08a', 1.22, true, false);
-    this.showToast(`🛡️ ${boss.name} 激活【35%狂暴金盾】并召唤 3 名疾行冲门先锋！`);
+    this.triggerScreenShake(phase === 2 ? 8.5 : 6.5, 0.4);
+    this.spawnLightPillar(boss.x, boss.y, 96, phase === 2 ? '#f43f5e' : '#facc15', 'saint');
+    this.spawnShockwave(boss.x, boss.y, 155, phase === 2 ? '#fb7185' : '#facc15');
+    this.spawnFloatingText(
+      boss.x,
+      boss.y - 48,
+      phase === 1 ? '🔥 66%二阶段 · 无敌咆哮+召唤先锋!' : '💀 33%狂暴终阶 · 无敌咆哮+毁灭重击!',
+      phase === 2 ? '#fda4af' : '#fef08a',
+      1.24,
+      true,
+      false
+    );
+    this.showToast(
+      `🛡️ ${boss.name} 触发【${phase === 1 ? '66%二阶段' : '33%终阶狂暴'}】1.2s不可阻挡护体 + 召唤精英先锋 + 毁灭红圈！`
+    );
 
-    // Spawn 3 fast Vanguard Raiders right ahead of the Boss!
+    // Trigger immediate Red-Circle Slam Telegraph if not already casting one!
+    if (!this.state.bossSlam.active) {
+      const tx = this.state.thief.x;
+      const ty = this.state.thief.y;
+      boss.speciesTimer = BOSS_SLAM_CD;
+      this.state.bossSlam = {
+        active: true,
+        bossId: boss.id,
+        bossName: boss.name,
+        x: tx,
+        y: ty,
+        radius: BOSS_SLAM_RADIUS,
+        elapsed: 0,
+        duration: BOSS_SLAM_DURATION,
+        thiefStartedInside: true,
+        dodged: false,
+      };
+      sfx.playRedCircleWarning();
+    }
+
+    // Spawn 3 fast Elite Vanguard Raiders right ahead of the Boss!
     const preset = this.getDifficultyPreset();
     const waveRef = Math.max(1, boss.waveNum || this.state.wave);
-    const raiderHp = Math.max(420, this.computeWaveCreepBaseHp(waveRef, preset.hpMult) * 0.72);
-    const offsets = [0.03, 0.055, 0.08];
+    const raiderHp = Math.max(480, this.computeWaveCreepBaseHp(waveRef, preset.hpMult) * 0.85);
+    const offsets = phase === 1 ? [0.03, 0.055, 0.08] : [0.025, 0.05, 0.075];
     for (const off of offsets) {
       const pt = getPointAtTrackProgress(Math.min(0.92, boss.trackProgress + off));
       this.allocEnemy({
@@ -2460,15 +2630,15 @@ export class GameEngine {
         species: 'assassin',
         name: '疾行冲门先锋',
         hp: raiderHp,
-        armor: Math.floor(waveRef * 0.8),
-        baseSpeed: 94,
+        armor: Math.floor(waveRef * 1.1),
+        baseSpeed: 96,
         radius: 15,
-        scale: 0.9,
+        scale: 0.92,
         invulnerable: false,
         lifetime: 0,
         leakDamage: 2,
         rewardGold: Math.round(450 * Math.pow(1.18, Math.min(waveRef, 30))),
-        rewardWood: 12,
+        rewardWood: Math.round(25 + waveRef * 8),
         rewardKills: 2,
         rewardKillsIgnoreEff: false,
         rewardPop: 0,
@@ -2492,6 +2662,22 @@ export class GameEngine {
     const { state, derived } = this;
     enemy.active = false;
     state.totalKillsCount++;
+
+    // Increment challenge clear counters ONLY when the challenge enemy is genuinely defeated!
+    const challengeClearMap: Partial<Record<EnemyKind, ChallengeKey>> = {
+      challenge_gold: 'gold',
+      challenge_wood: 'wood',
+      challenge_kill: 'kill',
+      challenge_pop: 'pop',
+      elite_ogre: 'ogre',
+      elite_warlock: 'warlock',
+      elite_dreadlord: 'dreadlord',
+      elite_ghoul: 'ghoul',
+    };
+    const clearKey = challengeClearMap[enemy.kind];
+    if (clearKey) {
+      state.challenges.clears[clearKey]++;
+    }
 
     // Lucky Point milestone every 250 kills
     const killLuckyTarget = Math.floor(state.totalKillsCount / 250);
@@ -2591,7 +2777,7 @@ export class GameEngine {
           other.slowTimer = Math.max(other.slowTimer, 2.5);
           other.slowFactor = Math.max(other.slowFactor, 0.4);
           if (!other.invulnerable) {
-            this.applyDamageToEnemy(other, novaDmg, true, false, '#67e8f9', 'magic');
+            this.applyDamageToEnemy(other, novaDmg, true, false, '#67e8f9', 'magic', 1.0, true);
           }
         }
       }
@@ -2729,9 +2915,28 @@ export class GameEngine {
       if (e.armorShredTimer > 0) e.armorShredTimer = Math.max(0, e.armorShredTimer - dt);
       if (e.cannonShredTimer > 0) e.cannonShredTimer = Math.max(0, e.cannonShredTimer - dt);
       if (e.undyingTimer > 0) e.undyingTimer = Math.max(0, e.undyingTimer - dt);
+      if (e.phaseBarrierTimer > 0) e.phaseBarrierTimer = Math.max(0, e.phaseBarrierTimer - dt);
 
-      // Species 3 (Treant): Forest Heal Pulse every ~2.5s (staggered timer + subtle 42px soft ring!)
-      if (e.species === 'treant' && e.stunTimer <= 0 && !e.invulnerable) {
+      // Drain Raid Boss Per-Second Damage Intake Accumulator smoothly every sim tick
+      if (e.kind === 'stage_boss' || e.kind === 'final_boss') {
+        const isShredded = e.armorShredTimer > 0 || e.cannonShredTimer > 0;
+        const capPct =
+          e.kind === 'final_boss'
+            ? BOSS_FINAL_MAX_DPS_PCT
+            : isShredded
+            ? BOSS_STAGE_SHREDDED_DPS_PCT
+            : BOSS_STAGE_MAX_DPS_PCT;
+        e.damageTakenThisSec = Math.max(0, e.damageTakenThisSec - e.maxHp * capPct * dt);
+      }
+
+      // Species 3 (Treant): Forest Heal Pulse every ~2.5s (creeps only — Raid Bosses use their own Phase Gates!)
+      if (
+        e.species === 'treant' &&
+        e.kind !== 'stage_boss' &&
+        e.kind !== 'final_boss' &&
+        e.stunTimer <= 0 &&
+        !e.invulnerable
+      ) {
         e.speciesTimer -= dt;
         if (e.speciesTimer <= 0) {
           e.speciesTimer = 2.5 + Math.random() * 0.4;
@@ -2739,6 +2944,7 @@ export class GameEngine {
           for (let j = 0; j < this.enemies.length; j++) {
             const ally = this.enemies[j];
             if (!ally.active || ally.invulnerable || ally.kind === 'gold_pig') continue;
+            if (ally.kind === 'stage_boss' || ally.kind === 'final_boss') continue;
             if (Math.hypot(ally.x - e.x, ally.y - e.y) <= 125) {
               ally.hp = Math.min(ally.maxHp, ally.hp + ally.maxHp * 0.05);
             }
@@ -2746,8 +2952,14 @@ export class GameEngine {
         }
       }
 
-      // Species 11 (Necromancer): Arcane Ward every ~3.5s (staggered timer + subtle 46px soft ring!)
-      if (e.species === 'necromancer' && e.stunTimer <= 0 && !e.invulnerable) {
+      // Species 11 (Necromancer): Arcane Ward every ~3.5s (creeps only — prevents W35 Necro Boss infinite shield-loop vs DPS cap!)
+      if (
+        e.species === 'necromancer' &&
+        e.kind !== 'stage_boss' &&
+        e.kind !== 'final_boss' &&
+        e.stunTimer <= 0 &&
+        !e.invulnerable
+      ) {
         e.speciesTimer -= dt;
         if (e.speciesTimer <= 0) {
           e.speciesTimer = 3.5 + Math.random() * 0.4;
@@ -2755,6 +2967,7 @@ export class GameEngine {
           for (let j = 0; j < this.enemies.length; j++) {
             const ally = this.enemies[j];
             if (!ally.active || ally.invulnerable || ally.kind === 'gold_pig') continue;
+            if (ally.kind === 'stage_boss' || ally.kind === 'final_boss') continue;
             if (Math.hypot(ally.x - e.x, ally.y - e.y) <= 130) {
               const grant = Math.round(ally.maxHp * 0.2);
               ally.barrierHp = Math.min(ally.maxHp * 0.5, ally.barrierHp + grant);
@@ -2797,14 +3010,22 @@ export class GameEngine {
 
       aliveCount++;
 
-      if (e.stunTimer <= 0) {
+      const unstoppable = e.phaseBarrierTimer > 0;
+      if (e.stunTimer <= 0 || unstoppable) {
         const frenzyMult = e.frenzied ? (e.species === 'spider' ? 1.45 : 1.35) : 1.0;
         const hasteMult = e.hasteTimer > 0 ? 1.3 : 1.0;
         const overdriveMult = e.overdriveActive ? 1.35 : 1.0;
-        // Species 7 (Gargoyle): Airborne 50% slow resistance!
-        const rawSlow = Math.min(0.7, e.slowFactor);
+        // Spawn-Corridor entrance momentum for Raid Bosses so they stride boldly out of the portal!
+        const portalStrideMult =
+          (e.kind === 'stage_boss' || e.kind === 'final_boss') &&
+          e.trackProgress < SPAWN_MOMENTUM_WARD_PROGRESS
+            ? 1.2
+            : 1.0;
+        // Species 7 (Gargoyle): Airborne 50% slow resistance! Unstoppable Phase Barrier ignores slow!
+        const rawSlow = unstoppable ? 0 : Math.min(0.7, e.slowFactor);
         const effSlow = e.species === 'gargoyle' ? rawSlow * 0.5 : rawSlow;
-        const speed = e.baseSpeed * frenzyMult * hasteMult * overdriveMult * (1 - effSlow);
+        const speed =
+          e.baseSpeed * frenzyMult * hasteMult * overdriveMult * portalStrideMult * (1 - effSlow);
         const wp = ROAD_WAYPOINTS[e.waypointIndex];
         if (wp) {
           const dx = wp.x - e.x;
@@ -2870,6 +3091,8 @@ export class GameEngine {
       hud.isGoldenShield = activeBoss.isGoldenShield;
       hud.armor = activeBoss.armor;
       hud.enraged = activeBoss.bossEnraged;
+      hud.bossPhase = activeBoss.bossPhase;
+      hud.phaseBarrierActive = activeBoss.phaseBarrierTimer > 0;
       hud.species = activeBoss.species;
       hud.themeColor = activeBoss.themeColor;
 
@@ -3192,6 +3415,9 @@ export class GameEngine {
         e.shadowBlinkTriggered = false;
         e.overdriveActive = false;
         e.bossEnraged = false;
+        e.damageTakenThisSec = 0;
+        e.bossPhase = 0;
+        e.phaseBarrierTimer = 0;
         e.trackProgress = getTrackProgress(e.x, e.y, e.waypointIndex);
         return e;
       }
@@ -3803,15 +4029,22 @@ export class GameEngine {
     }
 
     state.challenges.cooldowns[key] = meta.cooldown;
-    state.challenges.clears[key]++;
 
     const waveRef = Math.max(1, state.wave);
     const preset = this.getDifficultyPreset();
-    const hp = 110 * Math.pow(1.24, Math.min(waveRef - 1, 55)) * meta.hpMult * preset.hpMult;
+    const woodClears = state.challenges.clears.wood;
+    const baseCreepHp = this.computeWaveCreepBaseHp(waveRef, preset.hpMult);
+    const hp =
+      key === 'wood'
+        ? Math.max(450, baseCreepHp * meta.hpMult * Math.pow(1.16, Math.min(woodClears, 28)))
+        : meta.row === 1
+        ? Math.max(320, baseCreepHp * meta.hpMult * 0.65)
+        : Math.max(2_200, baseCreepHp * meta.hpMult * 0.55);
     const armor = Math.floor(
-      meta.armorBase + (meta.row === 1 ? waveRef * 0.45 : waveRef * 0.9) + preset.armorBonus
+      meta.armorBase + (meta.row === 1 ? waveRef * 0.6 : waveRef * 1.15) + preset.armorBonus
     );
-    const stageScale = 1 + Math.floor(waveRef / 5) * 0.45;
+    const stageScale = 1 + Math.floor(waveRef / 5) * 0.55;
+    const eliteWoodScale = Math.pow(1.13, Math.min(waveRef, 40));
     // Ensure Row 2 Elites drop Crystals reliably so TianShu is actively usable!
     const crystalTierMult = state.difficulty >= 6 ? 2.5 : 1.5;
     const crystalExtra = state.archiveHook.crystalBonus;
@@ -3827,10 +4060,12 @@ export class GameEngine {
 
     switch (key) {
       case 'gold':
-        rewardGold = Math.round(10_000 * stageScale);
+        rewardGold = Math.round(10_000 * Math.pow(1.14, Math.min(waveRef, 36)));
         break;
       case 'wood':
-        rewardWood = 250;
+        rewardWood = Math.round(
+          250 * Math.pow(1.22, Math.min(woodClears, 28)) * (1 + waveRef * 0.18)
+        );
         break;
       case 'kill':
         rewardKills = 50 + (state.difficulty >= 10 ? 25 : 0);
@@ -3841,28 +4076,28 @@ export class GameEngine {
         break;
       case 'ogre':
         rewardGold = Math.round(65_000 * stageScale);
-        rewardWood = 520;
+        rewardWood = Math.round(520 * eliteWoodScale);
         rewardStatType = 'str';
         rewardStatAmount = Math.round(120 * stageScale);
         rewardCrystals = Math.round(meta.crystalsBase * crystalTierMult) + crystalExtra;
         break;
       case 'warlock':
         rewardGold = Math.round(110_000 * stageScale);
-        rewardWood = 800;
+        rewardWood = Math.round(800 * eliteWoodScale);
         rewardStatType = 'int';
         rewardStatAmount = Math.round(160 * stageScale);
         rewardCrystals = Math.round(meta.crystalsBase * crystalTierMult) + crystalExtra;
         break;
       case 'dreadlord':
         rewardGold = Math.round(220_000 * stageScale);
-        rewardWood = 1_300;
+        rewardWood = Math.round(1_300 * eliteWoodScale);
         rewardStatType = 'agi';
         rewardStatAmount = Math.round(220 * stageScale);
         rewardCrystals = Math.round(meta.crystalsBase * crystalTierMult) + crystalExtra;
         break;
       case 'ghoul':
         rewardGold = Math.round(450_000 * stageScale);
-        rewardWood = 2_000;
+        rewardWood = Math.round(2_000 * eliteWoodScale);
         rewardStatType = 'all';
         rewardStatAmount = Math.round(260 * stageScale);
         rewardCrystals = Math.round(meta.crystalsBase * crystalTierMult) + crystalExtra;

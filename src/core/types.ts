@@ -197,7 +197,10 @@ export interface Enemy {
   undyingTimer: number; // 1.0s cyan invuln
   shadowBlinkTriggered: boolean; // assassin <65% blink forward
   overdriveActive: boolean; // mech >50% track progress
-  bossEnraged: boolean; // raid boss <=50% enrage shield + vanguard
+  bossEnraged: boolean; // raid boss final phase enraged flag
+  damageTakenThisSec: number; // raid boss per-second damage intake accumulator
+  bossPhase: 0 | 1 | 2; // 0 = >66%, 1 = 66% triggered, 2 = 33% triggered
+  phaseBarrierTimer: number; // 1.2s unstoppable phase invulnerability barrier
   trackProgress: number; // 0..1 progress along corridor
 }
 
@@ -386,6 +389,8 @@ export interface ActiveRaidBossHud {
   isGoldenShield: boolean;
   armor: number;
   enraged: boolean;
+  bossPhase: 0 | 1 | 2;
+  phaseBarrierActive: boolean;
   nextSkillProgress: number;
   castingSlam: boolean;
   slamProgress: number;

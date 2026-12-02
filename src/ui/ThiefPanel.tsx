@@ -96,6 +96,11 @@ export const ThiefPanel: React.FC<Props> = ({ engine }) => {
               偷金: 怪<b style={{ color: '#fff' }}>{formatNumber(derived.goldStealCreep)}</b> · 矿
               <b style={{ color: '#fff' }}>{formatNumber(derived.goldStealMine)}</b> · 猪
               <b style={{ color: '#fef08a' }}>{formatNumber(derived.goldStealPig)}</b>
+              {derived.woodPerHit > 0 && (
+                <span style={{ color: '#4ade80', marginLeft: 8 }}>
+                  · 窃木 <b style={{ color: '#bbf7d0' }}>+{Math.round(derived.woodPerHit * (1 + derived.woodBonusPct))}/击</b>
+                </span>
+              )}
             </div>
           </div>
         </div>

@@ -78,7 +78,13 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab, o
               <div className="raid-boss-title">
                 <span>💀</span>
                 <span>{boss.name}</span>
-                {boss.enraged && <span className="raid-tag-enrage">狂暴护盾</span>}
+                {boss.phaseBarrierActive ? (
+                  <span className="raid-tag-enrage">🛡️ 阶段无敌</span>
+                ) : boss.bossPhase === 2 ? (
+                  <span className="raid-tag-enrage">三阶狂暴</span>
+                ) : boss.bossPhase === 1 ? (
+                  <span className="raid-tag-enrage">二阶护盾</span>
+                ) : null}
               </div>
               <div className="raid-boss-meta">
                 <span>甲 {boss.armor}</span>
@@ -88,11 +94,33 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab, o
               </div>
             </div>
 
-            {/* HP + Overlaid Shield Bar */}
-            <div className="raid-hp-track">
+            {/* HP + Overlaid Shield Bar + 66% / 33% Phase-Gate Notches */}
+            <div className="raid-hp-track" style={{ position: 'relative' }}>
               <div
                 className="raid-hp-fill"
                 style={{ width: `${Math.max(0, Math.min(100, (boss.hp / Math.max(1, boss.maxHp)) * 100))}%` }}
+              />
+              <div
+                style={{
+                  position: 'absolute',
+                  left: '33%',
+                  top: 0,
+                  bottom: 0,
+                  width: 2,
+                  background: 'rgba(254, 240, 138, 0.72)',
+                  pointerEvents: 'none',
+                }}
+              />
+              <div
+                style={{
+                  position: 'absolute',
+                  left: '66%',
+                  top: 0,
+                  bottom: 0,
+                  width: 2,
+                  background: 'rgba(254, 240, 138, 0.72)',
+                  pointerEvents: 'none',
+                }}
               />
               {boss.barrierHp > 0 && boss.maxBarrierHp > 0 && (
                 <div

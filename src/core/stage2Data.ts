@@ -103,7 +103,9 @@ export const AMP_TECH_CONFIGS: ReadonlyArray<AmpTechConfig> = [
 
 export function getAmpTechCost(key: AmpTechKey, nextLv: number): number {
   const cfg = AMP_TECH_CONFIGS.find((c) => c.key === key)!;
-  return cfg.baseCost + (nextLv - 1) * cfg.stepCost;
+  const linear = cfg.baseCost + (nextLv - 1) * cfg.stepCost;
+  if (nextLv <= 6) return linear;
+  return Math.round(linear * Math.pow(1.22, nextLv - 6));
 }
 
 export interface TianShuSkillConfig {
@@ -271,9 +273,9 @@ export function getEquipStats(kind: EquipKind, tierIndex: number): EquipStatBonu
 
   switch (kind) {
     case 'orb_verdant':
-      // Exact GDD: N 绿荫宝珠 = +1 秒木
-      out.secWood = 1 * fm;
-      out.woodPerHit = tierIndex >= 2 ? 0.5 * Math.pow(1.6, tierIndex - 2) : 0;
+      // Verdant Orb: scaling wood/sec + wood-on-hit bonus from N all the way to Saint!
+      out.secWood = 2 * fm;
+      out.woodPerHit = Math.max(1, Math.round(1.2 * Math.pow(1.65, tierIndex)));
       break;
     case 'ring_str':
       out.flatStr = 320 * fm;
@@ -438,7 +440,7 @@ export const BOSS_PERK_POOL: ReadonlyArray<BossPerkDef> = [
     tag: '金猪产木',
     color: '#86efac',
     borderColor: '#22c55e',
-    desc: '金猪充能速度加快 35%，且攻击金猪每次命中额外掉落 +3 木材！',
+    desc: '金猪充能速度加快 35%，且攻击金猪额外窃取 +50% 木材（至少+6木/击）！',
   },
   {
     id: 'aegis_wrath',

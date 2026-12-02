@@ -44,17 +44,18 @@ export function getAuraUpgradeCost(nextLevel: number): { gold: number; wood: num
 }
 
 // ============================================================
-// Module 3: Thief Evolution Formula (Lv.1 = 200木 + 2万金, smooth scaling Lv.2+)
+// Module 3: Thief Evolution Formula (Calibrated 0 -> 51 Curve!)
+// Target milestones for an active player: W5 ~4-6阶, W10 ~10-13阶,
+// W20 ~22-26阶, W30 ~35-40阶, W37-40 -> 48-51阶 满阶【出神入化】!
 // ============================================================
 export function getEvoCost(nextLevel: number): { wood: number; gold: number } {
   const n = Math.max(1, Math.min(THIEF_MAX_EVO, nextLevel));
   if (n === 1) {
-    return { wood: 200, gold: 20_000 };
+    return { wood: 180, gold: 18_000 };
   }
-  return {
-    wood: 200 * n * n,
-    gold: 35_000 * n * n,
-  };
+  const wood = Math.round(625 * Math.pow(n, 1.86) * Math.pow(1.018, n - 1));
+  const gold = Math.round(28_000 * Math.pow(n, 1.58) * Math.pow(1.098, n - 1));
+  return { wood, gold };
 }
 
 export function getEvoStealMult(evoLevel: number): number {
@@ -72,11 +73,12 @@ export function getAttackTechCost(tier: AttackTechTier, nextLevel: number): numb
       return BASIC_ATK_EARLY_COSTS[nextLevel - 1];
     }
     const linear = 48_000 + (nextLevel - 10) * cfg.stepCost;
-    return nextLevel >= cfg.cliffLevel ? linear * 4 : linear;
+    if (nextLevel < cfg.cliffLevel) return linear;
+    return Math.round(linear * 4 * Math.pow(1.14, nextLevel - cfg.cliffLevel));
   }
   const linear = cfg.baseCost + (nextLevel - 1) * cfg.stepCost;
   if (nextLevel >= cfg.cliffLevel) {
-    return linear * 4;
+    return Math.round(linear * 4 * Math.pow(1.14, nextLevel - cfg.cliffLevel));
   }
   return linear;
 }
@@ -109,7 +111,8 @@ export function getGrowthTechCost(nextLevel: number): number {
   if (lv <= GROWTH_TECH_EARLY_COSTS.length) {
     return GROWTH_TECH_EARLY_COSTS[lv - 1];
   }
-  return 4_200_000 + (lv - (GROWTH_TECH_EARLY_COSTS.length + 1)) * 3_300_000;
+  const linear = 4_200_000 + (lv - (GROWTH_TECH_EARLY_COSTS.length + 1)) * 3_300_000;
+  return Math.round(linear * Math.pow(1.2, lv - (GROWTH_TECH_EARLY_COSTS.length + 1)));
 }
 
 // ============================================================
@@ -149,6 +152,21 @@ export function getGoldMineConfig(level: number) {
 export function getArmorReduction(armor: number): number {
   if (armor <= 0) return 0;
   return (0.06 * armor) / (1 + 0.06 * armor);
+}
+
+// ============================================================
+// Abyssal Magic/Wave Toughness (深渊魔抗/韧性) from Wave 10 onward
+// Smoothly mitigates armor-ignoring AGI/INT Waves, TianShu, Blade Storm & Thunder
+// so late-game creeps aren't trivially 1-shot!
+// ============================================================
+export function getWaveDamageMitigation(wave: number): number {
+  if (wave < 10) return 0;
+  const t = Math.min(1, (wave - 10) / 30);
+  // Smooth Abyssal Toughness ramp against armor-ignoring Waves/TianShu/Perks:
+  // W10: 36% -> W15: 53% -> W20: 66% -> W30: 78% -> W40: 84% (Endless caps at 90%)
+  const base = 0.36 + (1 - Math.pow(1 - t, 1.7)) * 0.48;
+  const endlessExtra = wave > 40 ? Math.min(0.06, (wave - 40) * 0.0012) : 0;
+  return Math.min(0.9, base + endlessExtra);
 }
 
 // ============================================================
@@ -422,8 +440,12 @@ export function computeDerivedStats(state: GameState): DerivedStats {
 
   // Passive rates
   const passiveGoldPerSec = 5 + thief.evoLevel * 12 + affixGoldPerSec + archiveHook.bonusGoldPerSec;
+  const resWoodPerSec =
+    resTech.woodPerSec * (5 + thief.evoLevel * 1.5 + state.wave * 1.2);
+  const highShopWoodPerSec =
+    highShop.woodPerSecLv * (3 + state.wave * 1.2);
   const rawWoodPerSec =
-    resTech.woodPerSec * 5 + highShop.woodPerSecLv * 0.2 + eqSecWood + archiveHook.bonusWoodPerSec;
+    resWoodPerSec + highShopWoodPerSec + eqSecWood + archiveHook.bonusWoodPerSec;
   const passiveWoodPerSec = rawWoodPerSec * (1 + woodBonusPct);
   const passiveKillsPerSec =
     highShop.killPerSecLv * 0.1 + luckySecKills + archiveHook.bonusKillsPerSec;
@@ -438,9 +460,13 @@ export function computeDerivedStats(state: GameState): DerivedStats {
   const killIntGain =
     attrTech.killInt * 2.55 + affixIntPerKill + luckyKillStats + archiveHook.bonusKillAllStats;
 
-  // Wood on hit
-  const woodPerHit =
-    (thief.evoLevel >= 1 ? 0.25 : 0) + eqWoodPerHit + sacredWoodPerHit + archiveHook.bonusWoodPerHit;
+  // Wood-on-Hit (普攻窃木): from 1阶 onward, floor(evoLevel * 1.5 + verdOrbBonus) + archive
+  const verdOrbBonus = eqWoodPerHit + sacredWoodPerHit;
+  const baseEvoWoodPerHit =
+    thief.evoLevel >= 1
+      ? Math.floor(thief.evoLevel * 1.5 + verdOrbBonus)
+      : Math.floor(verdOrbBonus);
+  const woodPerHit = baseEvoWoodPerHit + archiveHook.bonusWoodPerHit;
 
   // Gold Steal Formula (Exact GDD — completely unaffected by basicAtkDmgMult!):
   const buffMult = roguelike.goldBuffTimer > 0 ? roguelike.goldBuffMult : 1;

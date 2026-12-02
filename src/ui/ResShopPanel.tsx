@@ -106,7 +106,7 @@ export const ResShopPanel: React.FC<Props> = ({ engine }) => {
             </span>
           </div>
           <div className="card-title" style={{ color: '#bbf7d0' }}>每秒木材 (Q)</div>
-          <div className="card-desc">每秒木材 +0.2</div>
+          <div className="card-desc">秒木 +3起(随波次成长)</div>
           <span
             className={`cost-pill ${canBuyWoodShop ? 'wood' : 'insufficient'}`}
             style={{ width: 'fit-content', marginTop: 'auto' }}
