@@ -65,6 +65,9 @@ export const App: React.FC = () => {
   if (!rendererRef.current) rendererRef.current = new BattlefieldRenderer();
 
   const engine = engineRef.current;
+  if (import.meta.env.DEV) {
+    (window as unknown as { __thiefEngine?: GameEngine }).__thiefEngine = engine;
+  }
   const renderer = rendererRef.current;
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);

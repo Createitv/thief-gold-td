@@ -101,9 +101,21 @@ export type SpriteKey =
   | 'boss_overlord'
   | 'beast_mammoth'
   | 'tower_frost'
+  | 'tower_frost_t2'
+  | 'tower_frost_t3'
   | 'tower_tesla'
+  | 'tower_tesla_t2'
+  | 'tower_tesla_t3'
   | 'tower_cannon'
+  | 'tower_cannon_t2'
+  | 'tower_cannon_t3'
   | 'gold_pig'
+  | 'gold_pig_armored'
+  | 'gold_pig_divine'
+  | 'chal_lich_king'
+  | 'chal_void_reaver'
+  | 'chal_inferno_titan'
+  | 'chal_bone_wyrm'
   | 'gold_mine'
   | 'arrow_tower'
   | 'creep_gnoll';
@@ -210,6 +222,13 @@ export interface Enemy {
   rewardCrystals: number;
   rewardStatType?: 'str' | 'agi' | 'int' | 'all';
   rewardStatAmount?: number;
+  rewardAbyssScore?: number;
+  rewardEquipBoxChance?: number;
+  challengeEpoch?: number;
+  challengeHueShift?: number;
+  eliteTraitKind?: 'shield_pulse' | 'haste_burst' | 'barrier_start' | 'abyss_fury';
+  eliteTraitTimer?: number;
+  pigEpochTier?: 1 | 2 | 3;
   isChallenge: boolean;
   goldStealMult: number; // 1 normal, 30 gold_pig
   phantomBeastId?: PhantomBeastId;
@@ -296,6 +315,7 @@ export interface Projectile {
   stunDuration: number;
   color: string;
   stealScale?: number; // 1.0 normal, 0.65 for 暗金影分身 synchronized coins
+  towerLevel?: number; // 1..10 for visually evolved tower projectiles
 }
 
 export interface FloatingText {

@@ -1,12 +1,19 @@
 import React from 'react';
 import {
+  computeEliteCrystalReward,
+  getChallengeEpoch,
+  getChallengeEpochEntry,
+  getGoldenPigEvolution,
+  getNextChallengeEpoch,
+} from '../core/challengeEpochs';
+import {
   CHALLENGE_META,
   GOLD_PIG_MAX_CHARGES,
   ROW1_CHALLENGES,
   ROW2_CHALLENGES,
 } from '../core/constants';
 import type { GameEngine } from '../core/engine';
-import { formatTime } from '../core/format';
+import { formatNumber, formatTime } from '../core/format';
 import { metaStore } from '../core/metaStore';
 import { PHANTOM_BEASTS } from '../core/stage2Data';
 import type { ChallengeKey } from '../core/types';
@@ -16,28 +23,24 @@ interface Props {
   engine: GameEngine;
 }
 
-const CHALLENGE_ICON: Record<ChallengeKey, string> = {
-  gold: 'gold',
-  wood: 'wood',
-  kill: 'kills',
-  pop: 'pop',
-  ogre: 'boss_demon',
-  warlock: 'arcane_wand',
-  dreadlord: 'gale_blade',
-  ghoul: 'beast_mammoth',
-};
-
 export const ChallengePanel: React.FC<Props> = ({ engine }) => {
   const { state, derived } = engine;
   const { challenges } = state;
-  const crystalMult = state.difficulty >= 6 ? 2.5 : 1.5;
+  const waveRef = Math.max(1, state.wave);
+  const epoch = getChallengeEpoch(waveRef);
+  const nextEpochInfo = getNextChallengeEpoch(waveRef);
+  const pigEvo = getGoldenPigEvolution(waveRef);
 
   const renderChallengeCard = (key: ChallengeKey) => {
     const meta = CHALLENGE_META[key];
+    const entry = getChallengeEpochEntry(key, waveRef);
     const cd = challenges.cooldowns[key];
     const popFull = key === 'pop' && state.popTotalEarned >= state.maxPop;
     const ready = cd <= 0 && !popFull;
-    const crystalAmt = Math.round(meta.crystalsBase * crystalMult) + state.archiveHook.crystalBonus;
+    const crystalAmt =
+      meta.row === 2
+        ? computeEliteCrystalReward(meta.crystalsBase, waveRef, state.difficulty, state.archiveHook.crystalBonus)
+        : 0;
 
     return (
       <button
@@ -45,16 +48,78 @@ export const ChallengePanel: React.FC<Props> = ({ engine }) => {
         type="button"
         className={`df-card clickable ${ready ? 'affordable' : 'disabled'}`}
         onClick={() => engine.triggerChallenge(key)}
-        style={{ alignItems: 'center', textAlign: 'center' }}
+        style={{
+          alignItems: 'center',
+          textAlign: 'center',
+          borderColor: ready ? `${entry.themeColor}88` : undefined,
+        }}
       >
-        <GameIcon name={CHALLENGE_ICON[key]} size="var(--icon-lg)" />
-        <div className="card-title">{meta.name}</div>
-        <div className="card-desc" style={{ color: meta.row === 2 ? '#e9d5ff' : '#e2e8f0' }}>
-          {meta.shortDesc}
+        <div
+          style={{
+            width: 44,
+            height: 44,
+            borderRadius: 8,
+            border: `1.5px solid ${entry.themeColor}aa`,
+            background: 'radial-gradient(circle, rgba(35, 32, 58, 0.92), rgba(10, 11, 20, 0.96))',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            overflow: 'hidden',
+          }}
+        >
+          <div
+            style={{
+              filter: entry.hueShift ? `hue-rotate(${entry.hueShift}deg) saturate(112%)` : undefined,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <GameIcon name={entry.sprite} size={40} />
+          </div>
         </div>
-        {meta.row === 2 && (
-          <span className="cost-pill crystal">+{crystalAmt}水晶</span>
+
+        <div className="card-title" style={{ color: meta.row === 2 ? entry.accentColor : '#f8fafc', fontSize: 'var(--fs-sm)' }}>
+          {entry.name}
+        </div>
+        <div className="card-desc" style={{ color: meta.row === 2 ? '#e9d5ff' : '#cbd5e1', fontSize: 'var(--fs-xs)' }}>
+          {entry.shortDesc}
+        </div>
+
+        {entry.traitTag && (
+          <span
+            className="badge-mini"
+            style={{
+              background: 'rgba(88, 28, 135, 0.65)',
+              color: '#f5d0fe',
+              border: `1px solid ${entry.themeColor}88`,
+              fontSize: 10,
+            }}
+          >
+            {entry.traitTag}
+          </span>
         )}
+
+        {meta.row === 2 && (
+          <span className="cost-pill crystal">
+            +{formatNumber(crystalAmt)}水晶{epoch.equipDropChance > 0 ? ' · 装备箱' : ''}
+          </span>
+        )}
+
+        {epoch.abyssScoreBonus > 0 && (
+          <span
+            className="badge-mini"
+            style={{
+              background: 'rgba(136, 19, 55, 0.72)',
+              color: '#fda4af',
+              border: '1px solid #fb7185',
+              fontSize: 10,
+            }}
+          >
+            +深渊积分
+          </span>
+        )}
+
         <span
           className={`cost-pill ${popFull ? 'cyan' : ready ? 'wood' : 'insufficient'}`}
           style={{ marginTop: 'auto' }}
@@ -69,6 +134,52 @@ export const ChallengePanel: React.FC<Props> = ({ engine }) => {
 
   return (
     <div className="panel-stack">
+      {/* 🔥 Wave-Driven 5-Epoch Challenge Evolution Header Card */}
+      <div
+        className="df-card"
+        style={{
+          borderColor: epoch.borderColor,
+          background: epoch.bgGradient,
+          padding: '8px 10px',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <span
+              className="badge-mini"
+              style={{
+                background: 'rgba(10, 10, 22, 0.88)',
+                color: epoch.themeColor,
+                border: `1.5px solid ${epoch.themeColor}`,
+                fontWeight: 900,
+              }}
+            >
+              纪元 {epoch.roman}
+            </span>
+            <span style={{ fontSize: 'var(--fs-md)', fontWeight: 900, color: epoch.themeColor }}>
+              {epoch.title}（{epoch.waveRangeText}）
+            </span>
+          </div>
+
+          <span
+            className="badge-mini"
+            style={{
+              background: 'rgba(15, 23, 42, 0.85)',
+              color: nextEpochInfo ? '#bae6fd' : '#fda4af',
+              border: `1px solid ${nextEpochInfo ? '#38bdf8' : '#fb7185'}`,
+            }}
+          >
+            {nextEpochInfo
+              ? `距下一纪元【${nextEpochInfo.next.title}】还差 ${nextEpochInfo.wavesLeft} 波`
+              : '🌌 已达终极深渊纪元'}
+          </span>
+        </div>
+
+        <div className="card-desc" style={{ color: '#f1f5f9', marginTop: 4 }}>
+          当前纪元加成：<b style={{ color: epoch.themeColor }}>{epoch.summaryTag}</b>
+        </div>
+      </div>
+
       {/* Central Archive Plaza: Phantom Beast Summon Bar (unlocked after Wave 40!) */}
       {state.phase === 'plaza' && (
         <div
@@ -126,38 +237,64 @@ export const ChallengePanel: React.FC<Props> = ({ engine }) => {
         </div>
       )}
 
-      {/* Row 1: Basic Resource Challenges */}
+      {/* Row 1: Basic Resource Challenges (Dynamic per Epoch!) */}
       <div className="section-label">
-        <span>第1排 · 基础资源挑战（自动挑战1）</span>
+        <span>第1排 · 纪元{epoch.roman}基础悬赏（自动挑战1）</span>
         <span style={{ color: '#93c5fd' }}>
-          已获人口 {state.popTotalEarned}/{state.maxPop}
+          已获人口 {state.popTotalEarned}/{state.maxPop} · 金木×{epoch.row1ResMult}
         </span>
       </div>
       <div className="grid-4">{ROW1_CHALLENGES.map(renderChallengeCard)}</div>
 
-      {/* Row 2: Elite Challenges */}
+      {/* Row 2: Elite Challenges (Dynamic per Epoch!) */}
       <div className="section-label">
-        <span>第2排 · 高阶精英挑战（稳定掉落天书水晶）</span>
+        <span>第2排 · 纪元{epoch.roman}精英领主（稳定掉天书水晶）</span>
         <span style={{ color: '#e9d5ff' }}>
-          {state.archiveHook.hasCrystalWand ? '✦水晶法杖+35' : '击杀掉水晶'}
+          {epoch.equipDropChance > 0
+            ? `✨ ${Math.round(epoch.equipDropChance * 100)}%掉高阶装备箱!`
+            : state.archiveHook.hasCrystalWand
+            ? '✦水晶法杖+35'
+            : '随波进化形态与爆率'}
         </span>
       </div>
       <div className="grid-4">{ROW2_CHALLENGES.map(renderChallengeCard)}</div>
 
-      {/* Row 3: Golden Pig (Z) + Auto 1 + Auto 2 + Info */}
+      {/* Row 3: Evolved Golden Pig (Z) + Auto 1 + Auto 2 + Info */}
       <div className="section-label">
-        <span>第3排 · 核心爆发与自动化开关</span>
+        <span>第3排 · 进化金猪爆发与自动化开关</span>
+        <span style={{ color: pigEvo.badgeColor }}>当前形态：{pigEvo.name} ({derived.pigStealMult}×)</span>
       </div>
       <div className="grid-4">
         <button
           type="button"
           className={`df-card clickable pig-card ${pigReady ? '' : 'disabled'}`}
           onClick={() => engine.triggerGoldPig()}
-          style={{ alignItems: 'center', textAlign: 'center' }}
+          style={{
+            alignItems: 'center',
+            textAlign: 'center',
+            borderColor: pigReady ? pigEvo.haloColor : undefined,
+          }}
         >
-          <GameIcon name="gold_pig" size="var(--icon-lg)" />
-          <div className="card-title" style={{ color: '#fef08a' }}>金猪挑战 (Z)</div>
-          <div className="card-desc" style={{ color: '#fde68a' }}>30秒无敌 · {derived.pigStealMult}倍金</div>
+          <div
+            style={{
+              width: 48,
+              height: 48,
+              borderRadius: 9,
+              border: `1.5px solid ${pigEvo.haloColor}`,
+              background: 'radial-gradient(circle, rgba(120, 53, 15, 0.52), rgba(14, 12, 24, 0.95))',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <GameIcon name={pigEvo.sprite} size={44} />
+          </div>
+          <div className="card-title" style={{ color: pigEvo.badgeColor, fontSize: 'var(--fs-sm)' }}>
+            {pigEvo.name} (Z)
+          </div>
+          <div className="card-desc" style={{ color: '#fde68a', fontSize: 'var(--fs-xs)' }}>
+            {derived.pigStealMult}倍金 · {pigEvo.bonusDropTag}
+          </div>
           <span
             className="badge-mini"
             style={{
@@ -167,7 +304,7 @@ export const ChallengePanel: React.FC<Props> = ({ engine }) => {
           >
             次数 {challenges.pigCharges}/{GOLD_PIG_MAX_CHARGES}
           </span>
-          <div className="card-sub" style={{ color: '#fcd34d', fontWeight: 700 }}>
+          <div className="card-sub" style={{ color: '#fcd34d', fontWeight: 700, fontSize: 10 }}>
             {challenges.pigCharges >= GOLD_PIG_MAX_CHARGES
               ? '已存满3次'
               : `充能 ${formatTime(challenges.pigRechargeTimer)}`}
@@ -228,13 +365,21 @@ export const ChallengePanel: React.FC<Props> = ({ engine }) => {
           }}
         >
           <GameIcon name="stomp" size="var(--icon-md)" />
-          <div className="card-title" style={{ color: '#fde047' }}>三猪爆发</div>
-          <div className="card-desc">
-            存满3只金猪
-            <br />
-            重Roll3倍金币
-            <br />
-            攒1000兆点圣!
+          <div className="card-title" style={{ color: '#fde047' }}>金猪进化</div>
+          <div className="card-desc" style={{ fontSize: 'var(--fs-xs)' }}>
+            {pigEvo.nextHint ? (
+              <>
+                {pigEvo.nextHint}
+                <br />
+                <span style={{ color: '#93c5fd' }}>高阶金猪受击额外爆木/水晶!</span>
+              </>
+            ) : (
+              <>
+                已觉醒终极天猪皇!
+                <br />
+                120×偷金+爆木+水晶+深渊分!
+              </>
+            )}
           </div>
         </div>
       </div>

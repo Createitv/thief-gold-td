@@ -11,6 +11,12 @@ import {
 } from '../core/constants';
 import type { GameEngine } from '../core/engine';
 import { formatExactCost, formatNumber } from '../core/format';
+import {
+  getGateAegisAppearance,
+  getMineAppearance,
+  getNextTowerAppearance,
+  getTowerAppearance,
+} from '../core/towerAppearance';
 import type { BottomTab } from '../core/types';
 import { GameIcon } from './GameIcon';
 import type { TechSubTab } from './TechHubPanel';
@@ -27,16 +33,21 @@ export const DefensePanel: React.FC<Props> = ({ engine, onQuickJump }) => {
   const curMine = GOLD_MINE_LEVELS[mine.level - 1];
   const nextMine = mine.level < GOLD_MINE_LEVELS.length ? GOLD_MINE_LEVELS[mine.level] : null;
   const canUpgradeMine = nextMine !== null && state.gold >= nextMine.cost;
+  const mineApp = getMineAppearance(mine.level);
+  const nextMineApp = nextMine ? getMineAppearance(nextMine.level) : null;
 
   const aegisReady = gateAegis.cooldown <= 0;
   const nextAegisCost =
     gateAegis.level < MAX_GATE_AEGIS_LV ? GATE_AEGIS_UPGRADE_COSTS[gateAegis.level] : null;
   const canUpgradeAegis = nextAegisCost !== null && state.gold >= nextAegisCost;
   const aegisStun = (1.5 + (gateAegis.level - 1) * 0.3).toFixed(1);
+  const gateApp = getGateAegisAppearance(gateAegis.level);
+  const nextGateApp =
+    gateAegis.level < MAX_GATE_AEGIS_LV ? getGateAegisAppearance(gateAegis.level + 1) : null;
 
   return (
     <div className="panel-stack">
-      {/* 🏰 Gate Aegis (基地守门圣盾) — Last-Second Clutch Base Defense! */}
+      {/* 🏰 Gate Aegis (基地守门圣盾 · Lv.1..5 外观进化) */}
       <div
         className="df-card"
         style={{
@@ -52,7 +63,7 @@ export const DefensePanel: React.FC<Props> = ({ engine, onQuickJump }) => {
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
           <span style={{ fontSize: 'var(--fs-lg)', fontWeight: 900, color: '#fef08a' }}>
-            🏰 基地守门圣盾 · Lv.{gateAegis.level}/{MAX_GATE_AEGIS_LV}
+            🏰 Lv.{gateAegis.level}/{MAX_GATE_AEGIS_LV} {gateApp.stageName}
           </span>
           <span
             className="badge-mini"
@@ -68,7 +79,12 @@ export const DefensePanel: React.FC<Props> = ({ engine, onQuickJump }) => {
 
         <div className="card-desc">
           将大门前敌军<b style={{ color: '#fef08a' }}>击退回推 15% 路程</b>并眩晕{' '}
-          <b style={{ color: '#7dd3fc' }}>{aegisStun}s</b> + 2.5× 破盾圣光伤害！（也可直接点击画布【基地大门】释放）
+          <b style={{ color: '#7dd3fc' }}>{aegisStun}s</b> + 2.5× 破盾圣光伤害！
+          {nextGateApp && (
+            <span style={{ color: '#fde68a', marginLeft: 6 }}>
+              · 下一级外观：<b>Lv.{nextGateApp.level} {nextGateApp.stageName}</b>
+            </span>
+          )}
         </div>
 
         <div className="grid-3" style={{ marginTop: 4 }}>
@@ -102,42 +118,110 @@ export const DefensePanel: React.FC<Props> = ({ engine, onQuickJump }) => {
         </div>
       </div>
 
-      {/* 2 Guard Towers with 3 Tactical Specializations */}
+      {/* 2 Guard Towers with 3 Tactical Specializations & Lv.1..10 Visual Evolution */}
       <div className="section-label">
-        <span>2 座战术防御塔 · 3 大专精随时免费切换</span>
-        <span style={{ color: '#7dd3fc' }}>❄️减速 / 💥3×破盾碎甲 / ⚡5链闪电</span>
+        <span>2 座战术神塔 · 10级三阶外观蜕变</span>
+        <span style={{ color: '#fde047' }}>Lv.1-3哨塔 → Lv.4-6宗师 → Lv.7-10神塔</span>
       </div>
 
       <div className="grid-2">
         {towers.map((tower) => {
           const curSpec =
             TOWER_SPEC_CONFIGS.find((s) => s.id === tower.spec) ?? TOWER_SPEC_CONFIGS[0];
+          const app = getTowerAppearance(tower.spec, tower.level);
+          const nextApp = getNextTowerAppearance(tower.spec, tower.level);
           const nextLvCost = tower.level < MAX_TOWER_LV ? TOWER_UPGRADE_COSTS[tower.level] : null;
           const canLvUp = nextLvCost !== null && state.gold >= nextLvCost;
           const canFrost = !tower.hasFrostAura && state.gold >= TOWER_FROST_AURA_COST;
           const canStorm = !tower.hasStormBolt && state.gold >= TOWER_STORM_BOLT_COST;
+          const isTierBreakNext = nextApp !== null && nextApp.tier > app.tier;
+
+          const tierBadgeStyle: React.CSSProperties =
+            app.tier === 3
+              ? { background: 'rgba(133, 77, 14, 0.72)', color: '#fef08a', border: '1px solid #facc15' }
+              : app.tier === 2
+              ? { background: 'rgba(12, 74, 110, 0.65)', color: '#bae6fd', border: '1px solid #38bdf8' }
+              : { background: 'rgba(30, 41, 59, 0.85)', color: '#cbd5e1', border: '1px solid #64748b' };
 
           return (
             <div
               key={tower.id}
               className="df-card"
-              style={{ borderColor: `${curSpec.borderColor}88` }}
+              style={{
+                borderColor: app.tier === 3 ? '#facc15cc' : `${curSpec.borderColor}99`,
+                background:
+                  app.tier === 3
+                    ? 'linear-gradient(155deg, rgba(66, 32, 6, 0.42) 0%, rgba(16, 15, 30, 0.96) 100%)'
+                    : undefined,
+              }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ fontSize: 'calc(22px * var(--ui-scale))' }}>{curSpec.emoji}</span>
-                  <div>
-                    <div className="card-title" style={{ color: curSpec.color }}>
-                      {tower.name} · {curSpec.shortName}
-                    </div>
-                    <div className="card-sub">
-                      等级 Lv.{tower.level}/{MAX_TOWER_LV} · 射程 {tower.range + (tower.level - 1) * 10}
-                    </div>
+              {/* Live Illustrated Tower Portrait + Stage Nameplate */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div
+                  style={{
+                    width: 60,
+                    height: 60,
+                    borderRadius: 10,
+                    border: `2px solid ${app.tier === 3 ? '#facc15' : app.primaryColor}`,
+                    background: 'radial-gradient(circle at 50% 45%, rgba(45, 52, 82, 0.92), rgba(10, 12, 22, 0.96))',
+                    boxShadow: `0 0 ${app.tier >= 3 ? 14 : 8}px ${app.glowColor}55`,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                    position: 'relative',
+                    overflow: 'hidden',
+                  }}
+                >
+                  <div
+                    style={{
+                      filter:
+                        app.hueDeg !== 0 || app.saturatePct !== 100
+                          ? `hue-rotate(${app.hueDeg}deg) saturate(${app.saturatePct}%) brightness(${app.brightnessPct}%)`
+                          : undefined,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <GameIcon name={app.spriteKey} size={54} />
                   </div>
+                </div>
+
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                    <span className="card-title" style={{ color: app.tier === 3 ? '#fef08a' : curSpec.color }}>
+                      {tower.name} · {app.stageName}
+                    </span>
+                    <span className="badge-mini" style={tierBadgeStyle}>
+                      {app.tierLabel}
+                    </span>
+                  </div>
+                  <div className="card-sub" style={{ marginTop: 2 }}>
+                    Lv.{tower.level}/{MAX_TOWER_LV} · 射程 {Math.min(240, tower.range + (tower.level - 1) * 4)} · 底座{app.orbitCount}浮星
+                  </div>
+                  {nextApp ? (
+                    <div
+                      style={{
+                        fontSize: 'var(--fs-xs)',
+                        color: isTierBreakNext ? '#fef08a' : '#93c5fd',
+                        fontWeight: isTierBreakNext ? 800 : 600,
+                        marginTop: 2,
+                      }}
+                    >
+                      {isTierBreakNext
+                        ? `✨ 下一级蜕变：Lv.${nextApp.level} ${nextApp.stageName}（${nextApp.tierLabel}新模型!）`
+                        : `下一级外观：Lv.${nextApp.level} ${nextApp.stageName}`}
+                    </div>
+                  ) : (
+                    <div style={{ fontSize: 'var(--fs-xs)', color: '#fef08a', fontWeight: 800, marginTop: 2 }}>
+                      👑 已觉醒终极满阶神塔外观！
+                    </div>
+                  )}
                 </div>
               </div>
 
-              <div className="card-desc" style={{ color: '#e2e8f0', minHeight: 34 }}>
+              <div className="card-desc" style={{ color: '#e2e8f0', minHeight: 30 }}>
                 {curSpec.desc}
               </div>
 
@@ -165,17 +249,22 @@ export const DefensePanel: React.FC<Props> = ({ engine, onQuickJump }) => {
                 })}
               </div>
 
-              {/* Tower Power Upgrade Lv.1 -> Lv.10 */}
+              {/* Tower Power & Appearance Upgrade Lv.1 -> Lv.10 */}
               <button
                 type="button"
                 className={`df-btn ${canLvUp ? 'df-btn-primary' : ''}`}
                 disabled={!canLvUp}
                 onClick={() => engine.upgradeTowerLevel(tower.id)}
-                style={{ width: '100%' }}
+                style={{
+                  width: '100%',
+                  borderColor: isTierBreakNext && canLvUp ? '#fef08a' : undefined,
+                }}
               >
                 {nextLvCost !== null
-                  ? `⬆ 强化塔身 Lv.${tower.level + 1} (+35%伤/+8%速) · ${formatExactCost(nextLvCost)}`
-                  : '塔身已满级 Lv.10'}
+                  ? isTierBreakNext
+                    ? `✨ 突破${nextApp?.tierLabel} Lv.${tower.level + 1} · ${formatExactCost(nextLvCost)}`
+                    : `⬆ 强化塔身 Lv.${tower.level + 1} (+35%伤/+8%速) · ${formatExactCost(nextLvCost)}`
+                  : '👑 塔身已满级 Lv.10'}
               </button>
 
               {/* Classic Late-Game Master Skills */}
@@ -187,7 +276,7 @@ export const DefensePanel: React.FC<Props> = ({ engine, onQuickJump }) => {
                   onClick={() => engine.buyTowerSkill(tower.id, 'frost')}
                   style={{ fontSize: 'var(--fs-xs)', padding: '5px 6px' }}
                 >
-                  {tower.hasFrostAura ? '❄光环已习得' : '❄减速环·200万'}
+                  {tower.hasFrostAura ? '❄减速环已激活' : '❄减速环·200万'}
                 </button>
                 <button
                   type="button"
@@ -196,7 +285,7 @@ export const DefensePanel: React.FC<Props> = ({ engine, onQuickJump }) => {
                   onClick={() => engine.buyTowerSkill(tower.id, 'storm')}
                   style={{ fontSize: 'var(--fs-xs)', padding: '5px 6px' }}
                 >
-                  {tower.hasStormBolt ? '⚡风暴锤已得' : '⚡风暴锤·200万'}
+                  {tower.hasStormBolt ? '⚡风暴锤已环绕' : '⚡风暴锤·200万'}
                 </button>
               </div>
             </div>
@@ -204,21 +293,40 @@ export const DefensePanel: React.FC<Props> = ({ engine, onQuickJump }) => {
         })}
       </div>
 
-      {/* Upgradable Gold Mine */}
+      {/* Upgradable Gold Mine (Lv.1..5 Visual Evolution) */}
       <div className="df-card" style={{ borderColor: 'rgba(250, 204, 21, 0.55)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <GameIcon name="gold_mine" size="var(--icon-xl)" />
+          <div
+            style={{
+              width: 56,
+              height: 56,
+              borderRadius: 10,
+              border: `2px solid ${mine.level >= 4 ? '#fef08a' : '#eab308'}`,
+              background: 'radial-gradient(circle, rgba(120, 53, 15, 0.5), rgba(14, 12, 22, 0.95))',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            <GameIcon name="gold_mine" size={48} />
+          </div>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
               <span style={{ fontSize: 'var(--fs-lg)', fontWeight: 900, color: '#fef08a' }}>
-                可升级金矿 · Lv.{mine.level}/5
+                ⛏ Lv.{mine.level}/5 {mineApp.stageName}
               </span>
               <span className="badge-mini" style={{ background: '#422006', color: '#fde047', border: '1px solid #eab308' }}>
                 偷金率 {curMine.label}
               </span>
             </div>
             <div className="card-desc" style={{ marginTop: 3 }}>
-              无限血量常驻目标 · 当前单刀矿金 <b style={{ color: '#fde047' }}>{formatNumber(derived.goldStealMine)}</b>
+              单刀矿金 <b style={{ color: '#fde047' }}>{formatNumber(derived.goldStealMine)}</b>
+              {nextMineApp && (
+                <span style={{ color: '#93c5fd', marginLeft: 8 }}>
+                  · 下一级外观：<b>Lv.{nextMineApp.level} {nextMineApp.stageName}</b>
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -231,8 +339,8 @@ export const DefensePanel: React.FC<Props> = ({ engine, onQuickJump }) => {
           style={{ marginTop: 4, width: '100%' }}
         >
           {nextMine
-            ? `升级金矿至 Lv.${nextMine.level} (${nextMine.label}) · 消耗 ${formatExactCost(nextMine.cost)} 金币`
-            : '金矿已升至满级 Lv.5 (150%)'}
+            ? `⬆ 升级至 Lv.${nextMine.level} ${nextMineApp?.stageName ?? ''} (${nextMine.label}) · ${formatExactCost(nextMine.cost)}`
+            : '👑 金矿已满级 Lv.5 黄金圣域宝库 (150%)'}
         </button>
       </div>
 

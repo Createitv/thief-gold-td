@@ -62,8 +62,19 @@ import {
   TREASURE_GOBLIN_INTERVAL,
   WAVE_DURATION,
 } from './constants';
+import {
+  computeEliteCrystalReward,
+  getChallengeEpoch,
+  getChallengeEpochEntry,
+  getGoldenPigEvolution,
+} from './challengeEpochs';
 import { getEvoAppearance } from './evoAppearance';
 import { getHeroDef, getHeroFormName } from './heroCatalog';
+import {
+  getGateAegisAppearance,
+  getMineAppearance,
+  getTowerAppearance,
+} from './towerAppearance';
 import { formatNumber } from './format';
 import {
   computeDerivedStats,
@@ -1591,14 +1602,36 @@ export class GameEngine {
 
     const waveDef = getWaveDefinition(state.wave);
     const waveLabel = state.abyss.active ? `无穷 W${state.wave}` : `第${state.wave}波`;
+    const isEpochPromoWave =
+      state.wave === 10 || state.wave === 20 || state.wave === 30 || state.wave === 41;
+    const curEpoch = getChallengeEpoch(state.wave);
+
     state.waveBannerText = activeCalamity
       ? `${waveLabel} · ${activeCalamity.name} ${waveDef.name}`
+      : isEpochPromoWave
+      ? `${waveLabel} · ${curEpoch.fullTitle}`
       : `${waveLabel} · ${waveDef.name} [${waveDef.buff.tag}]`;
     state.waveBannerSub = activeCalamity
       ? activeCalamity.desc
+      : isEpochPromoWave
+      ? curEpoch.promoteBanner
       : `${waveDef.buff.name}：${waveDef.buff.desc}`;
-    state.waveBannerColor = activeCalamity ? activeCalamity.color : waveDef.buff.color;
-    state.waveBannerTimer = activeCalamity ? 5.0 : 3.8;
+    state.waveBannerColor = activeCalamity
+      ? activeCalamity.color
+      : isEpochPromoWave
+      ? curEpoch.themeColor
+      : waveDef.buff.color;
+    state.waveBannerTimer = activeCalamity || isEpochPromoWave ? 5.0 : 3.8;
+
+    if (isEpochPromoWave) {
+      sfx.playEvolution();
+      this.spawnShockwave(state.thief.x, state.thief.y, 165, curEpoch.themeColor);
+      this.showToast(curEpoch.promoteBanner);
+    } else if (state.wave === 15) {
+      this.showToast('🐷 无敌金猪进化为【秘银重甲战猪 · 48×偷金 + 受击溅射木材】！');
+    } else if (state.wave === 30) {
+      this.showToast('🐷 无敌金猪终极进化为【六翼圣辉天猪皇 · 80×偷金 + 爆木材与天书水晶】！');
+    }
 
     if (Number.isFinite(state.maxWaves) && state.wave === state.maxWaves) {
       const finalName = waveDef.bossName ?? '[终极魔王] 灭世深渊领主';
@@ -2844,19 +2877,32 @@ export class GameEngine {
           levelScale;
 
         if (tower.spec === 'tesla_tower') {
-          // ⚡ 雷霆电塔: Instant crackling Chain Lightning jumping across 5 targets!
+          // ⚡ 雷霆电塔: Instant crackling Chain Lightning jumping across 5 targets (6 targets at Tier 3 Lv.7+!)
+          const maxHops = tower.level >= 7 ? 6 : 5;
           const hitSet = new Set<number>();
-          const points: Array<{ x: number; y: number }> = [{ x: tower.x, y: tower.y - 30 }];
+          const points: Array<{ x: number; y: number }> = [{ x: tower.x, y: tower.y - 34 }];
           let current: Enemy | null = best;
-          for (let hop = 0; hop < 5 && current; hop++) {
+          for (let hop = 0; hop < maxHops && current; hop++) {
             hitSet.add(current.id);
             points.push({ x: current.x, y: current.y - 6 });
             this.grantTowerPlunderGold(current.x, current.y);
-            this.applyDamageToEnemy(current, baseTowerDmg, true, false, '#c084fc', 'magic');
-            this.spawnBurstParticles(current.x, current.y, '#d8b4fe', 4);
+            this.applyDamageToEnemy(
+              current,
+              baseTowerDmg,
+              true,
+              false,
+              tower.level >= 7 ? '#fde047' : '#c084fc',
+              'magic'
+            );
+            this.spawnBurstParticles(
+              current.x,
+              current.y,
+              tower.level >= 7 ? '#fef08a' : tower.level >= 4 ? '#7dd3fc' : '#d8b4fe',
+              tower.level >= 7 ? 6 : 4
+            );
 
             let nearest: Enemy | null = null;
-            let bestDist = 210;
+            let bestDist = 210 + (tower.level >= 7 ? 35 : 0);
             for (let i = 0; i < this.enemies.length; i++) {
               const cand = this.enemies[i];
               if (!cand.active || cand.invulnerable || hitSet.has(cand.id)) continue;
@@ -2868,7 +2914,17 @@ export class GameEngine {
             }
             current = nearest;
           }
-          this.spawnLightningChain(points, '#c084fc');
+          if (tower.level >= 7) {
+            // Tier 3 Divine Thunder-God: dual golden-cyan forked lightning arcs!
+            this.spawnLightningChain(points, '#fde047');
+            this.spawnLightningChain(points, '#38bdf8');
+          } else if (tower.level >= 4) {
+            // Tier 2 Twin-Pole Conduit: violet + electric cyan twin arcs!
+            this.spawnLightningChain(points, '#c084fc');
+            this.spawnLightningChain(points, '#60a5fa');
+          } else {
+            this.spawnLightningChain(points, '#c084fc');
+          }
           sfx.playWaveProc('int');
         } else if (tower.spec === 'frost_tower') {
           // ❄️ 寒霜凝滞塔: Fires AoE Ice Shards slowing enemies by 35% for 2.5s!
@@ -2882,10 +2938,11 @@ export class GameEngine {
             isCrit: false,
             ignoresArmor: true,
             damageType: 'magic',
-            speed: 580,
+            speed: 580 + (tower.level >= 7 ? 90 : tower.level >= 4 ? 45 : 0),
             maxLife: 1.0,
             stunDuration: 0,
-            color: '#38bdf8',
+            color: tower.level >= 7 ? '#e0f2fe' : '#38bdf8',
+            towerLevel: tower.level,
           });
         } else {
           // 💥 碎甲重炮塔: Explosive Cannonball (3x dmg to Shields + 30% Armor Shred 4s + Splash!)
@@ -2899,10 +2956,11 @@ export class GameEngine {
             isCrit: false,
             ignoresArmor: true,
             damageType: 'phys',
-            speed: 480,
+            speed: 480 + (tower.level >= 7 ? 80 : tower.level >= 4 ? 40 : 0),
             maxLife: 1.2,
             stunDuration: 0,
-            color: '#fb923c',
+            color: tower.level >= 7 ? '#fde047' : '#fb923c',
+            towerLevel: tower.level,
           });
         }
       }
@@ -3118,6 +3176,11 @@ export class GameEngine {
     if (isPig && this.hasBossPerk('golden_ranch')) {
       const extraPigWood = Math.max(6, Math.floor(derived.woodPerHit * 0.5));
       state.wood += extraPigWood * (1 + derived.woodBonusPct);
+    }
+
+    // Evolved Golden Pig Bonus Splash Drops (W15+ 秘银重甲战猪 -> Wood; W30+ 六翼圣辉天猪皇 -> Wood + Crystals / W41+ Abyss Score!)
+    if (isPig && (enemy.pigEpochTier ?? 1) >= 2) {
+      this.applyEvolvedPigHitBonus(enemy, stealScale);
     }
 
     enemy.hitFlashTimer = 0.045;
@@ -3663,6 +3726,49 @@ export class GameEngine {
       if (enemy.rewardStatType === 'int' || enemy.rewardStatType === 'all') state.thief.baseInt += amt;
     }
 
+    // Epoch V (W41+) Direct Abyss Score Reward from Challenge Overlords!
+    if (enemy.rewardAbyssScore && enemy.rewardAbyssScore > 0) {
+      state.abyss.bloodMoonBonusScore += enemy.rewardAbyssScore;
+      this.spawnFloatingText(
+        enemy.x,
+        enemy.y - 66,
+        `🌌+${formatNumber(enemy.rewardAbyssScore)}深渊分`,
+        '#fb7185',
+        1.14,
+        true,
+        false
+      );
+    }
+
+    // Epoch IV–V Elite Challenge High-Tier Equipment Chest Drop!
+    if (enemy.rewardEquipBoxChance && Math.random() < enemy.rewardEquipBoxChance) {
+      const hasSpace =
+        state.equipment.equipped.some((s) => s === null) ||
+        state.equipment.bag.some((s) => s === null);
+      if (hasSpace) {
+        const def = EQUIP_DEFS[Math.floor(Math.random() * EQUIP_DEFS.length)];
+        const minTier = (enemy.challengeEpoch ?? 4) >= 5 ? 6 : 5; // UR(5) / X(6) / Y(7) / Z(8)
+        const rolledTier = Math.min(8, minTier + Math.floor(Math.random() * 3));
+        const inst = this.createEquip(def.kind, rolledTier);
+        this.receiveNewEquip(inst);
+        const tInfo = EQUIP_TIERS[rolledTier];
+        this.spawnLightPillar(enemy.x, enemy.y, 64, tInfo.border, 'saint');
+        this.spawnFloatingText(
+          enemy.x,
+          enemy.y - 78,
+          `🎁 掉落 [${tInfo.code}] ${def.name}!`,
+          tInfo.color,
+          1.2,
+          true,
+          false
+        );
+        this.showToast(`🎁 精英悬赏爆出高阶装备箱：[${tInfo.code}] ${def.name}！`);
+        if (state.settings.autoMergeEquip) {
+          this.mergeAllEquip(true);
+        }
+      }
+    }
+
     if (derived.killStrGain > 0) state.thief.baseStr += derived.killStrGain;
     if (derived.killAgiGain > 0) state.thief.baseAgi += derived.killAgiGain;
     if (derived.killIntGain > 0) state.thief.baseInt += derived.killIntGain;
@@ -3960,6 +4066,33 @@ export class GameEngine {
               ally.barrierHp = Math.min(ally.maxHp * 0.5, ally.barrierHp + grant);
               ally.maxBarrierHp = Math.max(ally.maxBarrierHp, ally.barrierHp);
             }
+          }
+        }
+      }
+
+      // Epoch II+ Elite Challenge Mini-Boss Combat Traits (mini-shield pulse / haste bursts / abyss fury!)
+      if (e.isChallenge && e.eliteTraitKind && e.stunTimer <= 0 && !e.invulnerable) {
+        e.eliteTraitTimer = (e.eliteTraitTimer ?? 4.0) - dt;
+        if (e.eliteTraitTimer <= 0) {
+          if (e.eliteTraitKind === 'shield_pulse') {
+            e.eliteTraitTimer = 4.6;
+            const grant = Math.round(e.maxHp * 0.16);
+            e.barrierHp = Math.min(e.maxHp * 0.4, e.barrierHp + grant);
+            e.maxBarrierHp = Math.max(e.maxBarrierHp, e.barrierHp);
+            this.spawnShockwave(e.x, e.y, 58, e.themeColor ?? '#38bdf8');
+          } else if (e.eliteTraitKind === 'haste_burst') {
+            e.eliteTraitTimer = 4.2;
+            e.hasteTimer = Math.max(e.hasteTimer, 1.7);
+            this.spawnShockwave(e.x, e.y, 54, e.themeColor ?? '#c084fc');
+          } else if (e.eliteTraitKind === 'abyss_fury') {
+            e.eliteTraitTimer = 4.5;
+            const grant = Math.round(e.maxHp * 0.14);
+            e.barrierHp = Math.min(e.maxHp * 0.42, e.barrierHp + grant);
+            e.maxBarrierHp = Math.max(e.maxBarrierHp, e.barrierHp);
+            e.hasteTimer = Math.max(e.hasteTimer, 1.5);
+            this.spawnShockwave(e.x, e.y, 64, e.themeColor ?? '#f43f5e');
+          } else {
+            e.eliteTraitTimer = 999;
           }
         }
       }
@@ -4540,6 +4673,12 @@ export class GameEngine {
     rewardCrystals: number;
     rewardStatType?: 'str' | 'agi' | 'int' | 'all';
     rewardStatAmount?: number;
+    rewardAbyssScore?: number;
+    rewardEquipBoxChance?: number;
+    challengeEpoch?: number;
+    challengeHueShift?: number;
+    eliteTraitKind?: 'shield_pulse' | 'haste_burst' | 'barrier_start' | 'abyss_fury';
+    pigEpochTier?: 1 | 2 | 3;
     isChallenge: boolean;
     goldStealMult: number;
     phantomBeastId?: PhantomBeastId;
@@ -4597,6 +4736,13 @@ export class GameEngine {
         e.rewardCrystals = cfg.rewardCrystals;
         e.rewardStatType = cfg.rewardStatType;
         e.rewardStatAmount = cfg.rewardStatAmount;
+        e.rewardAbyssScore = cfg.rewardAbyssScore ?? 0;
+        e.rewardEquipBoxChance = cfg.rewardEquipBoxChance ?? 0;
+        e.challengeEpoch = cfg.challengeEpoch ?? 0;
+        e.challengeHueShift = cfg.challengeHueShift ?? 0;
+        e.eliteTraitKind = cfg.eliteTraitKind;
+        e.eliteTraitTimer = cfg.eliteTraitKind ? 3.2 : 0;
+        e.pigEpochTier = cfg.pigEpochTier;
         e.isChallenge = cfg.isChallenge;
         e.goldStealMult = cfg.goldStealMult;
         e.phantomBeastId = cfg.phantomBeastId;
@@ -4670,6 +4816,7 @@ export class GameEngine {
     stunDuration: number;
     color: string;
     stealScale?: number;
+    towerLevel?: number;
   }) {
     for (let i = 0; i < this.projectiles.length; i++) {
       const p = this.projectiles[i];
@@ -4694,6 +4841,7 @@ export class GameEngine {
         p.stunDuration = cfg.stunDuration;
         p.color = cfg.color;
         p.stealScale = cfg.stealScale ?? 1.0;
+        p.towerLevel = cfg.towerLevel ?? 1;
         return;
       }
     }
@@ -5484,6 +5632,9 @@ export class GameEngine {
       if (derived.woodPerHit > 0) {
         state.wood += derived.woodPerHit * (1 + derived.woodBonusPct) * 1.5;
       }
+      if (isPig && (current.pigEpochTier ?? 1) >= 2) {
+        this.applyEvolvedPigHitBonus(current, 1.5);
+      }
       this.spawnFlyingCoin(current.x, current.y - 8, hop === 0);
       this.spawnCoinSparks(current.x, current.y, 5);
       this.spawnSlashArc(current.x, current.y, Math.random() * Math.PI * 2, '#e879f9');
@@ -6169,6 +6320,57 @@ export class GameEngine {
     return true;
   }
 
+  private applyEvolvedPigHitBonus(enemy: Enemy, stealScale: number) {
+    const { state, derived } = this;
+    const pigEvo = getGoldenPigEvolution(Math.max(1, state.wave));
+    if (pigEvo.splashWoodPerHit > 0) {
+      const woodSplash = Math.max(
+        1,
+        Math.round(pigEvo.splashWoodPerHit * (1 + derived.woodBonusPct) * derived.godhoodStealMult * stealScale)
+      );
+      state.wood += woodSplash;
+      if (Math.random() < 0.28) {
+        this.spawnFloatingText(
+          enemy.x + (Math.random() - 0.5) * 34,
+          enemy.y - 44,
+          `🪵+${formatNumber(woodSplash)}木`,
+          '#4ade80',
+          1.0,
+          false,
+          false
+        );
+      }
+    }
+    if (pigEvo.crystalOnHitChance > 0 && Math.random() < pigEvo.crystalOnHitChance) {
+      const crystalGain = Math.max(1, Math.round(pigEvo.crystalOnHitAmt * derived.crystalGainMult * stealScale));
+      state.crystals += crystalGain;
+      this.spawnFloatingText(
+        enemy.x + (Math.random() - 0.5) * 28,
+        enemy.y - 58,
+        `💎+${crystalGain}水晶`,
+        '#e879f9',
+        1.08,
+        true,
+        false
+      );
+    }
+    if (pigEvo.abyssScoreOnHit > 0) {
+      const scoreAdd = Math.max(1, Math.round(pigEvo.abyssScoreOnHit * stealScale));
+      state.abyss.bloodMoonBonusScore += scoreAdd;
+      if (Math.random() < 0.2) {
+        this.spawnFloatingText(
+          enemy.x,
+          enemy.y - 70,
+          `🌌+${scoreAdd}深渊分`,
+          '#fb7185',
+          1.05,
+          false,
+          false
+        );
+      }
+    }
+  }
+
   public triggerChallenge(key: ChallengeKey, silent = false): boolean {
     if (!silent) sfx.unlock();
     const { state } = this;
@@ -6190,22 +6392,23 @@ export class GameEngine {
     state.challenges.cooldowns[key] = meta.cooldown;
 
     const waveRef = Math.max(1, state.wave);
+    const epoch = getChallengeEpoch(waveRef);
+    const epochEntry = getChallengeEpochEntry(key, waveRef);
     const preset = this.getDifficultyPreset();
     const woodClears = state.challenges.clears.wood;
     const baseCreepHp = this.computeWaveCreepBaseHp(waveRef, preset.hpMult);
     const hp =
       key === 'wood'
-        ? Math.max(450, baseCreepHp * meta.hpMult * Math.pow(1.16, Math.min(woodClears, 28)))
+        ? Math.max(450, baseCreepHp * meta.hpMult * Math.pow(1.13, Math.min(woodClears, 28)) * epoch.hpEpochMult)
         : meta.row === 1
-        ? Math.max(320, baseCreepHp * meta.hpMult * 0.65)
-        : Math.max(2_200, baseCreepHp * meta.hpMult * 0.55);
+        ? Math.max(320, baseCreepHp * meta.hpMult * 0.65 * epoch.hpEpochMult)
+        : Math.max(2_200, baseCreepHp * meta.hpMult * 0.55 * epoch.hpEpochMult);
     const armor = Math.floor(
-      meta.armorBase + (meta.row === 1 ? waveRef * 0.6 : waveRef * 1.15) + preset.armorBonus
+      meta.armorBase +
+        (meta.row === 1 ? waveRef * 0.6 : waveRef * 1.15) +
+        preset.armorBonus +
+        (meta.row === 2 ? epoch.armorBonus : Math.floor(epoch.armorBonus * 0.35))
     );
-    const stageScale = 1 + Math.floor(waveRef / 5) * 0.55;
-    const eliteWoodScale = Math.pow(1.13, Math.min(waveRef, 40));
-    // Ensure Row 2 Elites drop Crystals reliably so TianShu is actively usable!
-    const crystalTierMult = state.difficulty >= 6 ? 2.5 : 1.5;
     const crystalExtra = state.archiveHook.crystalBonus;
 
     let rewardGold = 0;
@@ -6216,50 +6419,63 @@ export class GameEngine {
     let rewardCrystals = 0;
     let rewardStatType: 'str' | 'agi' | 'int' | 'all' | undefined;
     let rewardStatAmount = 0;
+    let rewardAbyssScore = epoch.abyssScoreBonus;
+    let rewardEquipBoxChance = 0;
+
+    const eliteWaveScale = 1 + waveRef * 0.06;
+    const eliteWoodWaveScale = Math.pow(1.088, Math.min(waveRef, 40));
 
     switch (key) {
       case 'gold':
-        rewardGold = Math.round(10_000 * Math.pow(1.14, Math.min(waveRef, 36)));
+        rewardGold = Math.round(12_000 * Math.pow(1.06, Math.min(waveRef, 40)) * epoch.row1ResMult);
         break;
       case 'wood':
         rewardWood = Math.round(
-          250 * Math.pow(1.22, Math.min(woodClears, 28)) * (1 + waveRef * 0.18)
+          240 * Math.pow(1.168, Math.min(woodClears, 28)) * epoch.row1ResMult * (1 + waveRef * 0.04)
         );
         break;
       case 'kill':
-        rewardKills = 50 + (state.difficulty >= 10 ? 25 : 0);
+        rewardKills = epoch.killReward + (state.difficulty >= 10 ? Math.round(epoch.killReward * 0.5) : 0);
         rewardKillsIgnoreEff = true;
         break;
       case 'pop':
-        rewardPop = 1;
+        rewardPop = epoch.popReward;
         break;
       case 'ogre':
-        rewardGold = Math.round(65_000 * stageScale);
-        rewardWood = Math.round(520 * eliteWoodScale);
+        rewardGold = Math.round(65_000 * eliteWaveScale * epoch.eliteRewardMult);
+        rewardWood = Math.round(480 * eliteWoodWaveScale * epoch.eliteRewardMult);
         rewardStatType = 'str';
-        rewardStatAmount = Math.round(120 * stageScale);
-        rewardCrystals = Math.round(meta.crystalsBase * crystalTierMult) + crystalExtra;
+        rewardStatAmount = Math.round(120 * eliteWaveScale * epoch.eliteRewardMult);
+        rewardCrystals = computeEliteCrystalReward(meta.crystalsBase, waveRef, state.difficulty, crystalExtra);
+        rewardEquipBoxChance = epoch.equipDropChance;
+        rewardAbyssScore = epoch.abyssScoreBonus * 2;
         break;
       case 'warlock':
-        rewardGold = Math.round(110_000 * stageScale);
-        rewardWood = Math.round(800 * eliteWoodScale);
+        rewardGold = Math.round(110_000 * eliteWaveScale * epoch.eliteRewardMult);
+        rewardWood = Math.round(740 * eliteWoodWaveScale * epoch.eliteRewardMult);
         rewardStatType = 'int';
-        rewardStatAmount = Math.round(160 * stageScale);
-        rewardCrystals = Math.round(meta.crystalsBase * crystalTierMult) + crystalExtra;
+        rewardStatAmount = Math.round(160 * eliteWaveScale * epoch.eliteRewardMult);
+        rewardCrystals = computeEliteCrystalReward(meta.crystalsBase, waveRef, state.difficulty, crystalExtra);
+        rewardEquipBoxChance = epoch.equipDropChance;
+        rewardAbyssScore = epoch.abyssScoreBonus * 2;
         break;
       case 'dreadlord':
-        rewardGold = Math.round(220_000 * stageScale);
-        rewardWood = Math.round(1_300 * eliteWoodScale);
+        rewardGold = Math.round(220_000 * eliteWaveScale * epoch.eliteRewardMult);
+        rewardWood = Math.round(1_200 * eliteWoodWaveScale * epoch.eliteRewardMult);
         rewardStatType = 'agi';
-        rewardStatAmount = Math.round(220 * stageScale);
-        rewardCrystals = Math.round(meta.crystalsBase * crystalTierMult) + crystalExtra;
+        rewardStatAmount = Math.round(220 * eliteWaveScale * epoch.eliteRewardMult);
+        rewardCrystals = computeEliteCrystalReward(meta.crystalsBase, waveRef, state.difficulty, crystalExtra);
+        rewardEquipBoxChance = epoch.equipDropChance;
+        rewardAbyssScore = epoch.abyssScoreBonus * 2;
         break;
       case 'ghoul':
-        rewardGold = Math.round(450_000 * stageScale);
-        rewardWood = Math.round(2_000 * eliteWoodScale);
+        rewardGold = Math.round(450_000 * eliteWaveScale * epoch.eliteRewardMult);
+        rewardWood = Math.round(1_850 * eliteWoodWaveScale * epoch.eliteRewardMult);
         rewardStatType = 'all';
-        rewardStatAmount = Math.round(260 * stageScale);
-        rewardCrystals = Math.round(meta.crystalsBase * crystalTierMult) + crystalExtra;
+        rewardStatAmount = Math.round(260 * eliteWaveScale * epoch.eliteRewardMult);
+        rewardCrystals = computeEliteCrystalReward(meta.crystalsBase, waveRef, state.difficulty, crystalExtra);
+        rewardEquipBoxChance = epoch.equipDropChance;
+        rewardAbyssScore = epoch.abyssScoreBonus * 3;
         break;
     }
 
@@ -6274,30 +6490,27 @@ export class GameEngine {
       ghoul: 'elite_ghoul',
     };
 
-    const challengeSpeciesMap: Record<ChallengeKey, { species: MonsterSpecies; color: string; accent: string }> = {
-      gold: { species: 'goblin', color: '#facc15', accent: '#fef08a' },
-      wood: { species: 'treant', color: '#22c55e', accent: '#86efac' },
-      kill: { species: 'skeleton', color: '#22d3ee', accent: '#f8fafc' },
-      pop: { species: 'slime', color: '#60a5fa', accent: '#dbeafe' },
-      ogre: { species: 'golem', color: '#f97316', accent: '#fed7aa' },
-      warlock: { species: 'necromancer', color: '#a855f7', accent: '#fde047' },
-      dreadlord: { species: 'gargoyle', color: '#e11d48', accent: '#fecdd3' },
-      ghoul: { species: 'magma', color: '#ef4444', accent: '#fef08a' },
-    };
-    const chVis = challengeSpeciesMap[key];
+    const startBarrier =
+      epochEntry.traitKind === 'barrier_start' ||
+      epochEntry.traitKind === 'shield_pulse' ||
+      epochEntry.traitKind === 'abyss_fury'
+        ? Math.round(hp * 0.22)
+        : 0;
 
     this.allocEnemy({
       kind: challengeKindMap[key],
-      sprite: meta.sprite,
-      species: chVis.species,
-      themeColor: chVis.color,
-      accentColor: chVis.accent,
-      name: meta.name,
+      sprite: epochEntry.sprite,
+      species: epochEntry.species,
+      themeColor: epochEntry.themeColor,
+      accentColor: epochEntry.accentColor,
+      buffTag: epochEntry.traitTag,
+      barrierHp: startBarrier,
+      name: `[纪元${epoch.roman}] ${epochEntry.name}`,
       hp,
       armor,
       baseSpeed: meta.row === 2 ? 46 : 54,
-      radius: meta.row === 2 ? 23 : 18,
-      scale: meta.row === 2 ? 1.15 : 0.92,
+      radius: meta.row === 2 ? 25 : 19,
+      scale: (meta.row === 2 ? 1.15 : 0.94) * epochEntry.scaleBoost,
       invulnerable: false,
       lifetime: 0,
       leakDamage: 0,
@@ -6309,8 +6522,14 @@ export class GameEngine {
       rewardCrystals,
       rewardStatType,
       rewardStatAmount,
+      rewardAbyssScore,
+      rewardEquipBoxChance,
+      challengeEpoch: epoch.id,
+      challengeHueShift: epochEntry.hueShift,
+      eliteTraitKind: epochEntry.traitKind,
       isChallenge: true,
-      goldStealMult: meta.row === 2 ? 1.5 : 1.0,
+      goldStealMult: meta.row === 2 ? 1.5 + (epoch.id - 1) * 0.25 : 1.0,
+      waveNum: waveRef,
       startX: 760,
       startY: 274,
       startWaypoint: 3,
@@ -6342,15 +6561,19 @@ export class GameEngine {
     this.summonedPigThisRun = true;
     metaStore.recordPigSummoned();
 
+    const pigEvo = getGoldenPigEvolution(Math.max(1, this.state.wave));
+
     this.allocEnemy({
       kind: 'gold_pig',
-      sprite: 'gold_pig',
-      name: `无敌黄金猪 (${this.derived.pigStealMult}x)`,
+      sprite: pigEvo.sprite,
+      name: `${pigEvo.name} (${this.derived.pigStealMult}x)`,
+      themeColor: pigEvo.haloColor,
+      accentColor: pigEvo.badgeColor,
       hp: 999_999_999,
       armor: 0,
       baseSpeed: 28,
-      radius: 26,
-      scale: 1.26,
+      radius: 26 + (pigEvo.tier - 1) * 3,
+      scale: pigEvo.scale,
       invulnerable: true,
       lifetime: GOLD_PIG_DURATION,
       leakDamage: 0,
@@ -6360,6 +6583,7 @@ export class GameEngine {
       rewardKillsIgnoreEff: false,
       rewardPop: 0,
       rewardCrystals: 0,
+      pigEpochTier: pigEvo.tier,
       isChallenge: true,
       goldStealMult: this.derived.pigStealMult,
       startX: 600,
@@ -6369,23 +6593,23 @@ export class GameEngine {
 
     sfx.playPigSpawn();
     this.triggerHaptic('medium');
-    this.triggerScreenShake(5.0, 0.25);
-    this.spawnLightPillar(600, 274, 84, '#fde047', 'saint');
-    this.spawnShockwave(600, 274, 130, '#fde047');
-    this.spawnCoinSparks(600, 274, 16);
+    this.triggerScreenShake(5.0 + (pigEvo.tier - 1) * 1.5, 0.28);
+    this.spawnLightPillar(600, 274, 84 + (pigEvo.tier - 1) * 16, pigEvo.haloColor, 'saint');
+    this.spawnShockwave(600, 274, 130 + (pigEvo.tier - 1) * 20, pigEvo.haloColor);
+    this.spawnCoinSparks(600, 274, 16 + (pigEvo.tier - 1) * 6);
     this.spawnFloatingText(
       600,
       238,
-      `🐷 ${this.derived.pigStealMult}倍无敌金猪降临！`,
-      '#fef08a',
-      1.3,
+      `🐷 【${pigEvo.name}】${this.derived.pigStealMult}倍降临！`,
+      pigEvo.badgeColor,
+      1.32,
       true,
       true
     );
     this.showToast(
       freeBonus
-        ? `宝物触发！额外无敌金猪现身（${this.derived.pigStealMult}倍偷金）！`
-        : `无敌金猪现身！30秒内每次普攻${this.derived.pigStealMult}倍偷金！`
+        ? `宝物触发！额外【${pigEvo.name}】现身（${this.derived.pigStealMult}倍偷金 · ${pigEvo.bonusDropTag}）！`
+        : `【${pigEvo.name}】现身！30秒内${this.derived.pigStealMult}倍偷金（${pigEvo.bonusDropTag}）！`
     );
     this.notify();
     return true;
@@ -6558,10 +6782,21 @@ export class GameEngine {
 
     state.gold -= nextCfg.cost;
     state.mine.level = nextCfg.level;
+    const mineApp = getMineAppearance(nextCfg.level);
     sfx.playEvolution();
-    this.spawnShockwave(state.mine.x, state.mine.y, 85, '#fde047');
-    this.spawnBurstParticles(state.mine.x, state.mine.y, '#fde047', 16);
-    this.showToast(`金矿升级至 Lv.${nextCfg.level}（偷金率 ${nextCfg.label}）！`);
+    this.spawnLightPillar(state.mine.x, state.mine.y, 64 + nextCfg.level * 6, '#fde047', 'saint');
+    this.spawnShockwave(state.mine.x, state.mine.y, 92 + nextCfg.level * 8, '#fde047');
+    this.spawnBurstParticles(state.mine.x, state.mine.y, '#fde047', 18);
+    this.spawnFloatingText(
+      state.mine.x,
+      state.mine.y - 44,
+      `⛏ 进阶【Lv.${nextCfg.level} ${mineApp.stageName}】!`,
+      '#fef08a',
+      1.16,
+      true,
+      true
+    );
+    this.showToast(`金矿进化为【Lv.${nextCfg.level} ${mineApp.stageName}】（偷金率 ${nextCfg.label}）！`);
     this.notify();
     return true;
   }
@@ -6628,12 +6863,42 @@ export class GameEngine {
       return false;
     }
     state.gold -= cost;
+    const prevTier = getTowerAppearance(tower.spec, tower.level).tier;
     tower.level = nextLv;
+    const nextApp = getTowerAppearance(tower.spec, nextLv);
+    const tierBreakthrough = nextApp.tier > prevTier;
     const cfg = TOWER_SPEC_CONFIGS.find((s) => s.id === tower.spec) ?? TOWER_SPEC_CONFIGS[0];
-    this.spawnShockwave(tower.x, tower.y, 85, cfg.borderColor);
-    this.spawnBurstParticles(tower.x, tower.y, cfg.color, 14);
-    sfx.playUpgrade();
-    this.showToast(`${tower.name} 强化至 Lv.${nextLv}（伤害+35% / 攻速+8%）！`);
+    this.spawnLightPillar(
+      tower.x,
+      tower.y,
+      tierBreakthrough ? 92 : 58,
+      tierBreakthrough ? '#fde047' : nextApp.primaryColor,
+      tierBreakthrough ? 'saint' : 'meteor'
+    );
+    this.spawnShockwave(tower.x, tower.y, tierBreakthrough ? 128 : 88, tierBreakthrough ? '#fde047' : cfg.borderColor);
+    this.spawnBurstParticles(tower.x, tower.y, nextApp.primaryColor, tierBreakthrough ? 24 : 14);
+    this.spawnFloatingText(
+      tower.x,
+      tower.y - 48,
+      tierBreakthrough
+        ? `✨ ${nextApp.tierLabel}蜕变！Lv.${nextLv} ${nextApp.stageName}`
+        : `⬆ Lv.${nextLv} ${nextApp.stageName}`,
+      tierBreakthrough ? '#fef08a' : nextApp.primaryColor,
+      tierBreakthrough ? 1.24 : 1.08,
+      true,
+      tierBreakthrough
+    );
+    if (tierBreakthrough) {
+      sfx.playEvolution();
+      this.triggerScreenShake(4.5, 0.22);
+    } else {
+      sfx.playUpgrade();
+    }
+    this.showToast(
+      tierBreakthrough
+        ? `✨ ${tower.name} 外观蜕变！【Lv.${nextLv} ${nextApp.stageName}】（${nextApp.tierLabel}形态觉醒！）`
+        : `${tower.name} 进阶为【Lv.${nextLv} ${nextApp.stageName}】（伤害+35% / 攻速+8%）！`
+    );
     this.notify();
     return true;
   }
@@ -6753,8 +7018,21 @@ export class GameEngine {
     gateAegis.cooldown = Math.min(gateAegis.cooldown, gateAegis.maxCooldown);
     sfx.playEvolution();
     const gate = ROAD_WAYPOINTS[ROAD_WAYPOINTS.length - 1];
-    this.spawnShockwave(gate.x, gate.y, 120, '#fde047');
-    this.showToast(`🏰 基地守门圣盾升至 Lv.${nextLv}（冷却 ${gateAegis.maxCooldown}s / 眩晕 ${(1.5 + (nextLv - 1) * 0.3).toFixed(1)}s）！`);
+    const gateApp = getGateAegisAppearance(nextLv);
+    this.spawnLightPillar(gate.x, gate.y, 78 + nextLv * 6, '#fde047', 'saint');
+    this.spawnShockwave(gate.x, gate.y, 128, '#fde047');
+    this.spawnFloatingText(
+      gate.x - 24,
+      gate.y - 46,
+      `🏰 进阶【Lv.${nextLv} ${gateApp.stageName}】!`,
+      '#fef08a',
+      1.16,
+      true,
+      true
+    );
+    this.showToast(
+      `🏰 圣殿守门圣盾进化为【Lv.${nextLv} ${gateApp.stageName}】（冷却 ${gateAegis.maxCooldown}s / 眩晕 ${(1.5 + (nextLv - 1) * 0.3).toFixed(1)}s）！`
+    );
     this.notify();
     return true;
   }

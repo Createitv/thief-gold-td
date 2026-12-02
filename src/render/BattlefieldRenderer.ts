@@ -13,6 +13,11 @@ import { getEvoAppearance } from '../core/evoAppearance';
 import { getVisualRangeRadius } from '../core/formulas';
 import { getHeroDef, getHeroFormName } from '../core/heroCatalog';
 import { EQUIP_TIERS } from '../core/stage2Data';
+import {
+  getGateAegisAppearance,
+  getMineAppearance,
+  getTowerAppearance,
+} from '../core/towerAppearance';
 import type { Enemy, SpriteKey } from '../core/types';
 import { drawDistinctMonster } from './drawDistinctMonster';
 import { drawEvolvedThief, getThiefSpriteKeyForEvo } from './drawThiefEvolution';
@@ -624,96 +629,192 @@ export class BattlefieldRenderer {
   private drawGoldMine(ctx: CanvasRenderingContext2D, engine: GameEngine) {
     const { mine, selectedWorldEntity } = engine.state;
     const cfg = GOLD_MINE_LEVELS[mine.level - 1];
+    const app = getMineAppearance(mine.level);
+    const t = this.animClock;
     const bounce = mine.hitFlashTimer > 0 ? 1.07 : 1.0;
 
     ctx.save();
-    // Ambient golden glow under mine
-    const glowR = 54 + mine.level * 5;
+    // 1. Ambient golden lantern aura under mine (scales richer Lv.1 -> Lv.5!)
+    const glowR = app.glowRadius + Math.sin(t * 4) * 3;
     const g = ctx.createRadialGradient(mine.x, mine.y + 8, 8, mine.x, mine.y + 8, glowR);
-    g.addColorStop(0, `rgba(251, 191, 36, ${0.28 + Math.sin(this.animClock * 4) * 0.08})`);
+    g.addColorStop(0, `rgba(253, 224, 71, ${0.26 + mine.level * 0.05 + Math.sin(t * 4) * 0.06})`);
+    g.addColorStop(0.55, `rgba(245, 158, 11, ${0.14 + mine.level * 0.03})`);
     g.addColorStop(1, 'rgba(251, 191, 36, 0)');
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(mine.x, mine.y + 8, glowR, 0, Math.PI * 2);
     ctx.fill();
 
+    // 2. Lv.4-5 Rotating Gilded Wealth Runic Seal underneath the mine!
+    if (app.hasWealthSeal) {
+      ctx.save();
+      ctx.translate(mine.x, mine.y + 24);
+      ctx.scale(1, 0.44);
+      ctx.rotate(t * 0.85);
+      ctx.strokeStyle = mine.level >= 5 ? 'rgba(254, 240, 138, 0.85)' : 'rgba(250, 204, 21, 0.65)';
+      ctx.shadowColor = '#f59e0b';
+      ctx.shadowBlur = 12;
+      ctx.lineWidth = mine.level >= 5 ? 2.6 : 2.0;
+      ctx.beginPath();
+      ctx.arc(0, 0, 56 + (mine.level - 4) * 6, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 44 + (mine.level - 4) * 4, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
     if (selectedWorldEntity === 'mine') {
       ctx.strokeStyle = '#fde047';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.ellipse(mine.x, mine.y + 24, 52, 22, 0, 0, Math.PI * 2);
+      ctx.ellipse(mine.x, mine.y + 24, 54 * app.scale, 23 * app.scale, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    this.drawSpriteCentered(
-      ctx,
-      'gold_mine',
-      mine.x,
-      mine.y,
-      106,
-      1,
-      bounce,
-      bounce > 1 ? 0.94 : 1,
-      mine.hitFlashTimer > 0 ? 'white' : 'none'
-    );
+    // 3. Hand-Painted Gold Mine Sprite (progressively scaled & gilded from Lv.1 -> Lv.5)
+    const entry = this.atlas.get('gold_mine');
+    const drawSize = 104 * app.scale;
+    ctx.save();
+    ctx.translate(mine.x, mine.y - (app.scale - 1) * 14);
+    ctx.scale(bounce, bounce > 1 ? 0.94 : 1);
+    if (entry && entry.loaded) {
+      const src =
+        mine.hitFlashTimer > 0 && entry.whiteFlash
+          ? entry.whiteFlash
+          : app.hueDeg !== 0 || app.saturatePct !== 100 || app.brightnessPct !== 100
+          ? this.atlas.getHueVariant('gold_mine', app.hueDeg, app.saturatePct, app.brightnessPct) ?? entry.img
+          : entry.img;
+      if (mine.level >= 4) {
+        ctx.shadowColor = '#facc15';
+        ctx.shadowBlur = mine.level >= 5 ? 18 : 10;
+      }
+      ctx.drawImage(src, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+      ctx.shadowBlur = 0;
+    } else {
+      this.drawSpriteCentered(ctx, 'gold_mine', 0, 0, drawSize, 1, 1, 1, 'none');
+    }
+    ctx.restore();
 
-    // Crisp clickable badge underneath
-    const pillW = 114;
-    ctx.fillStyle = 'rgba(15, 12, 20, 0.85)';
-    ctx.strokeStyle = '#eab308';
-    ctx.lineWidth = 1.4;
-    this.roundRect(ctx, mine.x - pillW / 2, mine.y + 38, pillW, 22, 11);
+    // 4. Growing Glowing Gold-Ore Crystal Clusters around the base (Lv.2 -> Lv.5)
+    if (app.crystalClusters > 0) {
+      const clusterOffsets: ReadonlyArray<{ dx: number; dy: number; h: number }> = [
+        { dx: -40, dy: 16, h: 14 },
+        { dx: 40, dy: 15, h: 15 },
+        { dx: -26, dy: 25, h: 12 },
+        { dx: 27, dy: 24, h: 13 },
+        { dx: -48, dy: 4, h: 16 },
+        { dx: 48, dy: 5, h: 16 },
+      ];
+      for (let k = 0; k < Math.min(app.crystalClusters, clusterOffsets.length); k++) {
+        const co = clusterOffsets[k];
+        const cx = mine.x + co.dx * app.scale;
+        const cy = mine.y + co.dy;
+        const ch = co.h * (0.9 + mine.level * 0.08);
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.shadowColor = '#f59e0b';
+        ctx.shadowBlur = 8;
+        ctx.fillStyle = k % 2 === 0 ? '#fde047' : '#fbbf24';
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(0, -ch);
+        ctx.lineTo(5.5, -ch * 0.35);
+        ctx.lineTo(3.5, 4);
+        ctx.lineTo(-3.5, 4);
+        ctx.lineTo(-5.5, -ch * 0.35);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fffbeb';
+        ctx.beginPath();
+        ctx.moveTo(0, -ch * 0.85);
+        ctx.lineTo(2, -ch * 0.35);
+        ctx.lineTo(0, -1);
+        ctx.lineTo(-2, -ch * 0.35);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // 5. Orbiting Golden Sparkles (2 -> 9 sparkles rising around mine)
+    for (let k = 0; k < app.sparkleCount; k++) {
+      const a = t * (1.8 + mine.level * 0.25) + (k * Math.PI * 2) / app.sparkleCount;
+      const rx = 44 * app.scale;
+      const ry = 22 * app.scale;
+      const sx = mine.x + Math.cos(a) * rx;
+      const sy = mine.y + 4 + Math.sin(a) * ry - Math.abs(Math.sin(t * 3.5 + k)) * 14;
+      this.drawFourPointStar(ctx, sx, sy, mine.level >= 4 ? 5.2 : 4.0, '#fef08a', '#f59e0b');
+    }
+
+    // 6. Crisp Evolved Mine Stage Pill Badge
+    const label = `⛏ Lv.${mine.level} ${app.stageName} · ${cfg.label}`;
+    ctx.font = 'bold 11px sans-serif';
+    const pillW = Math.max(122, ctx.measureText(label).width + 16);
+    ctx.fillStyle = 'rgba(15, 12, 20, 0.9)';
+    ctx.strokeStyle = mine.level >= 5 ? '#fef08a' : '#eab308';
+    ctx.lineWidth = mine.level >= 4 ? 1.8 : 1.4;
+    this.roundRect(ctx, mine.x - pillW / 2, mine.y + 40, pillW, 21, 10.5);
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = '#fef08a';
-    ctx.font = 'bold 12px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(`金矿 Lv.${mine.level} · ${cfg.label}`, mine.x, mine.y + 53);
+    ctx.fillText(label, mine.x, mine.y + 54);
     ctx.restore();
   }
 
   private drawTower(ctx: CanvasRenderingContext2D, tower: GameEngine['state']['towers'][0], selected: boolean) {
     const t = this.animClock;
     const specCfg = TOWER_SPEC_CONFIGS.find((s) => s.id === tower.spec) ?? TOWER_SPEC_CONFIGS[0];
-    const spriteKey: SpriteKey =
-      tower.spec === 'frost_tower'
-        ? 'tower_frost'
-        : tower.spec === 'cannon_tower'
-        ? 'tower_cannon'
-        : 'tower_tesla';
+    const app = getTowerAppearance(tower.spec, tower.level);
+    const scale = app.scale;
 
     ctx.save();
 
-    // 1. Contact shadow under carved gothic stone pedestal
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.56)';
+    // 1. Contact shadow under carved gothic stone pedestal (scales with tower stature!)
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.58)';
     ctx.beginPath();
-    ctx.ellipse(tower.x, tower.y + 32, 38, 15, 0, 0, Math.PI * 2);
+    ctx.ellipse(tower.x, tower.y + 32, 39 * scale, 15.5 * scale, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // 2. Subtle arcane selection / spec floor ring
-    ctx.save();
-    ctx.translate(tower.x, tower.y + 28);
-    ctx.scale(1, 0.44);
-    ctx.strokeStyle = selected ? '#fef08a' : `${specCfg.color}77`;
-    ctx.lineWidth = selected ? 3.2 : 1.8;
-    ctx.beginPath();
-    ctx.arc(0, 0, selected ? 46 : 36, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
+    // 2. Progressive Per-Level Base Carved Pedestal Ring Evolution (Lv.1 -> Lv.10!)
+    this.drawTowerPedestalRings(ctx, tower.x, tower.y + 28, app, selected, t);
 
-    // 3. Ambient elemental glow behind tower top (Ice Crystal / Crackling Hammer / Ember Mortar)
-    const glowPulse = 0.24 + Math.sin(t * 4.5 + tower.id) * 0.08;
-    const topGlowY = tower.spec === 'cannon_tower' ? tower.y - 10 : tower.y - 24;
-    const glowR = tower.spec === 'cannon_tower' ? 44 : 52;
+    // 3. Unlocked ❄减速环 visual swirling frost-mist ring right around tower base
+    if (tower.hasFrostAura) {
+      ctx.save();
+      ctx.translate(tower.x, tower.y + 26);
+      ctx.scale(1, 0.45);
+      ctx.rotate(-t * 1.4);
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.78)';
+      ctx.shadowColor = '#38bdf8';
+      ctx.shadowBlur = 10;
+      ctx.lineWidth = 2.0;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 50 * scale, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // 4. Ambient elemental & divine halo glow behind tower top
+    const glowPulse = 0.24 + Math.sin(t * 4.5 + tower.id) * 0.08 + (app.level - 1) * 0.025;
+    const topGlowY = tower.spec === 'cannon_tower' ? tower.y - 12 * scale : tower.y - 24 * scale;
+    const glowR = (tower.spec === 'cannon_tower' ? 46 : 54) * scale;
     const topGlow = ctx.createRadialGradient(tower.x, topGlowY, 4, tower.x, topGlowY, glowR);
     topGlow.addColorStop(
       0,
       tower.spec === 'frost_tower'
-        ? `rgba(56, 189, 248, ${glowPulse + 0.14})`
+        ? `rgba(56, 189, 248, ${Math.min(0.72, glowPulse + 0.14)})`
         : tower.spec === 'tesla_tower'
-        ? `rgba(96, 165, 250, ${glowPulse + 0.18})`
-        : `rgba(251, 146, 60, ${glowPulse + 0.12})`
+        ? `rgba(192, 132, 252, ${Math.min(0.72, glowPulse + 0.16)})`
+        : `rgba(251, 146, 60, ${Math.min(0.72, glowPulse + 0.14)})`
     );
     topGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = topGlow;
@@ -721,96 +822,420 @@ export class BattlefieldRenderer {
     ctx.arc(tower.x, topGlowY, glowR, 0, Math.PI * 2);
     ctx.fill();
 
-    // 4. Hand-Painted Gothic Tower Sprite (exact match to A-暗黑奇幻 reference!)
+    // Tier 3 (Lv.7–10) Radiant Divine Turret Halo behind tower crown!
+    if (app.hasDivineHalo) {
+      ctx.save();
+      ctx.translate(tower.x, tower.y - 26 * scale);
+      ctx.rotate(t * (app.level >= 10 ? 1.5 : 0.9));
+      const haloR = (30 + (app.level - 7) * 3.5) * scale;
+      ctx.strokeStyle = app.level >= 10 ? '#fef08a' : `${app.primaryColor}cc`;
+      ctx.shadowColor = app.glowColor;
+      ctx.shadowBlur = app.level >= 10 ? 18 : 12;
+      ctx.lineWidth = app.level >= 9 ? 2.4 : 1.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, haloR, 0, Math.PI * 2);
+      ctx.stroke();
+      const spokes = app.level >= 9 ? 8 : 6;
+      for (let k = 0; k < spokes; k++) {
+        const a = (k * Math.PI * 2) / spokes;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * (haloR - 4), Math.sin(a) * (haloR - 4));
+        ctx.lineTo(Math.cos(a) * (haloR + 6), Math.sin(a) * (haloR + 6));
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 5. Hand-Painted Gothic Evolved Tower Sprite (Lv.1-3 Base / Lv.4-6 T2 / Lv.7-10 T3 + per-level painterly tint!)
     const recoil = tower.pulseTimer > 0 ? Math.min(1, tower.pulseTimer * 5) : 0;
     const sx = 1 + recoil * 0.08;
     const sy = 1 - recoil * 0.06;
-    const towerDrawSize = tower.spec === 'cannon_tower' ? 96 : 104;
-    this.drawSpriteCentered(ctx, spriteKey, tower.x, tower.y - 10, towerDrawSize, 1, sx, sy, 'none');
+    const baseSize = tower.spec === 'cannon_tower' ? 98 : 106;
+    const towerDrawSize = baseSize * scale;
+    const drawY = tower.y - 10 - (scale - 1) * 36;
+    const entry = this.atlas.get(app.spriteKey);
 
-    // Subtle crackling electric spark accent around Tesla Warhammer
+    ctx.save();
+    ctx.translate(tower.x, drawY);
+    ctx.scale(sx, sy);
+    if (entry && entry.loaded) {
+      const src =
+        app.hueDeg !== 0 || app.saturatePct !== 100 || app.brightnessPct !== 100
+          ? this.atlas.getHueVariant(app.spriteKey, app.hueDeg, app.saturatePct, app.brightnessPct) ?? entry.img
+          : entry.img;
+      if (app.tier >= 2) {
+        ctx.shadowColor = app.tier >= 3 ? '#facc15' : app.glowColor;
+        ctx.shadowBlur = app.tier >= 3 ? 16 : 9;
+      }
+      ctx.drawImage(src, -towerDrawSize / 2, -towerDrawSize / 2, towerDrawSize, towerDrawSize);
+      ctx.shadowBlur = 0;
+    } else {
+      this.drawSpriteCentered(ctx, app.spriteKey, 0, 0, towerDrawSize, 1, 1, 1, 'none');
+    }
+    ctx.restore();
+
+    // 6. Per-Level Orbiting Elemental Shards / Molten Shells / Lightning Orbs (1..6!)
+    if (app.orbitCount > 0) {
+      const orbRx = 42 * scale;
+      const orbRy = 18 * scale;
+      const orbCenterY = tower.y - 14 * scale;
+      for (let k = 0; k < app.orbitCount; k++) {
+        const a = t * (2.1 + app.tier * 0.45) + (k * Math.PI * 2) / app.orbitCount + tower.id;
+        const ox = tower.x + Math.cos(a) * orbRx;
+        const oy = orbCenterY + Math.sin(a) * orbRy + Math.sin(t * 4 + k) * 3;
+        ctx.save();
+        ctx.translate(ox, oy);
+        if (app.orbitKind === 'ice_shard') {
+          ctx.fillStyle = '#e0f2fe';
+          ctx.strokeStyle = '#0284c7';
+          ctx.shadowColor = '#38bdf8';
+          ctx.shadowBlur = 8;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(0, -6.5);
+          ctx.lineTo(3.8, 0);
+          ctx.lineTo(0, 6.5);
+          ctx.lineTo(-3.8, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        } else if (app.orbitKind === 'ember_shell') {
+          ctx.fillStyle = '#fef08a';
+          ctx.strokeStyle = '#ea580c';
+          ctx.shadowColor = '#f97316';
+          ctx.shadowBlur = 8;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(0, 0, 4.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = app.tier >= 3 ? '#fef08a' : '#e9d5ff';
+          ctx.strokeStyle = app.tier >= 3 ? '#38bdf8' : '#a855f7';
+          ctx.shadowColor = app.glowColor;
+          ctx.shadowBlur = 9;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(0, 0, 4.0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+
+    // 7. Rising Elemental Motes at Lv.5+
+    if (app.hasRisingMotes) {
+      const moteCount = app.level >= 8 ? 5 : 3;
+      for (let k = 0; k < moteCount; k++) {
+        const phase = (t * 1.3 + k * (1 / moteCount) + tower.id * 0.3) % 1;
+        const ang = k * 2.1 + t * 1.1;
+        const mx = tower.x + Math.cos(ang) * (24 * scale);
+        const my = tower.y + 18 - phase * (68 * scale);
+        ctx.save();
+        ctx.globalAlpha = (1 - phase) * 0.85;
+        ctx.fillStyle = k % 2 === 0 ? app.primaryColor : app.secondaryColor;
+        ctx.beginPath();
+        ctx.arc(mx, my, 2.3 * (1 - phase * 0.4), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // 8. Crackling Electric Spark Accents around Tesla Tower (scales with tier!)
     if (tower.spec === 'tesla_tower') {
       ctx.save();
-      ctx.strokeStyle = 'rgba(186, 230, 253, 0.78)';
-      ctx.shadowColor = '#38bdf8';
+      ctx.strokeStyle = app.tier >= 3 ? 'rgba(254, 240, 138, 0.9)' : 'rgba(186, 230, 253, 0.82)';
+      ctx.shadowColor = app.tier >= 3 ? '#facc15' : '#38bdf8';
       ctx.shadowBlur = 10;
-      ctx.lineWidth = 1.4;
-      for (let k = 0; k < 2; k++) {
-        const a = t * 7.5 + k * Math.PI + tower.id;
-        const r1 = 22;
-        const r2 = 31;
+      ctx.lineWidth = app.tier >= 3 ? 1.9 : 1.4;
+      const arcCount = app.tier >= 3 ? 4 : app.tier === 2 ? 3 : 2;
+      for (let k = 0; k < arcCount; k++) {
+        const a = t * 7.5 + (k * Math.PI * 2) / arcCount + tower.id;
+        const r1 = 22 * scale;
+        const r2 = 34 * scale;
         ctx.beginPath();
-        ctx.moveTo(tower.x + Math.cos(a) * r1, tower.y - 30 + Math.sin(a) * r1 * 0.65);
+        ctx.moveTo(tower.x + Math.cos(a) * r1, tower.y - 30 * scale + Math.sin(a) * r1 * 0.65);
         ctx.lineTo(
           tower.x + Math.cos(a + 0.25) * r2 + Math.sin(t * 24 + k) * 3,
-          tower.y - 30 + Math.sin(a + 0.25) * r2 * 0.65
+          tower.y - 30 * scale + Math.sin(a + 0.25) * r2 * 0.65
         );
         ctx.stroke();
       }
       ctx.restore();
     }
 
-    // 5. Crisp Gothic Dark-Gold Spec & Level Pill Badge
+    // 9. Unlocked ⚡风暴锤 Orbiting Golden Storm-Hammer Emblem circling tower crown!
+    if (tower.hasStormBolt) {
+      const ha = -t * 2.6 + tower.id;
+      const hx = tower.x + Math.cos(ha) * (34 * scale);
+      const hy = tower.y - 44 * scale + Math.sin(ha) * 10;
+      ctx.save();
+      ctx.translate(hx, hy);
+      ctx.rotate(t * 4.2);
+      ctx.shadowColor = '#facc15';
+      ctx.shadowBlur = 10;
+      ctx.fillStyle = '#fde047';
+      ctx.strokeStyle = '#78350f';
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(-7, -4.5, 14, 7.5);
+      ctx.strokeRect(-7, -4.5, 14, 7.5);
+      ctx.fillStyle = '#b45309';
+      ctx.fillRect(-1.8, 3, 3.6, 8);
+      ctx.restore();
+    }
+
+    // 10. Crisp Gothic Dark-Gold Evolved Level Title Nameplate
     const extras: string[] = [];
-    if (tower.hasFrostAura) extras.push('❄环');
-    if (tower.hasStormBolt) extras.push('⚡锤');
-    const label = `${specCfg.emoji}${specCfg.shortName} Lv.${tower.level}${extras.length ? ` ${extras.join('')}` : ''}`;
+    if (tower.hasFrostAura) extras.push('❄');
+    if (tower.hasStormBolt) extras.push('⚡');
+    const label = `${specCfg.emoji}Lv.${tower.level} ${app.stageName}${extras.length ? ` ${extras.join('')}` : ''}`;
 
     ctx.font = 'bold 11px sans-serif';
-    const w = Math.max(106, ctx.measureText(label).width + 16);
-    ctx.fillStyle = 'rgba(10, 12, 22, 0.92)';
-    ctx.strokeStyle = specCfg.borderColor;
-    ctx.lineWidth = 1.5;
-    this.roundRect(ctx, tower.x - w / 2, tower.y + 36, w, 21, 10.5);
+    const w = Math.max(114, ctx.measureText(label).width + 16);
+    ctx.fillStyle = app.tier >= 3 ? 'rgba(28, 16, 8, 0.94)' : 'rgba(10, 12, 22, 0.92)';
+    ctx.strokeStyle = app.tier >= 3 ? '#facc15' : app.tier === 2 ? app.primaryColor : specCfg.borderColor;
+    ctx.lineWidth = app.tier >= 3 ? 2.0 : 1.5;
+    this.roundRect(ctx, tower.x - w / 2, tower.y + 38, w, 21, 10.5);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = app.tier >= 3 ? '#fef08a' : '#ffffff';
     ctx.textAlign = 'center';
-    ctx.fillText(label, tower.x, tower.y + 50);
+    ctx.fillText(label, tower.x, tower.y + 52);
+    ctx.restore();
+  }
+
+  private drawTowerPedestalRings(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    app: ReturnType<typeof getTowerAppearance>,
+    selected: boolean,
+    t: number
+  ) {
+    const s = app.scale;
+    const baseR = 37 * s;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(1, 0.44);
+
+    // Outer base ring (evolves across Lv.1..10!)
+    if (app.level === 1) {
+      ctx.strokeStyle = selected ? '#fef08a' : 'rgba(148, 163, 184, 0.55)';
+      ctx.lineWidth = selected ? 3.2 : 1.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, baseR, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (app.level === 2) {
+      ctx.strokeStyle = selected ? '#fef08a' : `${app.primaryColor}aa`;
+      ctx.shadowColor = app.glowColor;
+      ctx.shadowBlur = 6;
+      ctx.lineWidth = selected ? 3.2 : 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, baseR + 2, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (app.level === 3) {
+      ctx.rotate(t * 0.7);
+      ctx.strokeStyle = selected ? '#fef08a' : app.primaryColor;
+      ctx.shadowColor = app.glowColor;
+      ctx.shadowBlur = 9;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, baseR + 3, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let k = 0; k < 6; k++) {
+        const a = (k * Math.PI * 2) / 6;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * (baseR - 4), Math.sin(a) * (baseR - 4));
+        ctx.lineTo(Math.cos(a) * (baseR + 4), Math.sin(a) * (baseR + 4));
+        ctx.stroke();
+      }
+    } else if (app.level <= 6) {
+      // Tier 2 (Lv.4-6): Gilded outer ring + counter-rotating inner arcane seal (+ hexagram at Lv.6!)
+      ctx.save();
+      ctx.rotate(t * 0.9);
+      ctx.strokeStyle = selected ? '#fef08a' : app.primaryColor;
+      ctx.shadowColor = app.glowColor;
+      ctx.shadowBlur = 12;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, baseR + 6, 0, Math.PI * 2);
+      ctx.stroke();
+      if (app.level >= 6) {
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 1.6;
+        for (let tri = 0; tri < 2; tri++) {
+          ctx.beginPath();
+          for (let k = 0; k < 3; k++) {
+            const ang = (k * Math.PI * 2) / 3 + tri * (Math.PI / 3);
+            const px = Math.cos(ang) * (baseR + 3);
+            const py = Math.sin(ang) * (baseR + 3);
+            if (k === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+
+      if (app.level >= 5) {
+        ctx.save();
+        ctx.rotate(-t * 1.25);
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 2.0;
+        ctx.setLineDash([9, 5]);
+        ctx.beginPath();
+        ctx.arc(0, 0, baseR - 4, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+    } else {
+      // Tier 3 (Lv.7-10): Divine Sovereign Obsidian-Gold Double Seal + Octagram + 12 Runic Notches!
+      const outerR = baseR + 10 + (app.level - 7) * 2;
+      ctx.save();
+      ctx.rotate(t * 1.05);
+      ctx.strokeStyle = '#fde047';
+      ctx.shadowColor = app.level >= 10 ? '#facc15' : app.glowColor;
+      ctx.shadowBlur = app.level >= 10 ? 20 : 14;
+      ctx.lineWidth = app.level >= 9 ? 3.2 : 2.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, outerR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 8-point divine octagram
+      ctx.strokeStyle = app.primaryColor;
+      ctx.lineWidth = 1.9;
+      for (let sq = 0; sq < 2; sq++) {
+        ctx.beginPath();
+        for (let k = 0; k < 4; k++) {
+          const ang = (k * Math.PI) / 2 + sq * (Math.PI / 4);
+          const px = Math.cos(ang) * (outerR - 3);
+          const py = Math.sin(ang) * (outerR - 3);
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.stroke();
+      }
+
+      if (app.level >= 8) {
+        ctx.strokeStyle = '#fef9c3';
+        ctx.lineWidth = 2.0;
+        for (let k = 0; k < 12; k++) {
+          const a = (k * Math.PI * 2) / 12;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * (outerR - 6), Math.sin(a) * (outerR - 6));
+          ctx.lineTo(Math.cos(a) * (outerR + 3), Math.sin(a) * (outerR + 3));
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+
+      ctx.save();
+      ctx.rotate(-t * 1.5);
+      ctx.strokeStyle = app.level >= 10 ? '#fffbeb' : app.primaryColor;
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([10, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, outerR * 0.72, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 
   private drawGateAegisMarker(ctx: CanvasRenderingContext2D, engine: GameEngine) {
     const { gateAegis } = engine.state;
     const gate = ROAD_WAYPOINTS[ROAD_WAYPOINTS.length - 1];
+    const app = getGateAegisAppearance(gateAegis.level);
     const ready = gateAegis.cooldown <= 0;
     const t = this.animClock;
 
     ctx.save();
-    if (ready) {
-      const pulse = 0.5 + Math.sin(t * 5) * 0.25;
-      ctx.strokeStyle = `rgba(253, 224, 71, ${pulse + 0.25})`;
-      ctx.shadowColor = '#facc15';
-      ctx.shadowBlur = 14;
-      ctx.lineWidth = 2.6;
+    // Lv.4-5 Radiant Core Glow inside Sanctuary Gate
+    if (app.hasRadiantCore) {
+      const coreR = app.baseRadius * 1.15;
+      const cg = ctx.createRadialGradient(gate.x, gate.y, 4, gate.x, gate.y, coreR);
+      cg.addColorStop(0, ready ? 'rgba(254, 249, 195, 0.55)' : 'rgba(125, 211, 252, 0.35)');
+      cg.addColorStop(0.6, ready ? 'rgba(250, 204, 21, 0.24)' : 'rgba(56, 189, 248, 0.16)');
+      cg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = cg;
       ctx.beginPath();
-      ctx.arc(gate.x, gate.y, 44 + Math.sin(t * 4) * 3, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.shadowBlur = 0;
+      ctx.arc(gate.x, gate.y, coreR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Lv.3-5 Sculpted Golden Sanctuary Wing Crests flanking the gate!
+    if (app.hasWingCrests) {
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.translate(gate.x + side * (app.baseRadius * 0.88), gate.y - 6);
+        ctx.scale(side, 1);
+        ctx.strokeStyle = ready ? '#fef08a' : '#7dd3fc';
+        ctx.fillStyle = ready ? 'rgba(250, 204, 21, 0.36)' : 'rgba(56, 189, 248, 0.25)';
+        ctx.shadowColor = ready ? '#f59e0b' : '#0284c7';
+        ctx.shadowBlur = 10;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(0, 8);
+        ctx.quadraticCurveTo(14, -4, 24, -18);
+        ctx.quadraticCurveTo(16, -2, 18, 4);
+        ctx.quadraticCurveTo(10, 4, 14, 12);
+        ctx.quadraticCurveTo(6, 10, 0, 14);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 1..3 Nested Counter-Rotating Carved Golden Runic Barrier Rings!
+    if (ready) {
+      const pulse = 0.52 + Math.sin(t * 5) * 0.24;
+      for (let rIdx = 0; rIdx < app.ringCount; rIdx++) {
+        const ringR = app.baseRadius - rIdx * 9 + Math.sin(t * 4 + rIdx) * 2.5;
+        ctx.save();
+        ctx.translate(gate.x, gate.y);
+        ctx.rotate(t * (rIdx % 2 === 0 ? 0.9 : -1.35));
+        ctx.strokeStyle = rIdx === 0 ? `rgba(253, 224, 71, ${pulse + 0.26})` : app.accentColor;
+        ctx.shadowColor = rIdx === 0 ? '#facc15' : app.accentColor;
+        ctx.shadowBlur = rIdx === 0 ? 14 : 8;
+        ctx.lineWidth = rIdx === 0 ? 2.8 : 1.9;
+        if (rIdx > 0) ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
     } else {
       const pct = 1 - gateAegis.cooldown / Math.max(1, gateAegis.maxCooldown);
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.78)';
+      ctx.lineWidth = 3.2;
       ctx.beginPath();
-      ctx.arc(gate.x, gate.y, 42, -Math.PI / 2, -Math.PI / 2 + pct * Math.PI * 2);
+      ctx.arc(gate.x, gate.y, app.baseRadius, -Math.PI / 2, -Math.PI / 2 + pct * Math.PI * 2);
       ctx.stroke();
     }
 
     const label = ready
-      ? `🏰 守门圣盾Lv.${gateAegis.level} 就绪`
-      : `🏰 圣盾 ${Math.ceil(gateAegis.cooldown)}s`;
+      ? `🏰 Lv.${gateAegis.level} ${app.stageName} · 就绪`
+      : `🏰 Lv.${gateAegis.level} ${app.stageName} ${Math.ceil(gateAegis.cooldown)}s`;
     ctx.font = 'bold 11px sans-serif';
     const w = ctx.measureText(label).width + 14;
     ctx.fillStyle = ready ? 'rgba(66, 32, 6, 0.92)' : 'rgba(15, 23, 42, 0.88)';
     ctx.strokeStyle = ready ? '#facc15' : '#38bdf8';
-    ctx.lineWidth = 1.4;
-    this.roundRect(ctx, gate.x - w / 2, gate.y + 38, w, 20, 10);
+    ctx.lineWidth = gateAegis.level >= 4 ? 1.8 : 1.4;
+    this.roundRect(ctx, gate.x - w / 2, gate.y + 40, w, 20, 10);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = ready ? '#fef08a' : '#bae6fd';
     ctx.textAlign = 'center';
-    ctx.fillText(label, gate.x, gate.y + 52);
+    ctx.fillText(label, gate.x, gate.y + 54);
     ctx.restore();
   }
 
@@ -1786,15 +2211,15 @@ export class BattlefieldRenderer {
 
     if (isPig) {
       const ratio = Math.max(0, e.lifetime / Math.max(1, e.maxLifetime));
-      ctx.fillStyle = '#fde047';
+      ctx.fillStyle = e.pigEpochTier === 3 ? '#f0abfc' : e.pigEpochTier === 2 ? '#7dd3fc' : '#fde047';
       ctx.fillRect(barX, barY, barW * ratio, barH);
-      ctx.fillStyle = '#fef08a';
+      ctx.fillStyle = e.accentColor ?? '#fef08a';
       ctx.font = 'bold 11px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`无敌金猪 ${e.lifetime.toFixed(1)}s`, e.x, barY - 4);
+      ctx.fillText(`${e.name} · ${e.lifetime.toFixed(1)}s`, e.x, barY - 4);
     } else {
       const ratio = Math.max(0, Math.min(1, e.hp / Math.max(1, e.maxHp)));
-      ctx.fillStyle = isTreasureGoblin ? '#facc15' : isBoss ? '#ef4444' : e.isChallenge ? '#c084fc' : '#22c55e';
+      ctx.fillStyle = isTreasureGoblin ? '#facc15' : isBoss ? '#ef4444' : e.isChallenge ? (e.themeColor ?? '#c084fc') : '#22c55e';
       ctx.fillRect(barX, barY, barW * ratio, barH);
 
       if (e.barrierHp > 0 && e.maxBarrierHp > 0) {
@@ -1835,6 +2260,12 @@ export class BattlefieldRenderer {
           e.x,
           barY - (e.barrierHp > 0 ? 8 : 5)
         );
+      } else if (e.isChallenge && (e.challengeEpoch ?? 0) >= 1) {
+        ctx.fillStyle = e.accentColor ?? '#f5d0fe';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.textAlign = 'center';
+        const traitSuffix = e.buffTag ? ` ${e.buffTag}` : '';
+        ctx.fillText(`${e.name}${traitSuffix}`, e.x, barY - (e.barrierHp > 0 ? 8 : 5));
       }
     }
 
@@ -2686,44 +3117,59 @@ export class BattlefieldRenderer {
         ctx.strokeRect(-2.3, -2.3, 4.6, 4.6);
         ctx.restore();
       } else if (p.kind === 'frost_shard') {
-        // ❄️ Frost Tower Ice Crystal Shard + Icy Trail
-        const grad = ctx.createLinearGradient(-22, 0, 10, 0);
+        // ❄️ Frost Tower Ice Crystal Shard -> Tier 2 Twin-Finned Glacial Lance -> Tier 3 Divine Glacial Comet!
+        const tLv = p.towerLevel ?? 1;
+        const pScale = tLv >= 7 ? 1.55 : tLv >= 4 ? 1.28 : 1.0;
+        const tailLen = 22 * pScale;
+        const grad = ctx.createLinearGradient(-tailLen, 0, 12 * pScale, 0);
         grad.addColorStop(0, 'rgba(56, 189, 248, 0)');
-        grad.addColorStop(1, 'rgba(186, 230, 253, 0.95)');
+        grad.addColorStop(0.55, tLv >= 7 ? 'rgba(125, 211, 252, 0.8)' : 'rgba(56, 189, 248, 0.6)');
+        grad.addColorStop(1, '#f0f9ff');
         ctx.fillStyle = grad;
+        ctx.shadowColor = tLv >= 7 ? '#fef08a' : '#38bdf8';
+        ctx.shadowBlur = tLv >= 7 ? 14 : 8;
         ctx.beginPath();
-        ctx.moveTo(11, 0);
-        ctx.lineTo(-4, -5.5);
-        ctx.lineTo(-22, 0);
-        ctx.lineTo(-4, 5.5);
+        ctx.moveTo(12 * pScale, 0);
+        ctx.lineTo(-4 * pScale, -5.8 * pScale);
+        ctx.lineTo(-tailLen, 0);
+        ctx.lineTo(-4 * pScale, 5.8 * pScale);
         ctx.closePath();
         ctx.fill();
-        ctx.strokeStyle = '#e0f2fe';
-        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = tLv >= 7 ? '#fef08a' : '#e0f2fe';
+        ctx.lineWidth = tLv >= 7 ? 2.0 : 1.4;
         ctx.stroke();
       } else if (p.kind === 'cannon_ball') {
-        // 💥 Cannon Tower Molten Siege Shell + Fiery Trail
-        const tGrad = ctx.createLinearGradient(-26, 0, 0, 0);
-        tGrad.addColorStop(0, 'rgba(249, 115, 22, 0)');
-        tGrad.addColorStop(0.6, 'rgba(249, 115, 22, 0.55)');
-        tGrad.addColorStop(1, 'rgba(254, 240, 138, 0.95)');
+        // 💥 Cannon Tower Molten Siege Shell -> Tier 2 Blazing Dual-Ring Shell -> Tier 3 Hellfire Dragon Meteor!
+        const tLv = p.towerLevel ?? 1;
+        const pScale = tLv >= 7 ? 1.55 : tLv >= 4 ? 1.28 : 1.0;
+        const trailLen = 28 * pScale;
+        const tGrad = ctx.createLinearGradient(-trailLen, 0, 0, 0);
+        tGrad.addColorStop(0, 'rgba(239, 68, 68, 0)');
+        tGrad.addColorStop(0.55, tLv >= 7 ? 'rgba(239, 68, 68, 0.72)' : 'rgba(249, 115, 22, 0.58)');
+        tGrad.addColorStop(1, 'rgba(254, 240, 138, 0.98)');
         ctx.fillStyle = tGrad;
         ctx.beginPath();
-        ctx.moveTo(0, -6);
-        ctx.lineTo(-26, -1);
-        ctx.lineTo(-26, 1);
-        ctx.lineTo(0, 6);
+        ctx.moveTo(0, -6.5 * pScale);
+        ctx.lineTo(-trailLen, -1.2 * pScale);
+        ctx.lineTo(-trailLen, 1.2 * pScale);
+        ctx.lineTo(0, 6.5 * pScale);
         ctx.closePath();
         ctx.fill();
-        ctx.fillStyle = '#1c1917';
-        ctx.strokeStyle = '#fb923c';
-        ctx.shadowColor = '#ea580c';
-        ctx.shadowBlur = 10;
-        ctx.lineWidth = 2.2;
+        ctx.fillStyle = tLv >= 7 ? '#7c2d12' : '#1c1917';
+        ctx.strokeStyle = tLv >= 7 ? '#fef08a' : '#fb923c';
+        ctx.shadowColor = tLv >= 7 ? '#ef4444' : '#ea580c';
+        ctx.shadowBlur = tLv >= 7 ? 16 : 10;
+        ctx.lineWidth = tLv >= 7 ? 2.8 : 2.2;
         ctx.beginPath();
-        ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
+        ctx.arc(0, 0, 7.6 * pScale, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
+        if (tLv >= 4) {
+          ctx.fillStyle = tLv >= 7 ? '#fef9c3' : '#fdba74';
+          ctx.beginPath();
+          ctx.arc(2 * pScale, 0, 3.2 * pScale, 0, Math.PI * 2);
+          ctx.fill();
+        }
       } else {
         // Tower arrow
         ctx.strokeStyle = p.color;

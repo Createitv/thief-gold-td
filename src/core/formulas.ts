@@ -8,7 +8,6 @@ import {
   GODHOOD_STEAL_STEP,
   GOLD_MINE_LEVELS,
   GOLD_MINE_POS,
-  GOLD_PIG_STEAL_MULT,
   GOLDEN_SPOT,
   GROWTH_TECH_EARLY_COSTS,
   MAX_ASPD_LV,
@@ -28,6 +27,7 @@ import {
   THIEF_MAX_EVO,
   THIEF_RANGE_PER_LV,
 } from './constants';
+import { getGoldenPigEvolution } from './challengeEpochs';
 import { getHeroDef } from './heroCatalog';
 import { getEquipStats } from './stage2Data';
 import type {
@@ -606,7 +606,8 @@ export function computeDerivedStats(state: GameState): DerivedStats {
     bloodMoonGoldMult;
 
   const mineMult = getGoldMineConfig(mine.level).stealRate;
-  const pigStealMult = GOLD_PIG_STEAL_MULT + archiveHook.bonusPigStealMult;
+  const pigEvo = getGoldenPigEvolution(state.wave);
+  const pigStealMult = pigEvo.baseStealMult + archiveHook.bonusPigStealMult;
   const minePigBurstMult = 1 + auraMinePigBurstPct;
   const goldStealCreep = Math.max(1, Math.round(baseStealCore * 1.0));
   const goldStealMine = Math.max(1, Math.round(baseStealCore * mineMult * minePigBurstMult));

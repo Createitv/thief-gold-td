@@ -28,12 +28,27 @@ const SPECIES_SPRITE_MAP: Record<MonsterSpecies, SpriteKey> = {
 };
 
 // Sprites whose source PNG natively faces LEFT (need horizontal flip when marching right)
-const LEFT_FACING_SPRITES = new Set<SpriteKey>(['beast_mammoth', 'gold_pig']);
+const LEFT_FACING_SPRITES = new Set<SpriteKey>([
+  'beast_mammoth',
+  'gold_pig',
+  'gold_pig_armored',
+  'gold_pig_divine',
+]);
 
 function resolveMonsterSpriteKey(e: Enemy): SpriteKey {
-  if (e.kind === 'gold_pig') return 'gold_pig';
+  if (e.kind === 'gold_pig') {
+    if (e.sprite === 'gold_pig_armored' || e.sprite === 'gold_pig_divine') {
+      return e.sprite;
+    }
+    return 'gold_pig';
+  }
 
-  // Bonus Treasure Goblin & Gold Challenge -> Iconic Toothy Golden Mimic Chest!
+  // Evolved Wave-Epoch Challenges directly carry their Epoch hand-painted sprite!
+  if (e.isChallenge && e.sprite && e.sprite !== 'creep_gnoll') {
+    return e.sprite;
+  }
+
+  // Bonus Treasure Goblin & fallback Gold Challenge -> Iconic Toothy Golden Mimic Chest!
   if (e.kind === 'treasure_goblin' || e.kind === 'challenge_gold') {
     return 'mon_mimic';
   }
@@ -102,6 +117,9 @@ function resolveMonsterSpriteKey(e: Enemy): SpriteKey {
 function resolveWaveHueShift(e: Enemy): number {
   if (e.kind === 'gold_pig' || e.kind === 'treasure_goblin' || e.kind === 'final_boss') {
     return 0;
+  }
+  if (e.isChallenge) {
+    return e.challengeHueShift ?? 0;
   }
   if (e.waveNum <= 12) return 0;
   if (e.waveNum <= 24) {
@@ -213,9 +231,22 @@ export function drawDistinctMonster(opts: DrawDistinctMonsterOptions): void {
   ctx.ellipse(e.x, e.y + renderSize * 0.31, shadowRx, shadowRy, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // 2. Boss Dark-Fantasy Runic Ground Seal (imposing without cartoonish crowns!)
-  if (isBoss) {
-    drawBossGroundSigil(ctx, e.x, e.y + renderSize * 0.27, renderSize * 0.48, t, e.bossEnraged, e.themeColor);
+  // 2. Boss & Epoch II+ Elite Challenge Dark-Fantasy Runic Ground Seal!
+  const isEliteChallenge =
+    e.kind === 'elite_ogre' ||
+    e.kind === 'elite_warlock' ||
+    e.kind === 'elite_dreadlord' ||
+    e.kind === 'elite_ghoul';
+  if (isBoss || (isEliteChallenge && (e.challengeEpoch ?? 1) >= 2)) {
+    drawBossGroundSigil(
+      ctx,
+      e.x,
+      e.y + renderSize * 0.27,
+      renderSize * (isBoss ? 0.48 : 0.42),
+      t,
+      e.bossEnraged || (e.challengeEpoch ?? 1) >= 4,
+      e.themeColor
+    );
   }
 
   // 3. Undying Skeleton Soul-Fire Shroud (when 1 HP invulnerable active)
