@@ -75,8 +75,8 @@ export const RoguelikeModals: React.FC<Props> = ({ engine, onOpenLeaderboard }) 
                 🏆 见好就收 · 荣耀结算上榜
               </div>
               <div className="card-desc" style={{ marginTop: 8, color: '#f8fafc', lineHeight: 1.55 }}>
-                立即锁定 <b>100%</b> 深渊总积分（<b>{state.infiniteScore.toLocaleString()}</b>）并写入{' '}
-                <b>SQLite 官方荣耀排行榜</b>！
+                立即锁定 <b>100%</b> 深渊总积分（<b>{state.infiniteScore.toLocaleString()}</b>）并记录到{' '}
+                <b>荣耀排名</b>！
                 <br />
                 全额带走 <b>+{estCrystals} 深渊魔晶</b>、<b>红券 ×{estRedTickets}</b> 与{' '}
                 <b>普通券 ×{estNormalTickets}</b>！

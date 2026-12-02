@@ -107,7 +107,7 @@ export const TopHud: React.FC<Props> = ({
             type="button"
             className="hud-btn-mini abyss-portal-pill"
             onClick={onEnterInfiniteAbyss}
-            title="保留全部满阶神装，直接踏入第41波→∞无穷深渊冲击SQLite积分榜！"
+            title="保留全部满阶神装，直接踏入第41波→∞无穷深渊冲击排名！"
           >
             🌌 踏入无穷深渊(W41→∞)
           </button>
@@ -124,7 +124,7 @@ export const TopHud: React.FC<Props> = ({
           type="button"
           className="hud-score-pill"
           onClick={onOpenLeaderboard}
-          title="实时深渊积分 · 点击打开内置 SQLite 排行榜提交成绩！"
+          title="实时深渊积分 · 点击打开排名提交成绩！"
         >
           <span>🏆</span>
           <span>
@@ -244,10 +244,10 @@ export const TopHud: React.FC<Props> = ({
           type="button"
           className="hud-btn-mini hud-btn-lb"
           onClick={onOpenLeaderboard}
-          title="🏆 无穷深渊 · 内置 SQLite 荣耀积分榜"
+          title="🏆 无穷深渊 · 排名"
         >
           {isDesktopStage ? (
-            <span className="hud-desktop-only">🏆 排行</span>
+            <span className="hud-desktop-only">🏆 排名</span>
           ) : (
             <span className="hud-mobile-only">🏆</span>
           )}

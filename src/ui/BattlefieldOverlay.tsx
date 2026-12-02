@@ -522,7 +522,7 @@ export const BattlefieldOverlay: React.FC<Props> = ({
             </div>
             {state.phase === 'defeat' && state.abyss.active && state.abyss.terminationReason && (
               <div style={{ fontSize: 'var(--fs-sm)', color: '#fda4af', fontWeight: 900, marginTop: 5 }}>
-                {state.abyss.terminationReason} · 最终成绩已自动刻入 SQLite 官方排行榜！
+                {state.abyss.terminationReason} · 最终成绩已自动记录到排名榜！
               </div>
             )}
 
@@ -550,7 +550,7 @@ export const BattlefieldOverlay: React.FC<Props> = ({
                 </b>
               </div>
               <div>
-                SQLite 排名:{' '}
+                当前排名:{' '}
                 <b style={{ color: '#4ade80' }}>
                   {state.abyss.lastSubmittedRank !== null ? `第 #${state.abyss.lastSubmittedRank} 名` : '可立即上榜'}
                 </b>
@@ -605,7 +605,7 @@ export const BattlefieldOverlay: React.FC<Props> = ({
                 onClick={onOpenLeaderboard}
                 style={{ width: '100%', marginTop: 9, padding: '10px 14px', fontSize: 'var(--fs-md)', borderColor: '#facc15', color: '#fef08a' }}
               >
-                🏆 打开内置 SQLite 荣耀积分榜 (提交/查看排名)
+                🏆 查看排名 (提交/查看成绩)
               </button>
             )}
 

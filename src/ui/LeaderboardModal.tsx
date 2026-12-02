@@ -7,7 +7,6 @@ import {
   getSavedPlayerName,
   leaderboardService,
   savePlayerName,
-  type LeaderboardEngineMode,
   type LeaderboardRow,
 } from '../core/leaderboardService';
 
@@ -24,8 +23,6 @@ export const LeaderboardModal: React.FC<Props> = ({ engine, onClose }) => {
   const [playerName, setPlayerName] = useState<string>(() => getSavedPlayerName());
   const [rows, setRows] = useState<LeaderboardRow[]>([]);
   const [totalCount, setTotalCount] = useState<number>(0);
-  const [engineMode, setEngineMode] = useState<LeaderboardEngineMode | null>(null);
-  const [engineLabel, setEngineLabel] = useState<string>('正在连接 SQLite 引擎...');
   const [loading, setLoading] = useState<boolean>(true);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -38,10 +35,8 @@ export const LeaderboardModal: React.FC<Props> = ({ engine, onClose }) => {
       const res = await leaderboardService.fetchLeaderboard(sort, 50);
       setRows(res.rows);
       setTotalCount(res.totalCount);
-      setEngineMode(res.engineMode);
-      setEngineLabel(res.engineLabel);
     } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : '读取 SQLite 排行榜失败');
+      setStatusMsg(err instanceof Error ? err.message : '读取排名失败');
     } finally {
       setLoading(false);
     }
@@ -69,11 +64,9 @@ export const LeaderboardModal: React.FC<Props> = ({ engine, onClose }) => {
         engine.recordLeaderboardSubmitted(res.rank, payload.score);
         setRows(res.rows);
         setTotalCount(res.totalCount);
-        setEngineMode(res.engineMode);
-        setEngineLabel(res.engineLabel);
         setHighlightId(res.id);
         setStatusMsg(
-          `🏆 成功写入 SQLite 排行榜！当前官方排名第 #${res.rank} 名（积分 ${payload.score.toLocaleString()} · 第${payload.max_wave}波）！`
+          `🏆 提交成功！当前排名第 #${res.rank} 名（积分 ${payload.score.toLocaleString()} · 第${payload.max_wave}波）！`
         );
         sfx.playBossVictory();
         haptics.notifySuccess();
@@ -86,15 +79,15 @@ export const LeaderboardModal: React.FC<Props> = ({ engine, onClose }) => {
     }
   };
 
-  const handleExportSqlite = async () => {
+  const handleExportBackup = async () => {
     sfx.unlock();
     try {
       const res = await leaderboardService.exportSqliteFile();
-      setStatusMsg(`💾 已导出标准 SQLite 数据库文件：${res.filename} (${(res.bytes / 1024).toFixed(1)} KB)`);
+      setStatusMsg(`💾 已导出排名备份文件：${res.filename} (${(res.bytes / 1024).toFixed(1)} KB)`);
       sfx.playUpgrade();
     } catch (err) {
       sfx.playError();
-      setStatusMsg(err instanceof Error ? err.message : '导出 .sqlite 文件失败');
+      setStatusMsg(err instanceof Error ? err.message : '导出排名备份失败');
     }
   };
 
@@ -121,7 +114,7 @@ export const LeaderboardModal: React.FC<Props> = ({ engine, onClose }) => {
           boxShadow: '0 0 42px rgba(250, 204, 21, 0.3), 0 22px 54px rgba(0,0,0,0.9)',
         }}
       >
-        {/* Header + Live SQLite Engine Status + Export Button */}
+        {/* Header + Export Backup Button */}
         <div
           style={{
             display: 'flex',
@@ -134,25 +127,11 @@ export const LeaderboardModal: React.FC<Props> = ({ engine, onClose }) => {
         >
           <div>
             <div style={{ fontSize: 'var(--fs-xl)', fontWeight: 900, color: '#fef08a' }}>
-              🏆 无穷深渊 · SQLite 荣耀积分榜
+              🏆 排名
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
-              <span
-                className="badge-mini"
-                style={{
-                  background: 'rgba(20, 83, 45, 0.72)',
-                  border: '1px solid #4ade80',
-                  color: '#bbf7d0',
-                }}
-              >
-                {engineMode === 'server'
-                  ? `🟢 SQLite 引擎在线 · ${engineLabel}`
-                  : engineMode === 'wasm'
-                  ? `🟢 内置 WASM SQLite 引擎运行中`
-                  : `🟡 ${engineLabel}`}
-              </span>
               <span className="card-sub">
-                共收录 <b style={{ color: '#fde047' }}>{totalCount}</b> 条战绩 · 支持真 SQLite 持久化
+                共收录 <b style={{ color: '#fde047' }}>{totalCount}</b> 条战绩 · 排名数据自动本地保存
               </span>
             </div>
           </div>
@@ -161,10 +140,10 @@ export const LeaderboardModal: React.FC<Props> = ({ engine, onClose }) => {
             <button
               type="button"
               className="df-btn df-btn-frost"
-              onClick={() => void handleExportSqlite()}
-              title="下载真实 .sqlite 二进制数据库文件，可用任意 SQLite 客户端打开查询"
+              onClick={() => void handleExportBackup()}
+              title="导出本地排名数据备份文件"
             >
-              💾 导出 .sqlite 文件
+              💾 导出排名备份
             </button>
             <button
               type="button"
@@ -242,7 +221,7 @@ export const LeaderboardModal: React.FC<Props> = ({ engine, onClose }) => {
               onClick={() => void handleSubmitCurrentRun()}
               style={{ padding: '7px 15px' }}
             >
-              {submitting ? '写入 SQLite 中...' : '⚡ 立即提交当前局积分上榜'}
+              {submitting ? '提交中...' : '⚡ 立即提交当前局积分上榜'}
             </button>
           </div>
         </div>
@@ -332,7 +311,7 @@ export const LeaderboardModal: React.FC<Props> = ({ engine, onClose }) => {
         <div className="leaderboard-table-wrap">
           {loading ? (
             <div style={{ padding: 24, textAlign: 'center', color: '#cbd5e1', fontWeight: 700 }}>
-              正在查询 SQLite 数据库...
+              正在加载排名...
             </div>
           ) : displayedRows.length === 0 ? (
             <div style={{ padding: 24, textAlign: 'center', color: '#cbd5e1', fontWeight: 700 }}>

@@ -299,7 +299,7 @@ export const App: React.FC = () => {
         if (res.ok) {
           engine.recordLeaderboardSubmitted(res.rank, payload.score);
           engine.showToast(
-            `🏆 已自动写入 SQLite 排行榜！当前排名第 #${res.rank} 名（${payload.score.toLocaleString()}分）`
+            `🏆 已自动记录排名！当前排名第 #${res.rank} 名（${payload.score.toLocaleString()}分）`
           );
         }
       })

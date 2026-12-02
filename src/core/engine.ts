@@ -7701,7 +7701,7 @@ export class GameEngine {
     this.triggerScreenShake(7.0, 0.35);
     this.spawnLightPillar(state.thief.x, state.thief.y, 110, '#a855f7', 'saint');
     this.spawnShockwave(state.thief.x, state.thief.y, 180, '#fde047');
-    this.showToast('🌌 踏入【无穷深渊 · 第41波→∞】！保留全部满阶神装与天书，冲击 SQLite 积分榜！');
+    this.showToast('🌌 踏入【无穷深渊 · 第41波→∞】！保留全部满阶神装与天书，冲击排名榜！');
     this.startNextWave();
     return true;
   }
