@@ -80,7 +80,7 @@ export const SettingsModal: React.FC<Props> = ({ engine, onClose }) => {
                 [
                   ['casual', '休闲挂机', '48血·舒缓'],
                   ['main', '主线战役', 'N1~N41×T1~4'],
-                  ['endless', '无尽100层', '爬塔·开Y箱'],
+                  ['endless', '🌌 无穷深渊', 'W41→∞·51阶直通榜'],
                 ] as const
               ).map(([m, name, sub]) => (
                 <button

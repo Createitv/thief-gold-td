@@ -10,6 +10,7 @@ import {
   MAX_MULTISHOT_LV,
   MAX_RANGE_LV,
   MAX_TOWER_LV,
+  OMNI_AURA_UNLOCK_COST,
   RES_TECH_CONFIGS,
   ROW1_CHALLENGES,
   THIEF_MAX_EVO,
@@ -23,6 +24,7 @@ import {
   getAttackTechCost,
   getAuraUpgradeCost,
   getEvoCost,
+  getGodhoodCost,
   getGrowthTechCost,
   getHighShopKillCost,
   getHighShopWoodCost,
@@ -96,11 +98,17 @@ export function computeDockBadges(engine: GameEngine): DockBadgeCounts {
   const { thief, attrTech, resTech, highShop, challenges, equipment, roguelike, ampTech, tianshuSlots } =
     state;
 
-  // 1. Thief tab: Evolution ready + affordable aura unlock/upgrade + affordable gamble
+  // 1. Thief tab: Evolution / Godhood ready + Omni Aura unlock + affordable aura unlock/upgrade + affordable gamble
   let thiefCount = 0;
   if (thief.evoLevel < THIEF_MAX_EVO) {
     const nextEvo = getEvoCost(thief.evoLevel + 1);
     if (state.wood >= nextEvo.wood && state.gold >= nextEvo.gold) thiefCount++;
+  } else {
+    const nextGod = getGodhoodCost(thief.godhoodLevel + 1);
+    if (state.wood >= nextGod.wood && state.gold >= nextGod.gold) thiefCount++;
+  }
+  if (engine.canUnlockOmniAura() && state.gold >= OMNI_AURA_UNLOCK_COST) {
+    thiefCount++;
   }
   for (const a of COMBAT_AURAS) {
     const lv = thief.auras.levels[a.id];

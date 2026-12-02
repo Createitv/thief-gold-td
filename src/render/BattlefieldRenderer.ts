@@ -427,8 +427,9 @@ export class BattlefieldRenderer {
       ctx.drawImage(this.terrainCache, 0, 0);
     }
 
-    // 2. Animated Frost Auras & Thief Range Ring (ground decals) + Boss Red-Circle Slam Telegraph + Gate Aegis + Live 6x4 Yellow-Brick Items
+    // 2. Animated Frost Auras & Thief Range Ring (ground decals) + Boss Red-Circle Slam Telegraph + Void Blackholes + Gate Aegis + Live 6x4 Yellow-Brick Items
     this.drawGroundAuras(ctx, engine);
+    this.drawVoidBlackholes(ctx, engine);
     this.drawGateAegisMarker(ctx, engine);
     this.drawBossSlamTelegraph(ctx, engine);
     this.drawPrepGridItems(ctx, engine);
@@ -471,11 +472,12 @@ export class BattlefieldRenderer {
       this.drawThief(ctx, engine);
     }
 
-    // 6. Slash Arcs, Shockwaves, TianShu Lightning Chains & Meteor/Saint Pillars
+    // 6. Slash Arcs, Shockwaves, TianShu Lightning Chains, Meteor/Saint Pillars & Sanctuary Star-Destroyer Laser
     this.drawSlashArcs(ctx, engine);
     this.drawShockwaves(ctx, engine);
     this.drawLightningChains(ctx, engine);
     this.drawLightPillars(ctx, engine);
+    this.drawSanctuaryLaser(ctx, engine);
 
     // 7. Projectiles & Energy Waves
     this.drawProjectiles(ctx, engine);
@@ -807,9 +809,19 @@ export class BattlefieldRenderer {
   }
 
   private drawBossSlamTelegraph(ctx: CanvasRenderingContext2D, engine: GameEngine) {
-    const slam = engine.state.bossSlam;
-    if (!slam.active) return;
+    if (engine.state.bossSlam.active) {
+      this.drawSingleSlamRing(ctx, engine.state.bossSlam, false);
+    }
+    if (engine.state.abyss.secondSlam.active) {
+      this.drawSingleSlamRing(ctx, engine.state.abyss.secondSlam, true);
+    }
+  }
 
+  private drawSingleSlamRing(
+    ctx: CanvasRenderingContext2D,
+    slam: GameEngine['state']['bossSlam'],
+    isSecond: boolean
+  ) {
     const ratio = Math.min(1, slam.elapsed / Math.max(0.01, slam.duration));
     const rem = Math.max(0, slam.duration - slam.elapsed);
     const pulse = 0.55 + Math.sin(this.animClock * 26) * 0.25;
@@ -819,15 +831,17 @@ export class BattlefieldRenderer {
     const grad = ctx.createRadialGradient(slam.x, slam.y, 6, slam.x, slam.y, slam.radius);
     grad.addColorStop(0, `rgba(239, 68, 68, ${0.18 + ratio * 0.35})`);
     grad.addColorStop(0.75, `rgba(220, 38, 38, ${0.26 + ratio * 0.3})`);
-    grad.addColorStop(1, 'rgba(239, 68, 68, 0.65)');
+    grad.addColorStop(1, isSecond ? 'rgba(250, 204, 21, 0.72)' : 'rgba(239, 68, 68, 0.65)');
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.arc(slam.x, slam.y, slam.radius, 0, Math.PI * 2);
     ctx.fill();
 
     // Outer dashed crimson boundary
-    ctx.strokeStyle = `rgba(254, 202, 202, ${0.75 + pulse * 0.25})`;
-    ctx.shadowColor = '#ef4444';
+    ctx.strokeStyle = isSecond
+      ? `rgba(254, 240, 138, ${0.8 + pulse * 0.2})`
+      : `rgba(254, 202, 202, ${0.75 + pulse * 0.25})`;
+    ctx.shadowColor = isSecond ? '#facc15' : '#ef4444';
     ctx.shadowBlur = 16;
     ctx.lineWidth = 3.2;
     ctx.setLineDash([10, 6]);
@@ -855,7 +869,9 @@ export class BattlefieldRenderer {
     ctx.stroke();
 
     // Urgent warning callout pill
-    const txt = slam.dodged
+    const txt = isSecond
+      ? `⚡ 深渊魔雷红圈 ${rem.toFixed(1)}s`
+      : slam.dodged
       ? `✅ 已闪出红圈 (${rem.toFixed(1)}s)`
       : `🔴 毁灭红圈 ${rem.toFixed(1)}s · 快点击瞬移闪避!`;
     ctx.shadowBlur = 0;
@@ -870,6 +886,116 @@ export class BattlefieldRenderer {
     ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'center';
     ctx.fillText(txt, slam.x, slam.y - slam.radius - 11);
+    ctx.restore();
+  }
+
+  private drawVoidBlackholes(ctx: CanvasRenderingContext2D, engine: GameEngine) {
+    const holes = engine.state.abyss.blackholes;
+    if (holes.length === 0) return;
+    const t = this.animClock;
+
+    for (let i = 0; i < holes.length; i++) {
+      const bh = holes[i];
+      if (!bh.active) continue;
+      const fade =
+        bh.life < 0.35
+          ? bh.life / 0.35
+          : bh.maxLife - bh.life < 0.5
+          ? Math.max(0, (bh.maxLife - bh.life) / 0.5)
+          : 1;
+
+      ctx.save();
+      ctx.globalAlpha = fade;
+      ctx.translate(bh.x, bh.y);
+
+      // Gravity pull zone outer ring
+      const pullGrad = ctx.createRadialGradient(0, 0, 12, 0, 0, bh.radius);
+      pullGrad.addColorStop(0, 'rgba(10, 4, 24, 0.95)');
+      pullGrad.addColorStop(0.28, 'rgba(88, 28, 135, 0.72)');
+      pullGrad.addColorStop(0.65, 'rgba(147, 51, 234, 0.28)');
+      pullGrad.addColorStop(1, 'rgba(147, 51, 234, 0)');
+      ctx.fillStyle = pullGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, bh.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Swirling violet-magenta accretion spiral arcs
+      ctx.save();
+      ctx.rotate(t * 3.8);
+      ctx.shadowColor = '#c084fc';
+      ctx.shadowBlur = 16;
+      for (let arm = 0; arm < 4; arm++) {
+        const a0 = (arm * Math.PI) / 2;
+        ctx.strokeStyle = arm % 2 === 0 ? '#e879f9' : '#a855f7';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, bh.radius * 0.42, a0, a0 + 1.15);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(240, 171, 252, 0.72)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, bh.radius * 0.72, a0 + 0.4, a0 + 1.3);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Dark event horizon singularity core + bright rim
+      ctx.fillStyle = '#05020d';
+      ctx.strokeStyle = '#f0abfc';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 22 + Math.sin(t * 10) * 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.restore();
+    }
+  }
+
+  private drawSanctuaryLaser(ctx: CanvasRenderingContext2D, engine: GameEngine) {
+    const laser = engine.state.abyss.sanctuaryLaser;
+    if (!laser.active) return;
+    const progress = laser.life / Math.max(0.01, laser.maxLife);
+    const alpha = Math.max(0, 1 - Math.pow(progress, 1.5));
+    const widthScale = 1 + Math.sin(progress * Math.PI) * 0.65;
+    const gate = ROAD_WAYPOINTS[ROAD_WAYPOINTS.length - 1];
+    const startX = gate.x;
+    const endX = 88;
+    const y = laser.y;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    // Outer crimson-gold aura beam
+    const outerH = 54 * widthScale;
+    const beamGrad = ctx.createLinearGradient(0, y - outerH * 0.5, 0, y + outerH * 0.5);
+    beamGrad.addColorStop(0, 'rgba(244, 63, 94, 0)');
+    beamGrad.addColorStop(0.25, 'rgba(244, 63, 94, 0.78)');
+    beamGrad.addColorStop(0.5, 'rgba(254, 240, 138, 0.96)');
+    beamGrad.addColorStop(0.75, 'rgba(244, 63, 94, 0.78)');
+    beamGrad.addColorStop(1, 'rgba(244, 63, 94, 0)');
+    ctx.fillStyle = beamGrad;
+    ctx.fillRect(endX, y - outerH * 0.5, startX - endX, outerH);
+
+    // Incandescent white-gold core
+    const coreH = 14 * widthScale;
+    ctx.fillStyle = '#fffbeb';
+    ctx.shadowColor = '#fde047';
+    ctx.shadowBlur = 22;
+    ctx.fillRect(endX, y - coreH * 0.5, startX - endX, coreH);
+
+    // Muzzle flash burst at Sanctuary Gate
+    const muzzleGrad = ctx.createRadialGradient(startX, y, 6, startX, y, 66 * widthScale);
+    muzzleGrad.addColorStop(0, '#ffffff');
+    muzzleGrad.addColorStop(0.35, 'rgba(253, 224, 71, 0.92)');
+    muzzleGrad.addColorStop(0.7, 'rgba(244, 63, 94, 0.55)');
+    muzzleGrad.addColorStop(1, 'rgba(244, 63, 94, 0)');
+    ctx.fillStyle = muzzleGrad;
+    ctx.beginPath();
+    ctx.arc(startX, y, 66 * widthScale, 0, Math.PI * 2);
+    ctx.fill();
+
     ctx.restore();
   }
 
@@ -903,8 +1029,26 @@ export class BattlefieldRenderer {
     const pal = appearance.palette;
 
     ctx.save();
-    // 1. ALWAYS-VISIBLE IN-RUN COMBAT AURA (Gold / Frost / Haste / Crit — vivid from 00:00!)
-    this.drawCombatFootAura(ctx, thief.x, thief.y + 22, derived.activeAura, derived.activeAuraLevel);
+    // 1. ALWAYS-VISIBLE IN-RUN COMBAT AURA (Single, Twin, or ☯ 四象合一神域!)
+    if (derived.omniAuraActive) {
+      this.drawCombatFootAura(ctx, thief.x, thief.y + 22, 'gold', Math.max(5, thief.auras.levels.gold));
+      this.drawCombatFootAura(ctx, thief.x, thief.y + 22, 'frost', Math.max(5, thief.auras.levels.frost));
+      this.drawCombatFootAura(ctx, thief.x, thief.y + 22, 'crit', Math.max(5, thief.auras.levels.crit));
+    } else {
+      this.drawCombatFootAura(ctx, thief.x, thief.y + 22, derived.activeAura, derived.activeAuraLevel);
+      if (derived.secondaryAura) {
+        ctx.save();
+        ctx.globalAlpha = 0.55;
+        this.drawCombatFootAura(
+          ctx,
+          thief.x,
+          thief.y + 22,
+          derived.secondaryAura,
+          Math.max(1, thief.auras.levels[derived.secondaryAura])
+        );
+        ctx.restore();
+      }
+    }
 
     // 2. Prestige Outer Halo Rings when F4 Cosmetic Skins are enabled
     if (archiveHook.activeIceAura) {
@@ -968,12 +1112,56 @@ export class BattlefieldRenderer {
       sy = 1 - 0.16 * attackProgress;
     }
 
+    // Mythic Perk 👥 暗金影分身: draw gleaming dark-gold Phantom Thief Clone beside Thief!
+    if (engine.hasBossPerk('shadow_clone')) {
+      const cloneX = thief.x - thief.facing * 46;
+      const cloneY = thief.y - 10 + Math.sin(this.animClock * 5.2 + 1.4) * 3.0;
+      ctx.save();
+      // Spectral golden-amber ring under clone
+      const cg = ctx.createRadialGradient(cloneX, cloneY + 20, 4, cloneX, cloneY + 20, 34);
+      cg.addColorStop(0, 'rgba(250, 204, 21, 0.55)');
+      cg.addColorStop(0.6, 'rgba(180, 83, 9, 0.25)');
+      cg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.ellipse(cloneX, cloneY + 20, 34, 15, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalAlpha = 0.78;
+      drawEvolvedThief({
+        ctx,
+        x: cloneX,
+        y: cloneY,
+        baseSize: 80,
+        evoLevel: thief.evoLevel,
+        godhoodLevel: Math.min(2, thief.godhoodLevel),
+        equipMaskSkin: archiveHook.activeMaskSkin,
+        facing: thief.facing,
+        animClock: this.animClock + 0.6,
+        attackProgress,
+        squashX: sx,
+        squashY: sy,
+        atlas: this.atlas,
+        compactPortrait: false,
+      });
+      ctx.globalAlpha = 0.92;
+      ctx.font = 'bold 10px sans-serif';
+      ctx.fillStyle = '#fef08a';
+      ctx.strokeStyle = 'rgba(10, 9, 18, 0.85)';
+      ctx.lineWidth = 3;
+      ctx.textAlign = 'center';
+      ctx.strokeText('👥 暗金影分身', cloneX, cloneY - 46);
+      ctx.fillText('👥 暗金影分身', cloneX, cloneY - 46);
+      ctx.restore();
+    }
+
     drawEvolvedThief({
       ctx,
       x: thief.x,
       y: thief.y - 6 + idleBob,
       baseSize: 94,
       evoLevel: thief.evoLevel,
+      godhoodLevel: thief.godhoodLevel,
       equipMaskSkin: archiveHook.activeMaskSkin,
       facing: thief.facing,
       animClock: this.animClock,
@@ -984,7 +1172,7 @@ export class BattlefieldRenderer {
       compactPortrait: false,
     });
 
-    // Overhead Per-Level Form Nametag ({evoLevel}阶 · {formName}) tinted in level theme color!
+    // Overhead Per-Level Form Nametag ({evoLevel}阶 · {formName}) + 神格X重 badge!
     const crownClearance =
       (appearance.scale - 1) * 40 +
       (appearance.hasDharmaWheel ? 22 : appearance.hasHeadHalo ? 13 : thief.evoLevel >= 2 ? 8 : 0);
@@ -1000,7 +1188,10 @@ export class BattlefieldRenderer {
       ctx.fill();
     }
 
-    const titleText = `${thief.evoLevel}阶 · ${appearance.formName}`;
+    const titleText =
+      thief.godhoodLevel > 0
+        ? `✨神格${thief.godhoodLevel}重 · ${appearance.formName}`
+        : `${thief.evoLevel}阶 · ${appearance.formName}`;
     ctx.font = 'bold 12px sans-serif';
     const tw = ctx.measureText(titleText).width + 18;
     ctx.fillStyle = 'rgba(10, 9, 18, 0.88)';

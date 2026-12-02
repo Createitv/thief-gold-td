@@ -1,8 +1,14 @@
 import React from 'react';
-import { THIEF_MAX_EVO } from '../core/constants';
+import { OMNI_AURA_UNLOCK_COST, THIEF_MAX_EVO } from '../core/constants';
 import type { GameEngine } from '../core/engine';
 import { formatExactCost, formatNumber } from '../core/format';
-import { getEvoCost, getEvoStealMult, getGrowthTechCost, getMultishotTechCost } from '../core/formulas';
+import {
+  getEvoCost,
+  getEvoStealMult,
+  getGodhoodCost,
+  getGrowthTechCost,
+  getMultishotTechCost,
+} from '../core/formulas';
 import { canMergeAnyInBag, getCheapestResTechCost } from '../core/notifications';
 import type { BottomTab } from '../core/types';
 import type { TechSubTab } from './TechHubPanel';
@@ -59,6 +65,32 @@ export const MilestoneBar: React.FC<Props> = ({ engine, onJump }) => {
           label: `🔥 突破就绪：立即【${nextLv}阶潜能进化】偷金×${nextMult}！`,
           cta: `立即进化(F)`,
           onClick: () => engine.evolveThief(),
+        };
+      }
+    }
+
+    // 2.5. Post-51阶 Limit-Break: ☯ 四象光环合一 or ✨ 神格飞升!
+    if (thief.evoLevel >= THIEF_MAX_EVO) {
+      if (engine.canUnlockOmniAura() && state.gold >= OMNI_AURA_UNLOCK_COST) {
+        return {
+          ready: true,
+          progress: 1,
+          label: `☯ 突破就绪：融合【四象合一神域】四大光环 100% 同时生效！`,
+          cta: '四象合一',
+          onClick: () => {
+            engine.unlockOmniAura();
+            onJump('thief');
+          },
+        };
+      }
+      const nextGod = getGodhoodCost(thief.godhoodLevel + 1);
+      if (state.wood >= nextGod.wood && state.gold >= nextGod.gold) {
+        return {
+          ready: true,
+          progress: 1,
+          label: `✨ 神格破界就绪：飞升【神格第 ${thief.godhoodLevel + 1} 重】(终伤×1.18 · 偷金木+22%)！`,
+          cta: '神格飞升(F)',
+          onClick: () => engine.ascendGodhood(),
         };
       }
     }
@@ -210,12 +242,15 @@ export const MilestoneBar: React.FC<Props> = ({ engine, onJump }) => {
       };
     }
 
+    const nextGod = getGodhoodCost(thief.godhoodLevel + 1);
+    const pWood = Math.min(1, state.wood / nextGod.wood);
+    const pGold = Math.min(1, state.gold / nextGod.gold);
     return {
       ready: false,
-      progress: 1,
-      label: '🏆 已达 51 阶出神入化 · 冲击圣级神装与无尽百层！',
-      cta: '查看装备',
-      onClick: () => onJump('equip'),
+      progress: (pWood + pGold) * 0.5,
+      label: `✨ 神格第${thief.godhoodLevel + 1}重 · 木${formatNumber(state.wood)}/${formatExactCost(nextGod.wood)} 金${formatNumber(state.gold)}/${formatExactCost(nextGod.gold)} · 冲榜积分 ${formatNumber(state.infiniteScore)}`,
+      cta: '查看小偷/神铸',
+      onClick: () => onJump('thief'),
     };
   };
 

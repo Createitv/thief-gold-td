@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { WORLD_HEIGHT, WORLD_WIDTH } from './core/constants';
 import { GameEngine } from './core/engine';
 import { formatExactCost } from './core/format';
-import { getEvoCost } from './core/formulas';
+import { getEvoCost, getGodhoodCost } from './core/formulas';
+import { getSavedPlayerName, leaderboardService } from './core/leaderboardService';
 import { computeDockBadges } from './core/notifications';
 import type { BottomTab } from './core/types';
 import { BattlefieldRenderer } from './render/BattlefieldRenderer';
@@ -15,6 +16,7 @@ import { EquipmentPanel } from './ui/EquipmentPanel';
 import { GameIcon } from './ui/GameIcon';
 import { GuideModal } from './ui/GuideModal';
 import { HiddenStatsModal } from './ui/HiddenStatsModal';
+import { LeaderboardModal } from './ui/LeaderboardModal';
 import { MilestoneBar } from './ui/MilestoneBar';
 import { QuestsPanel } from './ui/QuestsPanel';
 import { RoguelikeModals } from './ui/RoguelikeModals';
@@ -108,6 +110,8 @@ export const App: React.FC = () => {
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [hiddenStatsOpen, setHiddenStatsOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [leaderboardOpen, setLeaderboardOpen] = useState(false);
+  const autoSubmitBusyRef = useRef(false);
   const [, setUiTick] = useState(0);
 
   // Track viewport orientation & resize for forced default-landscape stage
@@ -280,9 +284,36 @@ export const App: React.FC = () => {
   };
 
   const { state } = engine;
+
+  // Automatically persist finalized Infinite Abyss runs (Cash-Out or Defeat) to SQLite Leaderboard!
+  useEffect(() => {
+    if (!state.abyss.autoSubmitPending || autoSubmitBusyRef.current) return;
+    autoSubmitBusyRef.current = true;
+    const payload = engine.getLeaderboardSubmitPayload(getSavedPlayerName());
+    void leaderboardService
+      .submitScore(payload)
+      .then((res) => {
+        if (res.ok) {
+          engine.recordLeaderboardSubmitted(res.rank, payload.score);
+          engine.showToast(
+            `🏆 已自动写入 SQLite 排行榜！当前排名第 #${res.rank} 名（${payload.score.toLocaleString()}分）`
+          );
+        }
+      })
+      .catch(() => {
+        engine.state.abyss.autoSubmitPending = false;
+      })
+      .finally(() => {
+        autoSubmitBusyRef.current = false;
+      });
+  }, [engine, state.abyss.autoSubmitPending]);
+
+  const isMaxEvo = state.thief.evoLevel >= 51;
   const nextEvo = getEvoCost(state.thief.evoLevel + 1);
-  const canEvoNotify =
-    state.thief.evoLevel < 51 && state.wood >= nextEvo.wood && state.gold >= nextEvo.gold;
+  const nextGod = getGodhoodCost(state.thief.godhoodLevel + 1);
+  const canEvoNotify = isMaxEvo
+    ? state.wood >= nextGod.wood && state.gold >= nextGod.gold
+    : state.wood >= nextEvo.wood && state.gold >= nextEvo.gold;
   const pigReadyNotify = state.challenges.pigCharges > 0;
   const badges = computeDockBadges(engine);
 
@@ -316,6 +347,8 @@ export const App: React.FC = () => {
           onOpenSettings={() => setSettingsOpen(true)}
           onOpenArchive={() => setArchiveOpen(true)}
           onOpenHiddenStats={() => setHiddenStatsOpen(true)}
+          onOpenLeaderboard={() => setLeaderboardOpen(true)}
+          onEnterInfiniteAbyss={() => engine.enterInfiniteAbyssFromPlaza()}
         />
 
         {/* Main Landscape Split: Left Battlefield (50-51%) | Right Command Dock (49-50%) */}
@@ -333,6 +366,7 @@ export const App: React.FC = () => {
                 engine={engine}
                 onEnterPlazaTab={() => setActiveTab('challenge')}
                 onJumpDefense={() => setActiveTab('defense')}
+                onOpenLeaderboard={() => setLeaderboardOpen(true)}
               />
             </div>
 
@@ -356,13 +390,17 @@ export const App: React.FC = () => {
                 type="button"
                 className={`hotbar-btn ${canEvoNotify ? 'hotbar-ready' : ''}`}
                 onClick={() => engine.evolveThief()}
-                title="潜能进化 (F) · 消耗木材+金币"
+                title={isMaxEvo ? '✨ 神格飞升 (F) · 无上限破界增伤与偷金' : '潜能进化 (F) · 消耗木材+金币'}
               >
                 <GameIcon name="evolve" size="var(--icon-xs)" />
                 {isDesktopStage ? (
-                  <span className="hud-desktop-only">进化Lv.{state.thief.evoLevel}</span>
+                  <span className="hud-desktop-only">
+                    {isMaxEvo ? `✨神格${state.thief.godhoodLevel}重` : `进化Lv.${state.thief.evoLevel}`}
+                  </span>
                 ) : (
-                  <span className="hud-mobile-only">进{state.thief.evoLevel}</span>
+                  <span className="hud-mobile-only">
+                    {isMaxEvo ? `神${state.thief.godhoodLevel}` : `进${state.thief.evoLevel}`}
+                  </span>
                 )}
               </button>
 
@@ -596,7 +634,10 @@ export const App: React.FC = () => {
         </div>
 
         {/* Modals: Inside .app-landscape-stage so they auto-rotate & stay constrained to 100% stage bounds */}
-        <RoguelikeModals engine={engine} />
+        <RoguelikeModals engine={engine} onOpenLeaderboard={() => setLeaderboardOpen(true)} />
+        {leaderboardOpen && (
+          <LeaderboardModal engine={engine} onClose={() => setLeaderboardOpen(false)} />
+        )}
         {guideOpen && <GuideModal engine={engine} onClose={() => setGuideOpen(false)} />}
         {settingsOpen && <SettingsModal engine={engine} onClose={() => setSettingsOpen(false)} />}
         {archiveOpen && <ArchiveModal engine={engine} onClose={() => setArchiveOpen(false)} />}

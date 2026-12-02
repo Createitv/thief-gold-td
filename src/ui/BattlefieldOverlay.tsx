@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  ABYSS_CALAMITIES,
   DIFFICULTY_PRESETS,
   GOLD_MINE_LEVELS,
   MAX_TOWER_LV,
@@ -17,10 +18,19 @@ interface Props {
   engine: GameEngine;
   onEnterPlazaTab?: () => void;
   onJumpDefense?: () => void;
+  onOpenLeaderboard?: () => void;
 }
 
-export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab, onJumpDefense }) => {
+export const BattlefieldOverlay: React.FC<Props> = ({
+  engine,
+  onEnterPlazaTab,
+  onJumpDefense,
+  onOpenLeaderboard,
+}) => {
   const { state, derived } = engine;
+  const activeCalamity = state.abyss.calamityId
+    ? ABYSS_CALAMITIES.find((c) => c.id === state.abyss.calamityId) ?? null
+    : null;
   const selected = state.selectedWorldEntity;
   const bg = metaStore.data.beginner;
   const boss = state.raidBossHud;
@@ -71,6 +81,47 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab, o
 
       {/* Top Floating Banners + Dramatic Raid Boss HUD Bar */}
       <div className="bf-banner-top">
+        {/* Post-Wave-40 Plaza Banner: Prominent Seamless Portal into Wave 41 -> ∞ Infinite Abyss! */}
+        {state.phase === 'plaza' && (
+          <div className="bf-pill abyss-plaza-banner">
+            <span>🏛 中央存档广场 · 可先刷每日幻兽，随时带着全套神装直入无穷深渊！</span>
+            <button
+              type="button"
+              className="abyss-portal-cta"
+              onClick={() => engine.enterInfiniteAbyssFromPlaza()}
+            >
+              🌌 踏入无穷深渊 (第41波→∞ · 冲击积分榜!)
+            </button>
+          </div>
+        )}
+
+        {/* Active Abyssal Calamity & Blood-Pact Status Pill (W41+) */}
+        {state.phase === 'playing' && (activeCalamity || state.abyss.bloodPactStacks > 0) && (
+          <div
+            className="bf-pill"
+            style={{
+              background: 'rgba(28, 10, 34, 0.94)',
+              border: `1.5px solid ${activeCalamity ? activeCalamity.color : '#f43f5e'}`,
+              color: '#ffffff',
+              gap: 8,
+            }}
+          >
+            {activeCalamity && (
+              <span style={{ color: activeCalamity.color, fontWeight: 900 }}>
+                🌌 深渊灾变 {activeCalamity.name}
+              </span>
+            )}
+            {activeCalamity && (
+              <span style={{ color: '#e2e8f0', fontSize: 'var(--fs-xs)' }}>{activeCalamity.tag}</span>
+            )}
+            {state.abyss.bloodPactStacks > 0 && (
+              <span style={{ color: '#fda4af', fontWeight: 900 }}>
+                🩸 血契×{state.abyss.bloodPactStacks} (×{derived.bloodPactMult.toFixed(2)}分)
+              </span>
+            )}
+          </div>
+        )}
+
         {/* Epic Top-Center Raid Boss Health / Shield / Skill Cast Bar */}
         {boss.active && state.phase === 'playing' && (
           <div className={`raid-boss-hud ${boss.enraged ? 'enraged' : ''}`}>
@@ -416,11 +467,20 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab, o
         <div className="modal-backdrop">
           <div className="modal-card modal-wide" style={{ textAlign: 'center', maxWidth: 540 }}>
             <div style={{ fontSize: 'calc(24px * var(--ui-scale))', fontWeight: 900, color: state.phase === 'victory' ? '#fef08a' : '#f87171' }}>
-              {state.phase === 'victory' ? '🏆 战役通关！' : '💀 防线失守'}
+              {state.phase === 'victory'
+                ? state.abyss.cashedOut
+                  ? '🌌 无穷深渊 · 荣耀结算！'
+                  : '🏆 战役通关！'
+                : state.abyss.active
+                ? '💀 深渊征途终结'
+                : '💀 防线失守'}
             </div>
             <div className="card-desc" style={{ marginTop: 6 }}>
-              N{state.difficulty}×T{state.tierMult} · 第 {state.wave}/{state.maxWaves} 波 · 用时{' '}
-              {formatTime(state.elapsedTime)}
+              N{state.difficulty}×T{state.tierMult} ·{' '}
+              {state.abyss.active || !Number.isFinite(state.maxWaves)
+                ? `无穷 W${state.wave}`
+                : `第 ${state.wave}/${state.maxWaves} 波`}{' '}
+              · 用时 {formatTime(state.elapsedTime)}
             </div>
 
             {state.phase === 'victory' && state.activeTrials.length > 0 && (
@@ -441,20 +501,46 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab, o
               }}
             >
               <div>
+                深渊总积分:{' '}
+                <b style={{ color: '#fef08a' }}>
+                  {formatNumber(state.infiniteScore)} ({state.infiniteScore.toLocaleString()})
+                </b>
+              </div>
+              <div>
+                SQLite 排名:{' '}
+                <b style={{ color: '#4ade80' }}>
+                  {state.abyss.lastSubmittedRank !== null ? `第 #${state.abyss.lastSubmittedRank} 名` : '可立即上榜'}
+                </b>
+              </div>
+              <div>
                 累计偷金: <b style={{ color: '#fde047' }}>{formatNumber(state.thief.totalGoldStolen)}</b>
               </div>
               <div>
-                小偷阶数: <b style={{ color: '#fef08a' }}>{state.thief.evoLevel} 阶</b>
+                小偷形态:{' '}
+                <b style={{ color: '#f0abfc' }}>
+                  {state.thief.evoLevel}阶{state.thief.godhoodLevel > 0 ? ` · 神格${state.thief.godhoodLevel}重` : ''}
+                </b>
               </div>
               <div>
                 总击杀数: <b style={{ color: '#fca5a5' }}>{state.totalKillsCount}</b>
               </div>
               <div>
-                剩余基地HP: <b style={{ color: '#4ade80' }}>{state.baseHp}/{state.maxBaseHp}</b>
+                装备总神铸: <b style={{ color: '#fde047' }}>★{derived.totalEquipStars}</b>
               </div>
             </div>
 
-            {state.phase === 'victory' && (
+            {state.phase === 'victory' && !state.abyss.cashedOut && (
+              <button
+                type="button"
+                className="df-btn df-btn-primary abyss-portal-cta-lg"
+                onClick={() => engine.enterInfiniteAbyssFromPlaza()}
+                style={{ width: '100%', marginTop: 14, padding: '11px 14px', fontSize: 'var(--fs-md)' }}
+              >
+                🌌 踏入无穷深渊 (第41波→∞ · 保留神装冲击积分榜!)
+              </button>
+            )}
+
+            {state.phase === 'victory' && !state.abyss.cashedOut && (
               <button
                 type="button"
                 className="df-btn df-btn-frost"
@@ -462,9 +548,20 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab, o
                   engine.enterArchivePlaza();
                   onEnterPlazaTab?.();
                 }}
-                style={{ width: '100%', marginTop: 14, padding: '10px 14px', fontSize: 'var(--fs-md)' }}
+                style={{ width: '100%', marginTop: 9, padding: '10px 14px', fontSize: 'var(--fs-md)' }}
               >
-                🏛 进入中央广场挑战幻兽 (刷F4永久存档)
+                🏛 进入中央广场挑战幻兽 (刷F4永久存档后再入深渊)
+              </button>
+            )}
+
+            {onOpenLeaderboard && (
+              <button
+                type="button"
+                className="df-btn df-btn-frost"
+                onClick={onOpenLeaderboard}
+                style={{ width: '100%', marginTop: 9, padding: '10px 14px', fontSize: 'var(--fs-md)', borderColor: '#facc15', color: '#fef08a' }}
+              >
+                🏆 打开内置 SQLite 荣耀积分榜 (提交/查看排名)
               </button>
             )}
 
@@ -472,9 +569,9 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab, o
               type="button"
               className="df-btn df-btn-primary"
               onClick={() => engine.restart(state.difficulty)}
-              style={{ width: '100%', marginTop: 10, padding: '10px 14px', fontSize: 'var(--fs-md)' }}
+              style={{ width: '100%', marginTop: 9, padding: '10px 14px', fontSize: 'var(--fs-md)' }}
             >
-              再来一局 (N{state.difficulty})
+              再来一局 ({state.mode === 'endless' ? `无穷深渊 N${state.difficulty}` : `N${state.difficulty}`})
             </button>
           </div>
         </div>

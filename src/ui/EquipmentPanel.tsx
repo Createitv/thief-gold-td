@@ -8,6 +8,7 @@ import {
   EQUIP_REFORGE_COST,
   EQUIP_SAINT_COST,
   EQUIP_TIERS,
+  getEquipStarForgeCost,
   getEquipStats,
 } from '../core/stage2Data';
 import type { EquipmentInstance } from '../core/types';
@@ -18,7 +19,7 @@ interface Props {
 }
 
 function summarizeEquipStats(item: EquipmentInstance): string {
-  const st = getEquipStats(item.kind, item.tierIndex);
+  const st = getEquipStats(item.kind, item.tierIndex, item.starLevel ?? 0);
   const parts: string[] = [];
   if (st.flatAtk > 0) parts.push(`攻+${formatNumber(st.flatAtk)}`);
   if (st.flatStr > 0) parts.push(`力+${formatNumber(st.flatStr)}`);
@@ -86,6 +87,9 @@ export const EquipmentPanel: React.FC<Props> = ({ engine }) => {
             >
               {tier.code}
             </span>
+            {(item.starLevel ?? 0) > 0 && (
+              <span className="equip-star-tag">★{item.starLevel}</span>
+            )}
             <GameIcon name={def.iconKey} size={compact ? 'var(--icon-md)' : 'var(--icon-lg)'} />
             <span className="equip-name-mini" style={{ color: '#f8fafc' }}>
               {def.name.slice(0, 4)}
@@ -182,6 +186,11 @@ export const EquipmentPanel: React.FC<Props> = ({ engine }) => {
             <div style={{ minWidth: 0, flex: 1 }}>
               <div style={{ fontSize: 'var(--fs-lg)', fontWeight: 900, color: selectedTier.color }}>
                 [{selectedTier.code}] {selectedDef.name}{' '}
+                {(selectedInst.starLevel ?? 0) > 0 && (
+                  <span style={{ color: '#fef08a', fontWeight: 900 }}>
+                    ★{selectedInst.starLevel} (+{(selectedInst.starLevel ?? 0) * 30}%)
+                  </span>
+                )}{' '}
                 <span style={{ fontSize: 'var(--fs-sm)', color: selectedDef.factionColor }}>
                   ({selectedDef.faction})
                 </span>
@@ -241,6 +250,22 @@ export const EquipmentPanel: React.FC<Props> = ({ engine }) => {
             >
               重铸({formatExactCost(EQUIP_REFORGE_COST)})
             </button>
+            {engine.canStarForgeItem(selectedInst) && (() => {
+              const starCost = getEquipStarForgeCost(selectedInst);
+              const canAffordStar = state.gold >= starCost;
+              return (
+                <button
+                  type="button"
+                  className={`df-btn ${canAffordStar ? 'df-btn-primary' : ''}`}
+                  disabled={!canAffordStar}
+                  style={{ borderColor: '#fde047' }}
+                  onClick={() => engine.starForgeSelectedEquip()}
+                  title="神铸升星 (+30%该装备全部属性 · 深渊积分 +3,500 · 上限99★)"
+                >
+                  ★ 神铸升星 ★{(selectedInst.starLevel ?? 0) + 1} ({formatExactCost(starCost)}金)
+                </button>
+              );
+            })()}
             {selectedInst.tierIndex === 9 && (
               <button
                 type="button"

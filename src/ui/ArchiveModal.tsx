@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { sfx } from '../audio/sfx';
+import { ABYSS_ASTROLABE_UPGRADES } from '../core/constants';
 import type { GameEngine } from '../core/engine';
+import { formatNumber } from '../core/format';
 import { haptics } from '../core/haptics';
 import { metaStore, type GachaPullResult } from '../core/metaStore';
 import {
@@ -12,7 +14,7 @@ import {
 } from '../core/stage2Data';
 import { GameIcon } from './GameIcon';
 
-type ArchiveTab = 'gacha' | 'beasts' | 'quests' | 'codes';
+type ArchiveTab = 'gacha' | 'beasts' | 'abyss' | 'quests' | 'codes';
 
 interface Props {
   engine: GameEngine;
@@ -86,7 +88,8 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
               📜 F4 局外存档 · 荣耀与通行证
             </div>
             <div className="card-desc" style={{ marginTop: 2 }}>
-              荣耀积分 <b style={{ color: '#fde047' }}>{meta.gloryPoints}</b> (三维+{glorySteps * 2}% · 攻击+{glorySteps}%) · 普通券{' '}
+              荣耀积分 <b style={{ color: '#fde047' }}>{meta.gloryPoints}</b> (三维+{glorySteps * 2}% · 攻击+{glorySteps}%) · 深渊魔晶{' '}
+              <b style={{ color: '#e879f9' }}>{meta.abyssCrystals}</b> · 普通券{' '}
               <b style={{ color: '#7dd3fc' }}>{meta.normalTickets}</b> · 红券{' '}
               <b style={{ color: '#fca5a5' }}>{meta.redTickets}</b>
             </div>
@@ -100,12 +103,13 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
           </button>
         </div>
 
-        {/* 4 Sub-tabs */}
+        {/* 5 Sub-tabs */}
         <div className="subtab-bar" style={{ marginBottom: 10 }}>
           {(
             [
               ['gacha', '十连抽卡'],
               ['beasts', '幻兽圣器'],
+              ['abyss', '🌌 深渊星盘'],
               ['quests', '任务通行证'],
               ['codes', '礼包存档'],
             ] as const
@@ -273,7 +277,9 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
                 <span style={{ color: '#fef08a' }}>
                   首通记录: {meta.firstClears.length > 0 ? meta.firstClears.map((n) => `N${n}`).join(', ') : '暂无'}
                 </span>
-                <span style={{ color: '#d8b4fe' }}>无尽最高: {meta.endlessBestFloor}/100层</span>
+                <span style={{ color: '#d8b4fe' }}>
+                  无穷深渊最高: {meta.endlessBestFloor > 0 ? `W${meta.endlessBestFloor}` : '未挑战'} · 最高分 {formatNumber(meta.abyssBestScore)}
+                </span>
               </div>
               <div className="card-desc" style={{ marginTop: 3 }}>
                 总存档增益: 基础攻+{bonuses.bonusBaseAtk} · 秒攻+{bonuses.bonusAtkPerSec.toFixed(1)} · 偷金+{Math.round(bonuses.bonusGoldPct * 100)}% · 普攻偷金+{bonuses.bonusFixedGoldSteal}
@@ -325,6 +331,88 @@ export const ArchiveModal: React.FC<Props> = ({ engine, onClose }) => {
                       <span className="card-sub">试炼{t.num}</span>
                     </div>
                     <div className="card-desc" style={{ color: '#4ade80' }}>{t.relicBonus}</div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2.5: 🌌 深渊星盘 (Permanent Cross-Run Upgrades with 深渊魔晶) */}
+        {tab === 'abyss' && (
+          <div className="panel-stack">
+            <div
+              className="df-card"
+              style={{
+                borderColor: '#c084fc',
+                background: 'linear-gradient(135deg, rgba(88,28,135,0.45), rgba(18,14,32,0.96))',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                <span className="card-title" style={{ color: '#f0abfc' }}>
+                  🌌 深渊星盘 · 跨局永久神铸殿堂
+                </span>
+                <div style={{ display: 'flex', gap: 10, fontSize: 'var(--fs-sm)', fontWeight: 800 }}>
+                  <span style={{ color: '#e879f9' }}>💎 深渊魔晶: {meta.abyssCrystals}</span>
+                  <span style={{ color: '#fde047' }}>🏆 最高深渊分: {formatNumber(meta.abyssBestScore)}</span>
+                  <span style={{ color: '#7dd3fc' }}>🌊 最高波次: W{meta.endlessBestFloor}</span>
+                </div>
+              </div>
+              <div className="card-desc" style={{ marginTop: 4 }}>
+                在【无穷深渊 W41→∞】中击败首领与在每 10 波深渊祭坛结算/签血契可获得大量深渊魔晶，永久强化常规局与深渊局！
+              </div>
+            </div>
+
+            <div className="grid-3">
+              {ABYSS_ASTROLABE_UPGRADES.map((up) => {
+                const lv = meta.abyssUpgrades[up.key] ?? 0;
+                const isMax = lv >= up.maxLv;
+                const nextCost = isMax ? 0 : up.costs[lv] ?? 9999;
+                const canAfford = !isMax && meta.abyssCrystals >= nextCost;
+                return (
+                  <div
+                    key={up.key}
+                    className={`df-card ${canAfford ? 'affordable' : ''}`}
+                    style={{
+                      borderColor: lv > 0 ? '#c084fc' : 'rgba(148,163,184,0.35)',
+                      background:
+                        lv > 0
+                          ? 'linear-gradient(160deg, rgba(107,33,168,0.35), rgba(18,14,32,0.96))'
+                          : undefined,
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                      <span className="card-title" style={{ color: '#fef08a' }}>
+                        {up.emoji} {up.name}
+                      </span>
+                      <span className="badge-mini" style={{ background: '#581c87', color: '#f5d0fe' }}>
+                        Lv.{lv}/{up.maxLv}
+                      </span>
+                    </div>
+                    <div className="card-desc" style={{ marginTop: 4, color: '#e2e8f0' }}>
+                      {up.desc(lv)}
+                    </div>
+                    <button
+                      type="button"
+                      className={`df-btn ${canAfford ? 'df-btn-primary' : ''}`}
+                      disabled={isMax || !canAfford}
+                      style={{ marginTop: 'auto', width: '100%' }}
+                      onClick={() => {
+                        sfx.unlock();
+                        const res = metaStore.upgradeAbyssAstrolabe(up.key);
+                        setStatusMsg(res.msg);
+                        if (res.ok) {
+                          sfx.playEvolution();
+                          haptics.notifySuccess();
+                          engine.syncArchiveBonuses();
+                        } else {
+                          sfx.playError();
+                        }
+                        refresh();
+                      }}
+                    >
+                      {isMax ? '✨ 已满级' : `注入 ${nextCost} 深渊魔晶升级`}
+                    </button>
                   </div>
                 );
               })}

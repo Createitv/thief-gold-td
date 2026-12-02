@@ -3,6 +3,9 @@ import {
   ATTACK_TECH_CONFIGS,
   AURA_UPGRADE_COSTS,
   BASIC_ATK_EARLY_COSTS,
+  BLOOD_PACT_STEP,
+  GODHOOD_DMG_STEP,
+  GODHOOD_STEAL_STEP,
   GOLD_MINE_LEVELS,
   GOLD_MINE_POS,
   GOLD_PIG_STEAL_MULT,
@@ -61,6 +64,58 @@ export function getEvoCost(nextLevel: number): { wood: number; gold: number } {
 export function getEvoStealMult(evoLevel: number): number {
   if (evoLevel <= 0) return 1.0;
   return 1.0 + evoLevel * 0.9 + 0.1 * evoLevel * evoLevel;
+}
+
+// ============================================================
+// Wave 41+ Limit-Break Sink 1: ✨ 神格破界 (godhoodLevel: 0 -> ∞)
+// Lv.1 = 60万木 + 5000万金, scaling ×1.32 per tier unbounded!
+// ============================================================
+export function getGodhoodCost(nextLevel: number): { wood: number; gold: number } {
+  const n = Math.max(1, Math.floor(nextLevel));
+  const scale = Math.pow(1.32, n - 1);
+  return {
+    wood: Math.round(600_000 * scale),
+    gold: Math.round(50_000_000 * scale),
+  };
+}
+
+export function getDifficultyScoreMult(difficulty: number): number {
+  const n = Math.max(1, Math.min(41, Math.floor(difficulty)));
+  return 1 + (n - 1) * 0.125; // N1=1.0x .. N21=3.5x .. N41=6.0x
+}
+
+export function computeRawPerformanceScore(state: GameState, totalEquipStars: number): number {
+  const wavesReached = Math.max(0, state.wave);
+  let wavePts = 0;
+  const campaignWaves = Math.min(40, wavesReached);
+  wavePts += (campaignWaves * (campaignWaves + 1)) * 90; // W40 = 147,600 base
+  if (wavesReached > 40) {
+    for (let w = 41; w <= wavesReached; w++) {
+      wavePts += Math.round(6_500 * Math.pow(1.12, Math.min(w - 41, 65)) + (w - 40) * 4_200);
+    }
+  }
+  const bossPts =
+    state.abyss.bossKills * 14_000 + state.abyss.abyssBossKills * 28_000;
+  const godhoodPts = state.thief.godhoodLevel * 8_000;
+  const starPts = totalEquipStars * 3_500;
+  const dodgePts = state.thief.perfectDodges * 1_500;
+  const goldLogPts = Math.round(Math.log10(Math.max(10, state.thief.totalGoldStolen)) * 4_500);
+  const bloodMoonPts = state.abyss.bloodMoonBonusScore;
+  const diffMult = getDifficultyScoreMult(state.difficulty);
+  return Math.round(
+    (wavePts + bossPts + godhoodPts + starPts + dodgePts + goldLogPts + bloodMoonPts) * diffMult
+  );
+}
+
+export function computeLiveInfiniteScore(state: GameState, totalEquipStars: number): number {
+  const rawTotal = computeRawPerformanceScore(state, totalEquipStars);
+  const banked = state.abyss.bankedFloorScore;
+  const bloodPactMult = Math.pow(BLOOD_PACT_STEP, state.abyss.bloodPactStacks);
+  if (banked <= 0 && state.abyss.bloodPactStacks === 0) {
+    return rawTotal;
+  }
+  const unbankedRaw = Math.max(0, rawTotal - state.abyss.unbankedRawScore);
+  return Math.round(banked + unbankedRaw * bloodPactMult);
 }
 
 // ============================================================
@@ -257,9 +312,12 @@ export function computeDerivedStats(state: GameState): DerivedStats {
     activeItems.push(equipment.devoured[i]);
   }
 
+  let totalEquipStars = 0;
   for (let i = 0; i < activeItems.length; i++) {
     const item = activeItems[i];
-    const st = getEquipStats(item.kind, item.tierIndex);
+    const stars = Math.max(0, item.starLevel ?? 0);
+    totalEquipStars += stars;
+    const st = getEquipStats(item.kind, item.tierIndex, stars);
     eqFlatAtk += st.flatAtk;
     eqFlatStr += st.flatStr;
     eqFlatAgi += st.flatAgi;
@@ -331,16 +389,52 @@ export function computeDerivedStats(state: GameState): DerivedStats {
   const totalAgi = Math.floor((thief.baseAgi + eqFlatAgi) * (allStatMultBase + eqAgiPct));
   const totalInt = Math.floor((thief.baseInt + eqFlatInt) * (allStatMultBase + eqIntPct));
 
-  // 6. Active Combat Aura Effects (Always-Visible In-Run 4 Auras)
+  // 6. Active Combat Aura Effects (Single / Twin Aura via F4 Astrolabe / ☯ 四象光环合一 100% All 4!)
   const activeAura: CombatAuraId = thief.auras.active;
   const activeAuraLevel = Math.max(1, thief.auras.levels[activeAura] || 1);
-  const auraGoldBonusPct = activeAura === 'gold' ? 0.25 + 0.12 * (activeAuraLevel - 1) : 0;
-  const auraMinePigBurstPct = activeAura === 'gold' ? 0.15 + 0.05 * (activeAuraLevel - 1) : 0;
-  const auraFrostSlow = activeAura === 'frost' ? Math.min(0.45, 0.18 + 0.02 * activeAuraLevel) : 0;
-  const auraHasteBonusPct = activeAura === 'haste' ? 0.2 + 0.06 * activeAuraLevel : 0;
-  const auraArmorShredPct = activeAura === 'crit' ? 0.25 : 0;
-  const auraCritChanceBonus = activeAura === 'crit' ? 0.06 + 0.015 * activeAuraLevel : 0;
-  const auraAllDmgBonusPct = activeAura === 'crit' ? 0.2 + 0.1 * activeAuraLevel : 0;
+  const omniAuraActive = Boolean(thief.auras.omniAuraActive);
+  const secondaryAura: CombatAuraId | null =
+    !omniAuraActive &&
+    archiveHook.twinAuraEff > 0 &&
+    thief.auras.secondary &&
+    thief.auras.secondary !== activeAura &&
+    (thief.auras.levels[thief.auras.secondary] ?? 0) >= 1
+      ? thief.auras.secondary
+      : null;
+
+  const getAuraWeight = (id: CombatAuraId): { active: boolean; lv: number; mult: number } => {
+    const lv = thief.auras.levels[id] ?? 0;
+    if (omniAuraActive) {
+      return { active: true, lv: Math.max(1, lv), mult: 1.0 };
+    }
+    if (activeAura === id) {
+      return { active: true, lv: Math.max(1, lv), mult: 1.0 };
+    }
+    if (secondaryAura === id && lv >= 1) {
+      return { active: true, lv, mult: archiveHook.twinAuraEff };
+    }
+    return { active: false, lv: 0, mult: 0 };
+  };
+
+  const wGold = getAuraWeight('gold');
+  const wFrost = getAuraWeight('frost');
+  const wHaste = getAuraWeight('haste');
+  const wCrit = getAuraWeight('crit');
+
+  const auraGoldBonusPct = wGold.active ? (0.25 + 0.12 * (wGold.lv - 1)) * wGold.mult : 0;
+  const auraMinePigBurstPct = wGold.active ? (0.15 + 0.05 * (wGold.lv - 1)) * wGold.mult : 0;
+  const auraFrostSlow = wFrost.active ? Math.min(0.45, (0.18 + 0.02 * wFrost.lv) * wFrost.mult) : 0;
+  const auraHasteBonusPct = wHaste.active ? (0.2 + 0.06 * wHaste.lv) * wHaste.mult : 0;
+  const auraArmorShredPct = wCrit.active ? 0.25 * wCrit.mult : 0;
+  const auraCritChanceBonus = wCrit.active ? (0.06 + 0.015 * wCrit.lv) * wCrit.mult : 0;
+  const auraAllDmgBonusPct = wCrit.active ? (0.2 + 0.1 * wCrit.lv) * wCrit.mult : 0;
+
+  // Wave 41+ Limit-Break Sink 1: ✨ 神格破界 (+ F4 深渊先驱印 permanent resonance)
+  const effectiveGodhood = thief.godhoodLevel + archiveHook.pioneerGodhoodLv;
+  const godhoodDmgMult = Math.pow(GODHOOD_DMG_STEP, effectiveGodhood);
+  const godhoodStealMult = 1 + GODHOOD_STEAL_STEP * effectiveGodhood;
+  const difficultyScoreMult = getDifficultyScoreMult(state.difficulty);
+  const bloodPactMult = Math.pow(BLOOD_PACT_STEP, state.abyss.bloodPactStacks);
 
   // 1 STR = +1 Base ATK (directly boosts gold steal!)
   const totalAtk = whiteAtk + totalStr;
@@ -408,8 +502,8 @@ export function computeDerivedStats(state: GameState): DerivedStats {
       auraCritChanceBonus
   );
 
-  // Module 7 Amp Tech + Equipment + Relics + Qiefeng + Crit Aura All-Dmg
-  const allDmgAuraMult = 1 + auraAllDmgBonusPct;
+  // Module 7 Amp Tech + Equipment + Relics + Qiefeng + Crit Aura All-Dmg + ✨ Godhood Final Dmg Multiplier!
+  const allDmgAuraMult = (1 + auraAllDmgBonusPct) * godhoodDmgMult;
   const physDmgMult =
     (1 + ampTech.physDmgPct + eqPhysDmgPct + archiveHook.bonusElemDmgPct) *
     (1 + qiefengBonusPct) *
@@ -446,7 +540,7 @@ export function computeDerivedStats(state: GameState): DerivedStats {
     highShop.woodPerSecLv * (3 + state.wave * 1.2);
   const rawWoodPerSec =
     resWoodPerSec + highShopWoodPerSec + eqSecWood + archiveHook.bonusWoodPerSec;
-  const passiveWoodPerSec = rawWoodPerSec * (1 + woodBonusPct);
+  const passiveWoodPerSec = rawWoodPerSec * (1 + woodBonusPct) * godhoodStealMult;
   const passiveKillsPerSec =
     highShop.killPerSecLv * 0.1 + luckySecKills + archiveHook.bonusKillsPerSec;
 
@@ -466,15 +560,18 @@ export function computeDerivedStats(state: GameState): DerivedStats {
     thief.evoLevel >= 1
       ? Math.floor(thief.evoLevel * 1.5 + verdOrbBonus)
       : Math.floor(verdOrbBonus);
-  const woodPerHit = baseEvoWoodPerHit + archiveHook.bonusWoodPerHit;
+  const woodPerHit = Math.round((baseEvoWoodPerHit + archiveHook.bonusWoodPerHit) * godhoodStealMult);
 
   // Gold Steal Formula (Exact GDD — completely unaffected by basicAtkDmgMult!):
   const buffMult = roguelike.goldBuffTimer > 0 ? roguelike.goldBuffMult : 1;
+  const bloodMoonGoldMult = state.abyss.calamityId === 'blood_moon' ? 1.5 : 1.0;
   const baseStealCore =
     (baseFixedSteal + THIEF_ATK_STEAL_RATIO * totalAtk) *
     evoStealMult *
     (1 + goldBonusPct) *
-    buffMult;
+    buffMult *
+    godhoodStealMult *
+    bloodMoonGoldMult;
 
   const mineMult = getGoldMineConfig(mine.level).stealRate;
   const pigStealMult = GOLD_PIG_STEAL_MULT + archiveHook.bonusPigStealMult;
@@ -571,6 +668,13 @@ export function computeDerivedStats(state: GameState): DerivedStats {
     pigRechargeSpeedMult,
     towerAspdBonusPct,
     aegisCdMult,
+    godhoodDmgMult,
+    godhoodStealMult,
+    totalEquipStars,
+    omniAuraActive,
+    secondaryAura,
+    difficultyScoreMult,
+    bloodPactMult,
   };
 }
 

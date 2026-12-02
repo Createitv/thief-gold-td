@@ -79,17 +79,27 @@ export const ChallengePanel: React.FC<Props> = ({ engine }) => {
             background: 'linear-gradient(180deg, rgba(12,74,110,0.52) 0%, #14172b 100%)',
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6, flexWrap: 'wrap' }}>
             <span className="card-title" style={{ color: '#7dd3fc' }}>
               🏛 中央存档广场 · 幻兽BOSS挑战 (每日上限8次)
             </span>
-            <button
-              type="button"
-              className="df-btn"
-              onClick={() => engine.restart(state.difficulty)}
-            >
-              开新局
-            </button>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="df-btn df-btn-primary"
+                onClick={() => engine.enterInfiniteAbyssFromPlaza()}
+                style={{ borderColor: '#e879f9', background: 'linear-gradient(135deg, #7e22ce, #db2777)' }}
+              >
+                🌌 踏入无穷深渊 (第41波→∞!)
+              </button>
+              <button
+                type="button"
+                className="df-btn"
+                onClick={() => engine.restart(state.difficulty)}
+              >
+                开新局
+              </button>
+            </div>
           </div>
           <div className="grid-5">
             {PHANTOM_BEASTS.map((b) => {

@@ -25,6 +25,8 @@ interface Props {
   onOpenSettings: () => void;
   onOpenArchive: () => void;
   onOpenHiddenStats: () => void;
+  onOpenLeaderboard: () => void;
+  onEnterInfiniteAbyss?: () => void;
 }
 
 export const TopHud: React.FC<Props> = ({
@@ -40,19 +42,22 @@ export const TopHud: React.FC<Props> = ({
   onOpenSettings,
   onOpenArchive,
   onOpenHiddenStats,
+  onOpenLeaderboard,
+  onEnterInfiniteAbyss,
 }) => {
   const goldScale = 1 + state.goldHudPulse * 0.14;
+  const isInfinite = state.abyss.active || state.mode === 'endless' || state.wave >= 41;
 
   const modeBadge =
     state.mode === 'casual'
       ? '休闲'
-      : state.mode === 'endless'
-      ? `无尽N${state.difficulty}`
+      : isInfinite
+      ? `无穷N${state.difficulty}`
       : `N${state.difficulty}`;
 
   const currentWaveDef = state.wave >= 1 ? getWaveDefinition(state.wave) : null;
   const waveTooltip = currentWaveDef
-    ? `第${state.wave}波 · ${currentWaveDef.name}\n特性【${currentWaveDef.buff.name}】：${currentWaveDef.buff.desc}`
+    ? `${isInfinite ? `无穷 W${state.wave}` : `第${state.wave}波`} · ${currentWaveDef.name}\n特性【${currentWaveDef.buff.name}】：${currentWaveDef.buff.desc}`
     : '备战倒计时结束后第1波弹跳魔晶史莱姆来袭';
 
   return (
@@ -60,18 +65,18 @@ export const TopHud: React.FC<Props> = ({
       {/* Left: Mode, Wave + Current Monster & Buff Tag + Base HP */}
       <div className="hud-left">
         <div className="hud-wave-pill" title={waveTooltip}>
-          <span style={{ color: '#fbbf24' }}>{modeBadge}</span>
+          <span style={{ color: isInfinite ? '#e879f9' : '#fbbf24' }}>{modeBadge}</span>
           {state.activeTrials.length > 0 && (
             <span style={{ color: '#fca5a5' }}>试×{state.activeTrials.length}</span>
           )}
           <span style={{ color: '#64748b' }}>|</span>
-          <span>
+          <span style={{ color: isInfinite ? '#f5d0fe' : undefined }}>
             {state.phase === 'countdown'
               ? `备战 ${Math.ceil(state.countdownTimer)}s`
               : state.phase === 'plaza'
               ? '🏛广场'
-              : state.mode === 'endless'
-              ? `${state.wave}/100层`
+              : isInfinite
+              ? `无穷 W${state.wave}`
               : `第${state.wave}/${state.maxWaves}波`}
           </span>
           {state.phase === 'playing' && currentWaveDef && (
@@ -97,12 +102,38 @@ export const TopHud: React.FC<Props> = ({
           )}
         </div>
 
+        {state.phase === 'plaza' && onEnterInfiniteAbyss && (
+          <button
+            type="button"
+            className="hud-btn-mini abyss-portal-pill"
+            onClick={onEnterInfiniteAbyss}
+            title="保留全部满阶神装，直接踏入第41波→∞无穷深渊冲击SQLite积分榜！"
+          >
+            🌌 踏入无穷深渊(W41→∞)
+          </button>
+        )}
+
         <div className="hud-hp-pill" title="基地生命（漏小怪-1，阶段BOSS-10，终极BOSS满血）">
           <span>❤</span>
           <span>
             {state.baseHp}/{state.maxBaseHp}
           </span>
         </div>
+
+        <button
+          type="button"
+          className="hud-score-pill"
+          onClick={onOpenLeaderboard}
+          title="实时深渊积分 · 点击打开内置 SQLite 排行榜提交成绩！"
+        >
+          <span>🏆</span>
+          <span>
+            {isDesktopStage ? `积分:${formatNumber(state.infiniteScore)}` : formatNumber(state.infiniteScore)}
+          </span>
+          {state.abyss.lastSubmittedRank !== null && (
+            <span className="hud-rank-tag">#{state.abyss.lastSubmittedRank}</span>
+          )}
+        </button>
       </div>
 
       {/* Center: 5 Core Currencies in Crisp Horizontal Bar */}
@@ -173,7 +204,7 @@ export const TopHud: React.FC<Props> = ({
         >
           {isDesktopStage ? (
             <span className="hud-desktop-only">
-              {state.settings.bgmMuted ? '🔇 音乐' : '🎵 音乐'}
+              {state.settings.bgmMuted ? '🔇' : '🎵'}
             </span>
           ) : (
             <span className="hud-mobile-only">
@@ -188,7 +219,7 @@ export const TopHud: React.FC<Props> = ({
           title="切换界面字号：标准 / 大 / 特大"
         >
           {isDesktopStage ? (
-            <span className="hud-desktop-only">A+ 字号:{FONT_LABELS[fontSizeMode]}</span>
+            <span className="hud-desktop-only">A+{FONT_LABELS[fontSizeMode]}</span>
           ) : (
             <span className="hud-mobile-only">字:{FONT_LABELS[fontSizeMode]}</span>
           )}
@@ -208,6 +239,18 @@ export const TopHud: React.FC<Props> = ({
           title="隐藏属性与独立乘区明细 (快捷键 TAB)"
         >
           属性
+        </button>
+        <button
+          type="button"
+          className="hud-btn-mini hud-btn-lb"
+          onClick={onOpenLeaderboard}
+          title="🏆 无穷深渊 · 内置 SQLite 荣耀积分榜"
+        >
+          {isDesktopStage ? (
+            <span className="hud-desktop-only">🏆 排行</span>
+          ) : (
+            <span className="hud-mobile-only">🏆</span>
+          )}
         </button>
         <button
           type="button"

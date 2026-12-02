@@ -194,6 +194,96 @@ export const THIEF_STOMP_CD = 180; // seconds
 export const THIEF_STOMP_STUN = 5.0; // seconds
 export const THIEF_STOMP_RADIUS = 270;
 export const THIEF_MAX_EVO = 51;
+export const OMNI_AURA_UNLOCK_COST = 20_000_000; // 2000万金解锁 ☯ 四象光环合一
+export const MAX_EQUIP_STAR = 99;
+export const EQUIP_STAR_STAT_BONUS = 0.3; // +30% all stats per star!
+export const GODHOOD_DMG_STEP = 1.18; // ×1.18 independent Final Damage per tier
+export const GODHOOD_STEAL_STEP = 0.22; // +22% Gold & Wood steal per tier
+export const BLOOD_PACT_STEP = 1.6; // ×1.6^stacks bonus score & Abyssal Crystal multiplier!
+
+export interface AbyssCalamityDef {
+  id: 'dual_boss' | 'blood_moon' | 'void_warp' | 'abyss_lightning';
+  name: string;
+  tag: string;
+  color: string;
+  desc: string;
+}
+
+export const ABYSS_CALAMITIES: ReadonlyArray<AbyssCalamityDef> = [
+  {
+    id: 'dual_boss',
+    name: '【双生魔神】',
+    tag: '双BOSS',
+    color: '#f43f5e',
+    desc: '本波将间隔 4 秒连续降临 2 只深渊首领！击败双神斩获双倍神赐与巨额深渊积分！',
+  },
+  {
+    id: 'blood_moon',
+    name: '【血月狂潮】',
+    tag: '血月+50%分',
+    color: '#fb7185',
+    desc: '敌军移速 +25%，但深渊积分与偷金收益同步暴涨 +50%！',
+  },
+  {
+    id: 'void_warp',
+    name: '【虚空折跃】',
+    tag: '折跃+35%分',
+    color: '#c084fc',
+    desc: '敌军每 6 秒虚空折跃前进 3% 跑道，全波深渊积分加成 +35%！',
+  },
+  {
+    id: 'abyss_lightning',
+    name: '【深渊魔雷】',
+    tag: '双红圈预警',
+    color: '#fde047',
+    desc: '首领施放毁灭重击时同时降下【双红圈预警】，完美闪避可触发双倍闪避积分！',
+  },
+];
+
+export interface AbyssAstrolabeUpgradeDef {
+  key: 'twinAuraLv' | 'forgeHammerLv' | 'pioneerMarkLv';
+  name: string;
+  emoji: string;
+  maxLv: number;
+  costs: ReadonlyArray<number>;
+  desc: (lv: number) => string;
+}
+
+export const ABYSS_ASTROLABE_UPGRADES: ReadonlyArray<AbyssAstrolabeUpgradeDef> = [
+  {
+    key: 'twinAuraLv',
+    name: '双生光环权',
+    emoji: '☯',
+    maxLv: 5,
+    costs: [40, 80, 150, 260, 420],
+    desc: (lv) =>
+      lv <= 0
+        ? '常规局也可同时生效副光环 50%~100% 效果（Lv.1 起效 50%）'
+        : `常规局副光环同时生效 ${Math.round((0.5 + (lv - 1) * 0.125) * 100)}% 强度`,
+  },
+  {
+    key: 'forgeHammerLv',
+    name: '神匠连跳锤',
+    emoji: '🔨',
+    maxLv: 5,
+    costs: [35, 75, 140, 240, 380],
+    desc: (lv) =>
+      lv <= 0
+        ? '抽箱暴击时额外 +10%~50% 概率直接连跳 2 大品阶'
+        : `抽箱暴击连跳 2 阶概率额外 +${lv * 10}%`,
+  },
+  {
+    key: 'pioneerMarkLv',
+    name: '深渊先驱印',
+    emoji: '🌌',
+    maxLv: 5,
+    costs: [50, 100, 180, 300, 500],
+    desc: (lv) =>
+      lv <= 0
+        ? '开局永久赋予神格先驱共鸣：全伤害 ×1.18^Lv · 偷金 +22%/级'
+        : `开局永久自带 ${lv} 重先驱神格共鸣（全伤 ×${Math.pow(1.18, lv).toFixed(2)} · 偷金 +${lv * 22}%）`,
+  },
+];
 export const THIEF_BASE_STEAL = 160; // ~180-220/hit at Lv.0 (with Lv.1 Gold Aura ~220/hit!)
 export const THIEF_ATK_STEAL_RATIO = 0.25; // Atk -> gold steal conversion
 export const GAMBLE_COSTS: readonly [number, number] = [10_000_000, 45_000_000]; // 1000万 / 4500万

@@ -108,7 +108,9 @@ export type CombatAuraId = 'gold' | 'frost' | 'haste' | 'crit';
 
 export interface CombatAuraState {
   active: CombatAuraId;
+  secondary: CombatAuraId | null;
   levels: Record<CombatAuraId, number>; // 0 = locked, 1..10 = unlocked level
+  omniAuraActive: boolean; // ☯ 四象光环合一: all 4 auras active at 100%!
 }
 
 export interface ThiefState {
@@ -116,6 +118,7 @@ export interface ThiefState {
   y: number;
   facing: 1 | -1;
   evoLevel: number; // 0..51
+  godhoodLevel: number; // 0 -> Infinity (✨ 神格破界, unlocked after 51阶!)
   baseStr: number;
   baseAgi: number;
   baseInt: number;
@@ -126,10 +129,13 @@ export interface ThiefState {
   stompCooldown: number; // 180s CD
   stunTimer: number; // stunned by Boss Red-Circle Slam
   dodgeBuffTimer: number; // +60% ASPD for 4s after perfect dodge!
+  perfectDodges: number; // count of perfect Red-Circle dodges for Infinite Score
   comboCount: number; // consecutive hits streak
   comboTimer: number; // seconds before streak fades
   basicAttackCounter: number; // tracks every 6th attack for 万剑归宗
   thunderJudgementTimer: number; // 3.5s auto-strike timer for 九霄神雷
+  blackholeTimer: number; // 8s cooldown for 🌀 虚空引力黑洞
+  sanctuaryLaserTimer: number; // 10s cooldown for ☄️ 圣殿歼星主炮
   agiGambleLevel: 0 | 1 | 2;
   intGambleLevel: 0 | 1 | 2;
   affixes: RolledAffix[];
@@ -237,6 +243,7 @@ export interface Projectile {
   hitIds: number[];
   stunDuration: number;
   color: string;
+  stealScale?: number; // 1.0 normal, 0.65 for 暗金影分身 synchronized coins
 }
 
 export interface FloatingText {
@@ -524,6 +531,7 @@ export interface EquipmentInstance {
   uid: string;
   kind: EquipKind;
   tierIndex: number; // 0..10 (0=N .. 9=Z+, 10=圣级)
+  starLevel?: number; // 0..99 (⚒️ 装备星级神铸: +30% all stats per star!)
   sacredAffix?: SacredAffix;
 }
 
@@ -555,7 +563,56 @@ export type BossPerkId =
   | 'golden_ranch'
   | 'aegis_wrath'
   | 'twin_wave'
-  | 'crystal_fission';
+  | 'crystal_fission'
+  | 'shadow_clone'
+  | 'void_blackhole'
+  | 'sanctuary_laser';
+
+export type AbyssCalamityId = 'dual_boss' | 'blood_moon' | 'void_warp' | 'abyss_lightning';
+
+export interface VoidBlackholeVfx {
+  active: boolean;
+  x: number;
+  y: number;
+  radius: number;
+  life: number;
+  maxLife: number;
+  tickTimer: number;
+}
+
+export interface SanctuaryLaserVfx {
+  active: boolean;
+  y: number;
+  life: number;
+  maxLife: number;
+}
+
+export interface AbyssState {
+  active: boolean;
+  calamityId: AbyssCalamityId | null;
+  calamityWave: number;
+  pendingDualBossTimer: number;
+  pendingDualBossWave: number;
+  bloodPactStacks: number;
+  bankedFloorScore: number;
+  unbankedRawScore: number;
+  bankedCrystals: number;
+  unbankedCrystals: number;
+  altarModalOpen: boolean;
+  altarWave: number;
+  lastAltarWave: number;
+  cashedOut: boolean;
+  bossKills: number;
+  abyssBossKills: number;
+  bloodMoonBonusScore: number;
+  voidWarpTimer: number;
+  secondSlam: BossSlamTelegraph;
+  blackholes: VoidBlackholeVfx[];
+  sanctuaryLaser: SanctuaryLaserVfx;
+  lastSubmittedRank: number | null;
+  lastSubmittedScore: number;
+  autoSubmitPending: boolean;
+}
 
 export interface BossDraftEntry {
   wave: number;
@@ -629,6 +686,10 @@ export interface ArchiveHookState {
   activeIceAura: boolean;
   activeMaskSkin: boolean;
   activeBpAura: boolean;
+  // F4 【深渊星盘】 permanent upgrades
+  twinAuraEff: number; // 0 or 0.50..1.00 secondary aura effectiveness in normal runs
+  forgeDoubleJumpBonus: number; // +0.10..0.50 extra 2-tier jump chance on equip box crit
+  pioneerGodhoodLv: number; // 0..5 free starting godhood resonance & permanent damage/steal boost
 }
 
 export interface SettingsState {
@@ -708,6 +769,14 @@ export interface DerivedStats {
   pigRechargeSpeedMult: number;
   towerAspdBonusPct: number;
   aegisCdMult: number;
+  // Wave 41+ Infinite Abyss Limit-Break Derived Values
+  godhoodDmgMult: number;
+  godhoodStealMult: number;
+  totalEquipStars: number;
+  omniAuraActive: boolean;
+  secondaryAura: CombatAuraId | null;
+  difficultyScoreMult: number;
+  bloodPactMult: number;
 }
 
 export interface ActivePigSummary {
@@ -769,6 +838,10 @@ export interface GameState {
   equipment: EquipmentSystemState;
   roguelike: RoguelikeState;
   archiveHook: ArchiveHookState;
+
+  // Post-Wave-40 Infinite Abyss & Live SQLite Leaderboard Score
+  infiniteScore: number;
+  abyss: AbyssState;
 
   // UI Feedback
   goldHudPulse: number; // triggers HUD 1.0 -> 1.22 -> 1.0 pulse

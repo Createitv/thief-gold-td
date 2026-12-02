@@ -1,7 +1,9 @@
 import { sfx } from '../audio/sfx';
 import { getThiefSpriteKeyForEvo } from '../render/drawThiefEvolution';
 import {
+  ABYSS_CALAMITIES,
   AUTO_EVOLVE_INTERVAL,
+  BLOOD_PACT_STEP,
   BOSS_FINAL_MAX_DPS_PCT,
   BOSS_PHASE_BARRIER_DURATION,
   BOSS_SLAM_CD,
@@ -32,10 +34,12 @@ import {
   INITIAL_START_GOLD,
   MAX_ASPD_LV,
   MAX_AURA_LV,
+  MAX_EQUIP_STAR,
   MAX_GATE_AEGIS_LV,
   MAX_MULTISHOT_LV,
   MAX_RANGE_LV,
   MAX_TOWER_LV,
+  OMNI_AURA_UNLOCK_COST,
   PERFECT_DODGE_BUFF_DURATION,
   PRE_GAME_COUNTDOWN,
   RES_TECH_CONFIGS,
@@ -65,12 +69,16 @@ import { getEvoAppearance } from './evoAppearance';
 import { formatNumber } from './format';
 import {
   computeDerivedStats,
+  computeLiveInfiniteScore,
+  computeRawPerformanceScore,
   getArmorReduction,
   getAttackSpeedCost,
   getAttackTechCost,
   getAuraUpgradeCost,
+  getDifficultyScoreMult,
   getEvoCost,
   getEvoStealMult,
+  getGodhoodCost,
   getGrowthTechCost,
   getHighShopKillCost,
   getHighShopWoodCost,
@@ -81,6 +89,7 @@ import {
   getWaveDamageMitigation,
 } from './formulas';
 import { haptics } from './haptics';
+import type { LeaderboardSubmitPayload } from './leaderboardService';
 import { metaStore } from './metaStore';
 import { getWaveDefinition } from './waveCatalog';
 import {
@@ -107,6 +116,7 @@ import {
   TREASURE_POOL,
   getAmpTechCost,
   getEquipPowerScore,
+  getEquipStarForgeCost,
   getTianShuUpgradeCost,
 } from './stage2Data';
 import type {
@@ -471,38 +481,83 @@ export class GameEngine {
     return this.state.roguelike.bossPerks.includes(id);
   }
 
-  private rollBossPerkChoices(): BossPerkId[] {
+  private rollBossPerkChoices(waveNum = this.state.wave): BossPerkId[] {
     const owned = new Set(this.state.roguelike.bossPerks);
-    const unowned = BOSS_PERK_POOL.map((p) => p.id).filter((id) => !owned.has(id));
+    const allowMythic = waveNum >= 45;
+    const eligiblePool = BOSS_PERK_POOL.filter((p) => allowMythic || !p.mythic);
+    const unowned = eligiblePool.map((p) => p.id).filter((id) => !owned.has(id));
+
+    // At Wave 45+, guarantee at least 1 unowned Mythic Infinite Perk appears in the 3-pick draft!
+    if (allowMythic) {
+      const unownedMythic = eligiblePool
+        .filter((p) => p.mythic && !owned.has(p.id))
+        .map((p) => p.id)
+        .sort(() => Math.random() - 0.5);
+      if (unownedMythic.length > 0) {
+        const guaranteed = unownedMythic[0];
+        const others = unowned
+          .filter((id) => id !== guaranteed)
+          .sort(() => Math.random() - 0.5);
+        const picks = [guaranteed, ...others.slice(0, 2)];
+        if (picks.length < 3) {
+          const fill = eligiblePool
+            .map((p) => p.id)
+            .filter((id) => !picks.includes(id))
+            .sort(() => Math.random() - 0.5);
+          picks.push(...fill.slice(0, 3 - picks.length));
+        }
+        return picks.slice(0, 3);
+      }
+    }
+
     const shuffledUnowned = [...unowned].sort(() => Math.random() - 0.5);
     if (shuffledUnowned.length >= 3) {
       return shuffledUnowned.slice(0, 3);
     }
-    // If fewer than 3 unowned perks remain (e.g. Endless W65+), fill with remaining distinct perks
-    const rest = BOSS_PERK_POOL.map((p) => p.id)
+    const rest = eligiblePool
+      .map((p) => p.id)
       .filter((id) => !shuffledUnowned.includes(id))
       .sort(() => Math.random() - 0.5);
     return [...shuffledUnowned, ...rest].slice(0, 3);
   }
 
+  private createAbyssalVanguardEquipped(): (EquipmentInstance | null)[] {
+    const kinds: EquipKind[] = [
+      'bracelet_agi',
+      'ring_str',
+      'ring_agi',
+      'arcane_wand',
+      'judgement_cannon',
+      'gale_blade',
+      'orb_omni',
+      'magic_blade',
+      'crimson_gem',
+    ];
+    const shuffled = [...kinds].sort(() => Math.random() - 0.5).slice(0, 6);
+    // 6 random SSR (3) / SS (4) / UR (5) equipped items so W41 vanguard feels immediately strong!
+    const tiers = [5, 5, 4, 4, 3, 3];
+    return shuffled.map((kind, idx) => this.createEquip(kind, tiers[idx]));
+  }
+
   private createInitialState(cfg: RunConfig): GameState {
+    const isAbyssDirect = cfg.mode === 'endless';
     const hasTrial5 = cfg.activeTrials.includes('trial5');
     const maxHp = cfg.mode === 'casual' ? 48 : hasTrial5 ? 16 : INITIAL_BASE_HP;
-    const maxWaves = cfg.mode === 'endless' ? 100 : TOTAL_WAVES;
+    const maxWaves = isAbyssDirect ? Infinity : TOTAL_WAVES;
     const archive = metaStore.computeBonuses();
 
     return {
-      phase: 'countdown',
+      phase: isAbyssDirect ? 'playing' : 'countdown',
       mode: cfg.mode,
       difficulty: cfg.difficulty,
       tierMult: cfg.tierMult,
       activeTrials: [...cfg.activeTrials],
-      endlessFloor: 0,
+      endlessFloor: isAbyssDirect ? 40 : 0,
       elapsedTime: 0,
-      countdownTimer: PRE_GAME_COUNTDOWN,
-      wave: 0,
+      countdownTimer: isAbyssDirect ? 0 : PRE_GAME_COUNTDOWN,
+      wave: isAbyssDirect ? 40 : 0,
       maxWaves,
-      waveTimer: PRE_GAME_COUNTDOWN,
+      waveTimer: isAbyssDirect ? 0 : PRE_GAME_COUNTDOWN,
       waveCreepsRemaining: 0,
       waveSpawnTimer: 0,
       baseHp: maxHp,
@@ -511,23 +566,24 @@ export class GameEngine {
       paused: false,
       bulkMode: 1,
 
-      gold: cfg.mode === 'casual' ? 20_000 : INITIAL_START_GOLD,
-      wood: 0,
-      kills: 0,
+      gold: isAbyssDirect ? 80_000_000 : cfg.mode === 'casual' ? 20_000 : INITIAL_START_GOLD,
+      wood: isAbyssDirect ? 250_000 : 0,
+      kills: isAbyssDirect ? 8_000 : 0,
       killsFrac: 0,
-      pop: 0,
-      popTotalEarned: 0,
+      pop: isAbyssDirect ? 25 : 0,
+      popTotalEarned: isAbyssDirect ? 25 : 0,
       maxPop: 60,
-      crystals: 0,
+      crystals: isAbyssDirect ? 600 : 0,
 
       thief: {
         x: GOLDEN_SPOT.x,
         y: GOLDEN_SPOT.y,
         facing: 1,
-        evoLevel: 0,
-        baseStr: 0,
-        baseAgi: 0,
-        baseInt: 0,
+        evoLevel: isAbyssDirect ? THIEF_MAX_EVO : 0,
+        godhoodLevel: 0,
+        baseStr: isAbyssDirect ? 90_000 : 0,
+        baseAgi: isAbyssDirect ? 145_000 : 0,
+        baseInt: isAbyssDirect ? 145_000 : 0,
         bonusPerSecAtkAccum: 0,
         attackCooldown: 0,
         blinkPauseTimer: 0,
@@ -535,27 +591,32 @@ export class GameEngine {
         stompCooldown: 0,
         stunTimer: 0,
         dodgeBuffTimer: 0,
+        perfectDodges: 0,
         comboCount: 0,
         comboTimer: 0,
         basicAttackCounter: 0,
         thunderJudgementTimer: 1.8,
+        blackholeTimer: 2.2,
+        sanctuaryLaserTimer: 3.5,
         agiGambleLevel: 0,
         intGambleLevel: 0,
         affixes: [],
         auras: {
           active: 'gold',
+          secondary: isAbyssDirect ? 'crit' : null,
           levels: {
-            gold: 1,
-            frost: 0,
-            haste: 0,
-            crit: 0,
+            gold: isAbyssDirect ? 5 : 1,
+            frost: isAbyssDirect ? 5 : 0,
+            haste: isAbyssDirect ? 5 : 0,
+            crit: isAbyssDirect ? 5 : 0,
           },
+          omniAuraActive: false,
         },
-        totalGoldStolen: 0,
+        totalGoldStolen: isAbyssDirect ? 80_000_000 : 0,
         totalHits: 0,
       },
       mine: {
-        level: 1,
+        level: isAbyssDirect ? 4 : 1,
         x: GOLD_MINE_POS.x,
         y: GOLD_MINE_POS.y,
         radius: GOLD_MINE_POS.radius,
@@ -569,8 +630,8 @@ export class GameEngine {
           y: TOWER_CONFIG[0].y,
           range: TOWER_CONFIG[0].range,
           spec: TOWER_CONFIG[0].defaultSpec,
-          level: 1,
-          hasFrostAura: false,
+          level: isAbyssDirect ? 5 : 1,
+          hasFrostAura: isAbyssDirect,
           hasStormBolt: false,
           attackCooldown: 0,
           stormBoltCooldown: 0,
@@ -583,18 +644,18 @@ export class GameEngine {
           y: TOWER_CONFIG[1].y,
           range: TOWER_CONFIG[1].range,
           spec: TOWER_CONFIG[1].defaultSpec,
-          level: 1,
+          level: isAbyssDirect ? 5 : 1,
           hasFrostAura: false,
-          hasStormBolt: false,
+          hasStormBolt: isAbyssDirect,
           attackCooldown: 0,
           stormBoltCooldown: 0,
           pulseTimer: 0,
         },
       ],
       gateAegis: {
-        level: 1,
+        level: isAbyssDirect ? 3 : 1,
         cooldown: 0,
-        maxCooldown: GATE_AEGIS_BASE_CD,
+        maxCooldown: isAbyssDirect ? Math.max(25, GATE_AEGIS_BASE_CD - 10) : GATE_AEGIS_BASE_CD,
         autoTrigger: true,
         blastCount: 0,
       },
@@ -653,36 +714,36 @@ export class GameEngine {
           dreadlord: 0,
           ghoul: 0,
         },
-        pigCharges: 1,
+        pigCharges: isAbyssDirect ? 2 : 1,
         pigRechargeTimer: GOLD_PIG_RECHARGE_TIME,
         autoChallenge1: false,
         autoChallenge2: false,
       },
       attrTech: {
-        basicAtk: 0,
-        advancedAtk: 0,
-        superAtk: 0,
-        divineAtk: 0,
-        attackSpeed: 0,
-        attackRange: 0,
-        multishot: 0,
-        secStr: 0,
-        secAgi: 0,
-        secInt: 0,
-        killStr: 0,
-        killAgi: 0,
-        killInt: 0,
+        basicAtk: isAbyssDirect ? 10 : 0,
+        advancedAtk: isAbyssDirect ? 10 : 0,
+        superAtk: isAbyssDirect ? 10 : 0,
+        divineAtk: isAbyssDirect ? 25 : 0,
+        attackSpeed: isAbyssDirect ? 20 : 0,
+        attackRange: isAbyssDirect ? 10 : 0,
+        multishot: isAbyssDirect ? 6 : 0,
+        secStr: isAbyssDirect ? 8 : 0,
+        secAgi: isAbyssDirect ? 10 : 0,
+        secInt: isAbyssDirect ? 10 : 0,
+        killStr: isAbyssDirect ? 6 : 0,
+        killAgi: isAbyssDirect ? 8 : 0,
+        killInt: isAbyssDirect ? 8 : 0,
       },
       resTech: {
-        woodPerSec: 0,
-        killEfficiency: 0,
-        fixedGoldSteal: 0,
-        goldBonus: 0,
-        physCrit: 0,
-        magicCrit: 0,
+        woodPerSec: isAbyssDirect ? 12 : 0,
+        killEfficiency: isAbyssDirect ? 8 : 0,
+        fixedGoldSteal: isAbyssDirect ? 10 : 0,
+        goldBonus: isAbyssDirect ? 12 : 0,
+        physCrit: isAbyssDirect ? 15 : 0,
+        magicCrit: isAbyssDirect ? 15 : 0,
       },
       highShop: {
-        woodPerSecLv: 0,
+        woodPerSecLv: isAbyssDirect ? 5 : 0,
         killPerSecLv: 0,
       },
       settings: {
@@ -696,29 +757,38 @@ export class GameEngine {
         hapticsEnabled: true,
       },
       ampTech: {
-        physDmgLv: 0,
-        physCritDmgLv: 0,
-        agiWaveDmgLv: 0,
-        magicDmgLv: 0,
-        magicCritDmgLv: 0,
-        intWaveDmgLv: 0,
-        basicAtkDmgLv: 0,
-        physDmgPct: 0,
-        physCritDmgPct: 0,
-        agiWaveDmgPct: 0,
-        magicDmgPct: 0,
-        magicCritDmgPct: 0,
-        intWaveDmgPct: 0,
-        basicAtkDmgPct: 0,
+        physDmgLv: isAbyssDirect ? 8 : 0,
+        physCritDmgLv: isAbyssDirect ? 8 : 0,
+        agiWaveDmgLv: isAbyssDirect ? 8 : 0,
+        magicDmgLv: isAbyssDirect ? 8 : 0,
+        magicCritDmgLv: isAbyssDirect ? 8 : 0,
+        intWaveDmgLv: isAbyssDirect ? 8 : 0,
+        basicAtkDmgLv: isAbyssDirect ? 8 : 0,
+        physDmgPct: isAbyssDirect ? 8 * 0.15 : 0,
+        physCritDmgPct: isAbyssDirect ? 8 * 0.25 : 0,
+        agiWaveDmgPct: isAbyssDirect ? 8 * 0.1 : 0,
+        magicDmgPct: isAbyssDirect ? 8 * 0.15 : 0,
+        magicCritDmgPct: isAbyssDirect ? 8 * 0.25 : 0,
+        intWaveDmgPct: isAbyssDirect ? 8 * 0.1 : 0,
+        basicAtkDmgPct: isAbyssDirect ? 8 * 0.2 : 0,
       },
-      tianshuSlots: [
-        { slotIndex: 0, skillId: null, level: 0 },
-        { slotIndex: 1, skillId: null, level: 0 },
-        { slotIndex: 2, skillId: null, level: 0 },
-        { slotIndex: 3, skillId: null, level: 0 },
-      ],
+      tianshuSlots: isAbyssDirect
+        ? [
+            { slotIndex: 0, skillId: 'purple_chain', level: 4 },
+            { slotIndex: 1, skillId: 'arcane_meteor', level: 4 },
+            { slotIndex: 2, skillId: null, level: 0 },
+            { slotIndex: 3, skillId: null, level: 0 },
+          ]
+        : [
+            { slotIndex: 0, skillId: null, level: 0 },
+            { slotIndex: 1, skillId: null, level: 0 },
+            { slotIndex: 2, skillId: null, level: 0 },
+            { slotIndex: 3, skillId: null, level: 0 },
+          ],
       equipment: {
-        equipped: [null, null, null, null, null, null],
+        equipped: isAbyssDirect
+          ? this.createAbyssalVanguardEquipped()
+          : [null, null, null, null, null, null],
         reserve: [null, null, null, null, null, null],
         bag: new Array<EquipmentInstance | null>(24).fill(null),
         devoured: [],
@@ -727,19 +797,19 @@ export class GameEngine {
         selectedItem: null,
       },
       roguelike: {
-        talentId: null,
+        talentId: isAbyssDirect ? 'qiefeng' : null,
         talentChoices: this.rollTalentChoices(),
-        talentModalOpen: true,
-        bossPerks: [],
+        talentModalOpen: !isAbyssDirect,
+        bossPerks: isAbyssDirect ? ['coin_ricochet', 'blade_storm'] : [],
         bossDraftQueue: [],
         bossDraftModalOpen: false,
         investCooldown: 0, // First 3:00 window available immediately, then 180s CD
         activeInvestment: null,
         leapDrawCooldown: 0, // First 3:00 draw available immediately, then 180s CD
         lastLeapDrawItem: null,
-        luckyPoints: 1, // 1 starter lucky point so player experiences Lucky Stats early
+        luckyPoints: isAbyssDirect ? 6 : 1,
         luckyEarnedFromKills: 0,
-        luckyEarnedFromWaves: 0,
+        luckyEarnedFromWaves: isAbyssDirect ? 20 : 0,
         luckyStats: {
           secKills: 0,
           allResPct: 0,
@@ -747,7 +817,7 @@ export class GameEngine {
           secAllStats: 0,
         },
         nextTreasureTime: FIRST_TREASURE_TIME,
-        treasureWave16Triggered: false,
+        treasureWave16Triggered: isAbyssDirect,
         treasureModalOpen: false,
         treasureChoices: this.rollTreasureChoices(),
         treasureRerolls: 0,
@@ -757,6 +827,44 @@ export class GameEngine {
         treasureAtkPctBonus: 0,
       },
       archiveHook: archive,
+      infiniteScore: 0,
+      abyss: {
+        active: isAbyssDirect,
+        calamityId: null,
+        calamityWave: 0,
+        pendingDualBossTimer: 0,
+        pendingDualBossWave: 0,
+        bloodPactStacks: 0,
+        bankedFloorScore: 0,
+        unbankedRawScore: 0,
+        bankedCrystals: 0,
+        unbankedCrystals: 0,
+        altarModalOpen: false,
+        altarWave: 0,
+        lastAltarWave: 40,
+        cashedOut: false,
+        bossKills: 0,
+        abyssBossKills: 0,
+        bloodMoonBonusScore: 0,
+        voidWarpTimer: 6.0,
+        secondSlam: {
+          active: false,
+          bossId: 0,
+          bossName: '',
+          x: 0,
+          y: 0,
+          radius: BOSS_SLAM_RADIUS,
+          elapsed: 0,
+          duration: BOSS_SLAM_DURATION,
+          thiefStartedInside: false,
+          dodged: false,
+        },
+        blackholes: [],
+        sanctuaryLaser: { active: false, y: 586, life: 0, maxLife: 1.1 },
+        lastSubmittedRank: null,
+        lastSubmittedScore: 0,
+        autoSubmitPending: false,
+      },
       goldHudPulse: 0,
       screenShakeTimer: 0,
       screenShakeIntensity: 0,
@@ -789,6 +897,9 @@ export class GameEngine {
 
   public notify() {
     this.derived = computeDerivedStats(this.state);
+    if (this.state.phase !== 'defeat' && !this.state.abyss.cashedOut) {
+      this.state.infiniteScore = computeLiveInfiniteScore(this.state, this.derived.totalEquipStars);
+    }
     for (const fn of this.listeners) fn();
   }
 
@@ -862,7 +973,7 @@ export class GameEngine {
       return;
     }
 
-    if (state.paused) {
+    if (state.paused || state.abyss.altarModalOpen) {
       return;
     }
 
@@ -909,9 +1020,41 @@ export class GameEngine {
     // 7. Enemies movement, Trial 6 shield cycles, leaks
     this.updateEnemies(dt);
 
-    // 8. Check Victory after Final Wave cleared (only wave enemies block victory, NOT auto-challenges or Gold Pig!)
+    // 7.5. Abyssal Mythic VFX/Combat (Void Blackholes, Sanctuary Laser) & Live Infinite Score
+    this.updateAbyssCombat(dt);
+    if (!state.abyss.cashedOut && state.phase !== 'defeat') {
+      state.infiniteScore = computeLiveInfiniteScore(state, this.derived.totalEquipStars);
+    }
+
+    // 7.8. Every 10 Infinite Waves Cleared (W50, W60, W70...) -> 🩸 深渊祭坛：见好就收提现 vs 血契翻倍!
     if (
       state.phase === 'playing' &&
+      state.abyss.active &&
+      !state.abyss.altarModalOpen &&
+      state.wave >= 50 &&
+      state.wave % 10 === 0 &&
+      state.wave > state.abyss.lastAltarWave &&
+      state.waveCreepsRemaining <= 0 &&
+      state.abyss.pendingDualBossTimer <= 0 &&
+      !this.hasActiveWaveEnemies()
+    ) {
+      state.abyss.altarModalOpen = true;
+      state.abyss.altarWave = state.wave;
+      state.abyss.lastAltarWave = state.wave;
+      const blockCrystals = Math.round(
+        (25 + (state.wave - 40) * 1.8) * getDifficultyScoreMult(state.difficulty)
+      );
+      state.abyss.unbankedCrystals += blockCrystals;
+      sfx.playBossVictory();
+      this.triggerHaptic('heavy');
+      this.showToast(`🩸 已清空深渊第 ${state.wave} 波！深渊祭坛降临：抉择【见好就收上榜】或【签下血契×1.6】！`);
+      this.notify();
+    }
+
+    // 8. Check Victory after Final Wave cleared (only finite campaign mode! Infinite Abyss is unbounded)
+    if (
+      state.phase === 'playing' &&
+      Number.isFinite(state.maxWaves) &&
       state.wave >= state.maxWaves &&
       state.waveCreepsRemaining <= 0 &&
       !this.hasActiveWaveEnemies()
@@ -1016,14 +1159,21 @@ export class GameEngine {
       }
     }
 
-    // Rapid Ceremonial Auto-Evolve: ticks 1 step every 0.35s when affordable
-    if (state.settings.autoEvolve && state.thief.evoLevel < THIEF_MAX_EVO) {
+    // Rapid Ceremonial Auto-Evolve (0 -> 51) & Auto-Godhood Ascension (51+ in Infinite Abyss!)
+    if (state.settings.autoEvolve) {
       this.autoEvolveTimer += dt;
       if (this.autoEvolveTimer >= AUTO_EVOLVE_INTERVAL) {
         this.autoEvolveTimer = 0;
-        const cost = getEvoCost(state.thief.evoLevel + 1);
-        if (state.wood >= cost.wood && state.gold >= cost.gold) {
-          this.evolveThief(true);
+        if (state.thief.evoLevel < THIEF_MAX_EVO) {
+          const cost = getEvoCost(state.thief.evoLevel + 1);
+          if (state.wood >= cost.wood && state.gold >= cost.gold) {
+            this.evolveThief(true);
+          }
+        } else {
+          const gCost = getGodhoodCost(state.thief.godhoodLevel + 1);
+          if (state.wood >= gCost.wood && state.gold >= gCost.gold) {
+            this.ascendGodhood(true);
+          }
         }
       }
     } else {
@@ -1071,6 +1221,24 @@ export class GameEngine {
   private updateWaveSpawner(dt: number) {
     const { state } = this;
 
+    // Hold wave advancement while the 10-wave Blood-Pact Altar modal is open!
+    if (state.abyss.altarModalOpen) {
+      return;
+    }
+
+    // Pending 2nd Boss from 【双生魔神】 Abyssal Calamity (spawns 4s after 1st Boss!)
+    if (state.abyss.pendingDualBossTimer > 0) {
+      state.abyss.pendingDualBossTimer -= dt;
+      if (state.abyss.pendingDualBossTimer <= 0) {
+        state.abyss.pendingDualBossTimer = 0;
+        const w = state.abyss.pendingDualBossWave || state.wave;
+        this.spawnWaveBoss(w, '·双生魔神贰');
+        sfx.playBossHorn();
+        this.showToast(`🔥 【双生魔神】第二尊深渊首领降临第 ${w} 波！`);
+        this.notify();
+      }
+    }
+
     if (state.waveCreepsRemaining > 0) {
       state.waveSpawnTimer -= dt;
       if (state.waveSpawnTimer <= 0) {
@@ -1084,6 +1252,11 @@ export class GameEngine {
         this.spawnWaveCreep(state.wave);
         if (state.waveCreepsRemaining === 0 && state.wave % 5 === 0) {
           this.spawnWaveBoss(state.wave);
+          // 【双生魔神】 Calamity on W45, W65, ... spawns 2nd Raid Boss 4s apart!
+          if (state.abyss.active && state.abyss.calamityId === 'dual_boss' && state.abyss.calamityWave === state.wave) {
+            state.abyss.pendingDualBossTimer = 4.0;
+            state.abyss.pendingDualBossWave = state.wave;
+          }
           // Trial 4: Double Stage Boss!
           if (state.activeTrials.includes('trial4') && state.wave < state.maxWaves) {
             this.spawnWaveBoss(state.wave);
@@ -1101,20 +1274,31 @@ export class GameEngine {
       }
     }
 
+    // Hold waveTimer before advancing past a 10-wave Blood-Pact Altar milestone until all enemies are cleared!
+    const awaitingAltarClear =
+      state.abyss.active &&
+      state.wave >= 50 &&
+      state.wave % 10 === 0 &&
+      state.wave > state.abyss.lastAltarWave;
+
     if (state.wave < state.maxWaves) {
-      state.waveTimer -= dt;
-      if (state.waveTimer <= 0) {
-        this.startNextWave();
-      } else if (
-        state.settings.autoChainWaves &&
-        !state.roguelike.bossDraftModalOpen &&
-        !state.roguelike.treasureModalOpen &&
-        !state.roguelike.talentModalOpen
-      ) {
-        const rush = this.getEarlyWaveRushStatus();
-        if (rush.canAutoChain) {
-          this.rushNextWave(true);
+      if (!awaitingAltarClear) {
+        state.waveTimer -= dt;
+        if (state.waveTimer <= 0) {
+          this.startNextWave();
+        } else if (
+          state.settings.autoChainWaves &&
+          !state.roguelike.bossDraftModalOpen &&
+          !state.roguelike.treasureModalOpen &&
+          !state.roguelike.talentModalOpen
+        ) {
+          const rush = this.getEarlyWaveRushStatus();
+          if (rush.canAutoChain) {
+            this.rushNextWave(true);
+          }
         }
+      } else {
+        state.waveTimer = Math.max(1, state.waveTimer);
       }
     } else {
       state.waveTimer = 0;
@@ -1162,8 +1346,19 @@ export class GameEngine {
       }
     }
 
-    // NEVER allow rushing past a Boss wave while Boss is unspawned or still alive!
-    if (bossAlive || (state.wave % 5 === 0 && state.waveCreepsRemaining > 0)) {
+    // NEVER allow rushing past a Boss wave while Boss is unspawned or still alive, or when Altar is awaiting!
+    const awaitingAltar =
+      state.abyss.active &&
+      state.wave >= 50 &&
+      state.wave % 10 === 0 &&
+      state.wave > state.abyss.lastAltarWave;
+    if (
+      bossAlive ||
+      awaitingAltar ||
+      state.abyss.altarModalOpen ||
+      state.abyss.pendingDualBossTimer > 0 ||
+      (state.wave % 5 === 0 && state.waveCreepsRemaining > 0)
+    ) {
       return {
         canRush: false,
         canAutoChain: false,
@@ -1239,12 +1434,34 @@ export class GameEngine {
     const { state } = this;
     if (state.wave >= state.maxWaves) return;
     state.wave++;
-    if (state.mode === 'endless') {
+    if (state.wave >= 41) {
+      state.abyss.active = true;
+      state.endlessFloor = state.wave;
+      // Steady Abyssal Crystal trickle each infinite wave + Blood Moon / Void Warp bonus score
+      state.abyss.unbankedCrystals += Math.max(3, Math.round(2 + (state.wave - 40) * 0.45));
+      if (state.abyss.calamityId === 'blood_moon') {
+        state.abyss.bloodMoonBonusScore += Math.round(4_000 + (state.wave - 40) * 1_600);
+      } else if (state.abyss.calamityId === 'void_warp') {
+        state.abyss.bloodMoonBonusScore += Math.round(2_800 + (state.wave - 40) * 1_100);
+      }
+    } else if (state.mode === 'endless') {
       state.endlessFloor = state.wave;
     }
     state.waveCreepsRemaining = CREEPS_PER_WAVE;
     state.waveSpawnTimer = 0.25;
     state.waveTimer = state.wave < state.maxWaves ? WAVE_DURATION : 0;
+
+    // Every 5 Waves in Infinite Abyss (W45, W50, W55, W60...) rotate active Abyssal Calamity Affix!
+    let activeCalamity: (typeof ABYSS_CALAMITIES)[number] | null = null;
+    if (state.wave >= 45 && state.wave % 5 === 0) {
+      const idx = Math.floor((state.wave - 45) / 5) % ABYSS_CALAMITIES.length;
+      activeCalamity = ABYSS_CALAMITIES[idx];
+      state.abyss.calamityId = activeCalamity.id;
+      state.abyss.calamityWave = state.wave;
+      state.abyss.voidWarpTimer = 6.0;
+    } else if (state.wave >= 41) {
+      state.abyss.calamityId = null;
+    }
 
     // Lucky Point milestone every 2 waves
     const waveLuckyTarget = Math.floor(state.wave / 2);
@@ -1255,24 +1472,27 @@ export class GameEngine {
     }
 
     const waveDef = getWaveDefinition(state.wave);
-    const waveUnit = state.mode === 'endless' ? '层' : '波';
-    state.waveBannerText = `第${state.wave}${waveUnit} · ${waveDef.name} [${waveDef.buff.tag}]`;
-    state.waveBannerSub = `${waveDef.buff.name}：${waveDef.buff.desc}`;
-    state.waveBannerColor = waveDef.buff.color;
-    state.waveBannerTimer = 3.8;
+    const waveLabel = state.abyss.active ? `无穷 W${state.wave}` : `第${state.wave}波`;
+    state.waveBannerText = activeCalamity
+      ? `${waveLabel} · ${activeCalamity.name} ${waveDef.name}`
+      : `${waveLabel} · ${waveDef.name} [${waveDef.buff.tag}]`;
+    state.waveBannerSub = activeCalamity
+      ? activeCalamity.desc
+      : `${waveDef.buff.name}：${waveDef.buff.desc}`;
+    state.waveBannerColor = activeCalamity ? activeCalamity.color : waveDef.buff.color;
+    state.waveBannerTimer = activeCalamity ? 5.0 : 3.8;
 
-    if (state.wave === state.maxWaves) {
+    if (Number.isFinite(state.maxWaves) && state.wave === state.maxWaves) {
       const finalName = waveDef.bossName ?? '[终极魔王] 灭世深渊领主';
-      state.bossWarningText =
-        state.mode === 'endless'
-          ? `无尽第${state.wave}层 · ${finalName} 降临！`
-          : `第40波 · ${finalName} 降临（漏掉-32生命！）`;
+      state.bossWarningText = `第40波 · ${finalName} 降临（漏掉-32生命！）`;
       state.bossWarningTimer = 5.0;
       sfx.playBossHorn();
     } else if (state.wave % 5 === 0) {
       const bossLabel = waveDef.bossName ?? `第${state.wave}波首领`;
-      state.bossWarningText = `第${state.wave}${waveUnit} · ${bossLabel} 来袭（漏掉-10生命）`;
-      state.bossWarningTimer = 4.0;
+      state.bossWarningText = activeCalamity
+        ? `${waveLabel} · ${activeCalamity.name} ${bossLabel} 来袭！`
+        : `${waveLabel} · ${bossLabel} 来袭（漏掉-10生命）`;
+      state.bossWarningTimer = 4.4;
       sfx.playBossHorn();
     }
     this.notify();
@@ -1328,6 +1548,9 @@ export class GameEngine {
     const mech = waveDef.buff.mechanic;
 
     let speedMult = this.state.activeTrials.includes('trial1') ? 1.25 : 1.0;
+    if (this.state.abyss.calamityId === 'blood_moon') {
+      speedMult *= 1.25;
+    }
     let baseHp = this.computeWaveCreepBaseHp(wave, preset.hpMult);
     let armor = Math.floor(
       wave * 1.45 + (wave >= 15 ? (wave - 15) * 1.15 : 0) + preset.armorBonus
@@ -1389,12 +1612,12 @@ export class GameEngine {
     });
   }
 
-  private spawnWaveBoss(wave: number) {
+  private spawnWaveBoss(wave: number, nameSuffix = '') {
     const preset = this.getDifficultyPreset();
     const waveDef = getWaveDefinition(wave);
     const bossSpecies = waveDef.bossSpecies ?? waveDef.species;
     const mech = waveDef.buff.mechanic;
-    const isFinal = wave === this.state.maxWaves;
+    const isFinal = Number.isFinite(this.state.maxWaves) && wave === this.state.maxWaves;
 
     // True Multi-Phase Raid Boss HP, Speed & Tribute Scaling (W5 -> W40)!
     let speedMult = this.state.activeTrials.includes('trial1') ? 1.2 : 1.0;
@@ -1421,7 +1644,7 @@ export class GameEngine {
       kind: isFinal ? 'final_boss' : 'stage_boss',
       sprite: waveDef.bossSprite ?? (isFinal ? 'beast_mammoth' : 'boss_demon'),
       species: bossSpecies,
-      name: waveDef.bossName ?? (isFinal ? '[终极魔王] 灭世深渊魔神' : `[首领] 第${wave}波魔王`),
+      name: `${waveDef.bossName ?? (isFinal ? '[终极魔王] 灭世深渊魔神' : `[首领] 第${wave}波魔王`)}${nameSuffix}`,
       hp: baseHp,
       armor,
       baseSpeed: (isFinal ? 56 : 62 + Math.min(10, stageIdx * 1.4)) * speedMult,
@@ -1558,8 +1781,8 @@ export class GameEngine {
 
     const rangePx = getVisualRangeRadius(derived.attackRange);
 
-    // Always-active Combat Aura passive field (Frost slow / Crit armor shred) within Thief's attack range!
-    if (derived.activeAura === 'frost' && derived.auraFrostSlow > 0) {
+    // Always-active Combat Aura passive field (Frost slow & Crit armor shred — BOTH run simultaneously with ☯ 四象合一 or F4 双生光环权!)
+    if (derived.auraFrostSlow > 0) {
       for (let i = 0; i < this.enemies.length; i++) {
         const e = this.enemies[i];
         if (!e.active) continue;
@@ -1568,12 +1791,93 @@ export class GameEngine {
           e.slowFactor = Math.max(e.slowFactor, derived.auraFrostSlow);
         }
       }
-    } else if (derived.activeAura === 'crit' && derived.auraArmorShredPct > 0) {
+    }
+    if (derived.auraArmorShredPct > 0) {
       for (let i = 0; i < this.enemies.length; i++) {
         const e = this.enemies[i];
         if (!e.active) continue;
         if (Math.hypot(e.x - thief.x, e.y - thief.y) <= rangePx + e.radius) {
           e.armorShredTimer = Math.max(e.armorShredTimer, 0.35);
+        }
+      }
+    }
+
+    // Mythic Perk 🌀 虚空引力黑洞: every 8s spawn dark-violet gravity vortex on middle corridor pulling enemies & dealing arcane % dmg!
+    if (this.hasBossPerk('void_blackhole')) {
+      thief.blackholeTimer -= dt;
+      if (thief.blackholeTimer <= 0) {
+        let anchor: Enemy | null = null;
+        for (let i = 0; i < this.enemies.length; i++) {
+          const e = this.enemies[i];
+          if (!e.active || e.invulnerable || e.kind === 'gold_pig') continue;
+          if (!anchor || Math.abs(e.y - 274) < Math.abs(anchor.y - 274)) {
+            anchor = e;
+          }
+        }
+        if (anchor) {
+          thief.blackholeTimer = 8.0;
+          const bx = anchor.y < 380 && anchor.y > 180 ? anchor.x : 470;
+          const by = anchor.y < 380 && anchor.y > 180 ? 274 : anchor.y;
+          state.abyss.blackholes.push({
+            active: true,
+            x: bx,
+            y: by,
+            radius: 148,
+            life: 0,
+            maxLife: 4.2,
+            tickTimer: 0.1,
+          });
+          this.spawnShockwave(bx, by, 148, '#a855f7');
+          this.spawnFloatingText(bx, by - 40, '🌀 虚空引力黑洞!', '#e879f9', 1.18, true, false);
+          sfx.playWaveProc('int');
+        } else {
+          thief.blackholeTimer = 0.4;
+        }
+      }
+    }
+
+    // Mythic Perk ☄️ 圣殿歼星主炮: every 10s Sanctuary Gate fires golden-crimson beam across bottom corridor shredding Boss shields!
+    if (this.hasBossPerk('sanctuary_laser')) {
+      thief.sanctuaryLaserTimer -= dt;
+      if (thief.sanctuaryLaserTimer <= 0) {
+        const hasHostile = this.enemies.some((e) => e.active && !e.invulnerable && e.kind !== 'gold_pig');
+        if (hasHostile) {
+          thief.sanctuaryLaserTimer = 10.0;
+          state.abyss.sanctuaryLaser = { active: true, y: 586, life: 0, maxLife: 1.15 };
+          sfx.playGateAegis();
+          this.triggerScreenShake(7.0, 0.34);
+          this.spawnFloatingText(520, 540, '☄️ 圣殿歼星主炮发射!', '#fda4af', 1.28, true, false);
+          let hitBottom = 0;
+          let bestBoss: Enemy | null = null;
+          for (let i = 0; i < this.enemies.length; i++) {
+            const e = this.enemies[i];
+            if (!e.active || e.invulnerable || e.kind === 'gold_pig') continue;
+            if (e.kind === 'stage_boss' || e.kind === 'final_boss') {
+              if (!bestBoss || e.hp + e.barrierHp > bestBoss.hp + bestBoss.barrierHp) bestBoss = e;
+            }
+            if (Math.abs(e.y - 586) <= 88) {
+              hitBottom++;
+              const laserDmg = Math.max(
+                (derived.totalAtk * 8 + (derived.totalAgi + derived.totalInt) * 18) *
+                  Math.max(derived.physDmgMult, derived.magicDmgMult),
+                e.maxHp * 0.14
+              );
+              this.spawnBurstParticles(e.x, e.y, '#fb7185', 8);
+              this.applyDamageToEnemy(e, laserDmg, true, true, '#fda4af', 'magic', 4.0, false);
+            }
+          }
+          // If no enemy on bottom corridor yet, lock-on Orbital Strike the active Raid Boss!
+          if (hitBottom === 0 && bestBoss) {
+            const bossLaserDmg = Math.max(
+              (derived.totalAtk * 8 + (derived.totalAgi + derived.totalInt) * 18) *
+                Math.max(derived.physDmgMult, derived.magicDmgMult),
+              bestBoss.maxHp * 0.12
+            );
+            this.spawnLightPillar(bestBoss.x, bestBoss.y, 88, '#f43f5e', 'saint');
+            this.applyDamageToEnemy(bestBoss, bossLaserDmg, true, true, '#fda4af', 'magic', 4.0, false);
+          }
+        } else {
+          thief.sanctuaryLaserTimer = 0.5;
         }
       }
     }
@@ -1740,6 +2044,56 @@ export class GameEngine {
       this.fireEnergyWaveFan('int_wave', primaryAngle, derived.intWaveDamage);
       sfx.playWaveProc('int');
     }
+
+    // Mythic Perk 👥 暗金影分身: Phantom Clone fires synchronized dark-gold coins & waves at 65% damage/steal!
+    if (this.hasBossPerk('shadow_clone')) {
+      const cloneX = thief.x - thief.facing * 46;
+      const cloneY = thief.y - 10;
+      const cloneTargets = chosen.slice(0, Math.min(chosen.length, 4));
+      for (let i = 0; i < cloneTargets.length; i++) {
+        const target = cloneTargets[i];
+        this.spawnProjectile({
+          kind: 'coin',
+          x: cloneX,
+          y: cloneY - 6,
+          targetId: target.id,
+          angle: Math.atan2(target.y - cloneY, target.x - cloneX),
+          damage: derived.totalAtk * derived.basicAtkDmgMult * 0.65,
+          isCrit: false,
+          ignoresArmor: false,
+          damageType: 'basic',
+          speed: 730,
+          maxLife: 0.8,
+          stunDuration: 0,
+          color: '#f59e0b',
+          stealScale: 0.65,
+        });
+      }
+      if (hitMine && cloneTargets.length === 0) {
+        this.spawnProjectile({
+          kind: 'coin',
+          x: cloneX,
+          y: cloneY - 6,
+          targetId: -1,
+          angle: Math.atan2(mine.y - cloneY, mine.x - cloneX),
+          damage: 0,
+          isCrit: false,
+          ignoresArmor: true,
+          damageType: 'basic',
+          speed: 730,
+          maxLife: 0.8,
+          stunDuration: 0,
+          color: '#f59e0b',
+          stealScale: 0.65,
+        });
+      }
+      if (derived.totalAgi > 0 && Math.random() < derived.waveProcChance * 0.75) {
+        this.fireEnergyWaveFan('agi_wave', primaryAngle, derived.agiWaveDamage * 0.65, cloneX, cloneY);
+      }
+      if (derived.totalInt > 0 && Math.random() < derived.waveProcChance * 0.75) {
+        this.fireEnergyWaveFan('int_wave', primaryAngle, derived.intWaveDamage * 0.65, cloneX, cloneY);
+      }
+    }
   }
 
   private fireBladeStorm() {
@@ -1793,9 +2147,17 @@ export class GameEngine {
     }
   }
 
-  private fireEnergyWaveFan(kind: 'agi_wave' | 'int_wave', centerAngle: number, baseDmg: number) {
+  private fireEnergyWaveFan(
+    kind: 'agi_wave' | 'int_wave',
+    centerAngle: number,
+    baseDmg: number,
+    originX?: number,
+    originY?: number
+  ) {
     const { thief } = this.state;
     const { derived } = this;
+    const ox = originX ?? thief.x;
+    const oy = originY ?? thief.y - 4;
     const isPhys = kind === 'agi_wave';
     const critChance = isPhys ? derived.physCritChance : derived.magicCritChance;
     const critMult = isPhys ? derived.physCritMult : derived.magicCritMult;
@@ -1810,8 +2172,8 @@ export class GameEngine {
       const a = centerAngle + offset;
       this.spawnProjectile({
         kind,
-        x: thief.x,
-        y: thief.y - 4,
+        x: ox,
+        y: oy,
         targetId: null,
         angle: a,
         damage: dmg,
@@ -2128,7 +2490,7 @@ export class GameEngine {
         const dist = Math.hypot(dx, dy);
         if (dist <= p.speed * dt + 18) {
           p.active = false;
-          this.onThiefHitMine();
+          this.onThiefHitMine(p.stealScale ?? 1.0);
         } else {
           p.x += (dx / dist) * p.speed * dt;
           p.y += (dy / dist) * p.speed * dt;
@@ -2149,9 +2511,9 @@ export class GameEngine {
       if (dist <= p.speed * dt + target.radius * 0.75) {
         p.active = false;
         if (p.kind === 'coin' || p.kind === 'dagger') {
-          this.onThiefHitEnemy(target, p.damage, false);
+          this.onThiefHitEnemy(target, p.damage, false, p.stealScale ?? 1.0);
         } else if (p.kind === 'ricochet_coin') {
-          this.onThiefHitEnemy(target, p.damage, true);
+          this.onThiefHitEnemy(target, p.damage, true, p.stealScale ?? 1.0);
         } else if (p.kind === 'flying_sword') {
           this.spawnSlashArc(target.x, target.y, p.angle, '#38bdf8');
           this.spawnBurstParticles(target.x, target.y, '#7dd3fc', 6);
@@ -2231,9 +2593,9 @@ export class GameEngine {
     }
   }
 
-  private onThiefHitMine() {
+  private onThiefHitMine(stealScale = 1.0) {
     const { state, derived } = this;
-    const stolen = derived.goldStealMine;
+    const stolen = Math.max(1, Math.round(derived.goldStealMine * stealScale));
     state.gold += stolen;
     state.thief.totalGoldStolen += stolen;
     state.thief.totalHits++;
@@ -2242,7 +2604,7 @@ export class GameEngine {
     state.mine.hitFlashTimer = 0.07;
 
     if (derived.woodPerHit > 0) {
-      state.wood += derived.woodPerHit * (1 + derived.woodBonusPct);
+      state.wood += derived.woodPerHit * (1 + derived.woodBonusPct) * stealScale;
     }
 
     sfx.playCoin(false);
@@ -2259,23 +2621,28 @@ export class GameEngine {
     this.spawnCoinSparks(state.mine.x, state.mine.y - 8, derived.activeAura === 'gold' ? 6 : 4);
   }
 
-  private onThiefHitEnemy(enemy: Enemy, rawWhiteDmg: number, isRicochet = false) {
+  private onThiefHitEnemy(enemy: Enemy, rawWhiteDmg: number, isRicochet = false, stealScale = 1.0) {
     const { state, derived } = this;
     state.thief.totalHits++;
     state.thief.comboCount += this.hasBossPerk('combo_overdrive') ? 2 : 1;
     state.thief.comboTimer = 5.0;
 
     const isPig = enemy.kind === 'gold_pig';
-    const stolen = isPig
-      ? derived.goldStealPig
-      : Math.max(1, Math.round(derived.goldStealCreep * enemy.goldStealMult));
+    const stolen = Math.max(
+      1,
+      Math.round(
+        (isPig
+          ? derived.goldStealPig
+          : Math.max(1, Math.round(derived.goldStealCreep * enemy.goldStealMult))) * stealScale
+      )
+    );
 
     state.gold += stolen;
     state.thief.totalGoldStolen += stolen;
 
     if (derived.woodPerHit > 0) {
       const pigWoodMult = isPig ? 3 : 1;
-      state.wood += derived.woodPerHit * (1 + derived.woodBonusPct) * pigWoodMult;
+      state.wood += derived.woodPerHit * (1 + derived.woodBonusPct) * pigWoodMult * stealScale;
     }
     // Boss Perk 🐷 黄金牧场: hitting Gold Pig grants extra +50% Wood (at least +6/hit)!
     if (isPig && this.hasBossPerk('golden_ranch')) {
@@ -2864,6 +3231,18 @@ export class GameEngine {
       if (state.bossSlam.active && state.bossSlam.bossId === enemy.id) {
         state.bossSlam.active = false;
       }
+      if (state.abyss.secondSlam.active && state.abyss.secondSlam.bossId === enemy.id) {
+        state.abyss.secondSlam.active = false;
+      }
+      state.abyss.bossKills++;
+      const bossWave = enemy.waveNum || state.wave;
+      if (bossWave >= 41) {
+        state.abyss.abyssBossKills++;
+        state.abyss.unbankedCrystals += Math.max(8, Math.round(6 + (bossWave - 40) * 0.6));
+        if (state.abyss.calamityId === 'blood_moon') {
+          state.abyss.bloodMoonBonusScore += 14_000;
+        }
+      }
       sfx.playBossVictory();
       this.triggerHaptic('heavy');
       this.triggerScreenShake(6.5, 0.32);
@@ -2872,14 +3251,18 @@ export class GameEngine {
       this.spawnCoinSparks(enemy.x, enemy.y, 26);
 
       if (enemy.kind === 'stage_boss') {
-        const choices = this.rollBossPerkChoices();
+        const choices = this.rollBossPerkChoices(bossWave);
         state.roguelike.bossDraftQueue.push({
-          wave: enemy.waveNum || state.wave,
+          wave: bossWave,
           bossName: enemy.name,
           choices,
         });
         state.roguelike.bossDraftModalOpen = true;
-        this.showToast(`🎁 首领【${enemy.name}】讨伐成功！开启【首领神赐 · 史诗流派三选一】！`);
+        this.showToast(
+          bossWave >= 45
+            ? `🌌 深渊首领【${enemy.name}】讨伐成功！开启【神话流派三选一】！`
+            : `🎁 首领【${enemy.name}】讨伐成功！开启【首领神赐 · 史诗流派三选一】！`
+        );
       } else {
         this.showToast(`🏆 终极魔王【${enemy.name}】已被讨伐！获得巨额赏金与水晶！`);
       }
@@ -3118,9 +3501,43 @@ export class GameEngine {
             thiefStartedInside: true,
             dodged: false,
           };
+          // 【深渊魔雷】 Calamity: casts Dual Red-Circle Slams simultaneously!
+          if (state.abyss.calamityId === 'abyss_lightning') {
+            const offsetAngle = Math.random() * Math.PI * 2;
+            const sx2 = Math.max(
+              COURTYARD_BOUNDS.minX + 40,
+              Math.min(COURTYARD_BOUNDS.maxX - 40, tx + Math.cos(offsetAngle) * 125)
+            );
+            const sy2 = Math.max(
+              COURTYARD_BOUNDS.minY + 30,
+              Math.min(COURTYARD_BOUNDS.maxY - 30, ty + Math.sin(offsetAngle) * 95)
+            );
+            state.abyss.secondSlam = {
+              active: true,
+              bossId: activeBoss.id,
+              bossName: `${activeBoss.name}·魔雷`,
+              x: sx2,
+              y: sy2,
+              radius: BOSS_SLAM_RADIUS,
+              elapsed: 0,
+              duration: BOSS_SLAM_DURATION,
+              thiefStartedInside: Math.hypot(tx - sx2, ty - sy2) <= BOSS_SLAM_RADIUS,
+              dodged: false,
+            };
+          }
           sfx.playRedCircleWarning();
           this.triggerHaptic('warning');
-          this.spawnFloatingText(tx, ty - 56, '⚠️ 毁灭红圈! 点击瞬移闪避!', '#f87171', 1.15, true, false);
+          this.spawnFloatingText(
+            tx,
+            ty - 56,
+            state.abyss.calamityId === 'abyss_lightning'
+              ? '⚡ 双红圈深渊魔雷! 瞬移闪避!'
+              : '⚠️ 毁灭红圈! 点击瞬移闪避!',
+            '#f87171',
+            1.15,
+            true,
+            false
+          );
         }
       }
     } else {
@@ -3169,6 +3586,25 @@ export class GameEngine {
       }
     }
 
+    // Tick Second Red-Circle Slam during 【深渊魔雷】 Calamity
+    if (state.abyss.secondSlam.active) {
+      const s2 = state.abyss.secondSlam;
+      s2.elapsed += dt;
+      if (s2.elapsed >= s2.duration) {
+        s2.active = false;
+        this.spawnShockwave(s2.x, s2.y, s2.radius + 16, '#fde047');
+        this.spawnBurstParticles(s2.x, s2.y, '#ef4444', 14);
+        const dist2 = Math.hypot(state.thief.x - s2.x, state.thief.y - s2.y);
+        if (dist2 <= s2.radius) {
+          state.thief.stunTimer = Math.max(state.thief.stunTimer, BOSS_SLAM_STUN);
+          state.thief.comboCount = 0;
+          state.thief.comboTimer = 0;
+          sfx.playStomp();
+          this.showToast('⚡ 命中第二道深渊魔雷红圈！小偷眩晕 2.2s！');
+        }
+      }
+    }
+
     // Update Gate Danger Alarm & Dynamic Adaptive BGM (Normal 112 BPM <-> Boss/Danger 136 BPM)
     const dangerNow = maxDangerProg >= GATE_DANGER_PROGRESS;
     state.gateDangerActive = dangerNow;
@@ -3186,9 +3622,83 @@ export class GameEngine {
     state.activePig.remaining = pigRemaining;
   }
 
+  private updateAbyssCombat(dt: number) {
+    const { state, derived } = this;
+    const { abyss } = state;
+
+    // 1. 【虚空折跃】 Calamity: every 6s active creeps phase-blink +3% track forward!
+    if (abyss.calamityId === 'void_warp' && state.phase === 'playing') {
+      abyss.voidWarpTimer -= dt;
+      if (abyss.voidWarpTimer <= 0) {
+        abyss.voidWarpTimer = 6.0;
+        let warped = 0;
+        for (let i = 0; i < this.enemies.length; i++) {
+          const e = this.enemies[i];
+          if (!e.active || e.kind !== 'creep' || e.trackProgress >= 0.88) continue;
+          const nextProg = Math.min(0.9, e.trackProgress + 0.03);
+          const pt = getPointAtTrackProgress(nextProg);
+          e.x = pt.x;
+          e.y = pt.y;
+          e.waypointIndex = pt.waypointIndex;
+          e.trackProgress = nextProg;
+          if (warped < 4) this.spawnShockwave(e.x, e.y, 28, '#c084fc');
+          warped++;
+        }
+      }
+    }
+
+    // 2. Active Mythic 🌀 虚空引力黑洞 vortices
+    for (let i = abyss.blackholes.length - 1; i >= 0; i--) {
+      const bh = abyss.blackholes[i];
+      bh.life += dt;
+      bh.tickTimer -= dt;
+      if (bh.life >= bh.maxLife) {
+        abyss.blackholes.splice(i, 1);
+        continue;
+      }
+      // Pull nearby enemies inward & slow them heavily
+      for (let j = 0; j < this.enemies.length; j++) {
+        const e = this.enemies[j];
+        if (!e.active || e.invulnerable || e.kind === 'gold_pig') continue;
+        const d = Math.hypot(e.x - bh.x, e.y - bh.y);
+        if (d <= bh.radius + e.radius) {
+          e.slowTimer = Math.max(e.slowTimer, 0.35);
+          e.slowFactor = Math.max(e.slowFactor, 0.55);
+          // Gently pull back slightly if ahead of vortex center
+          if (e.kind === 'creep' && d > 18) {
+            e.x += ((bh.x - e.x) / d) * 34 * dt;
+            e.y += ((bh.y - e.y) / d) * 34 * dt;
+          }
+        }
+      }
+      if (bh.tickTimer <= 0) {
+        bh.tickTimer = 0.48;
+        const arcaneBase =
+          (derived.totalAtk * 3.2 + derived.totalInt * 14) * derived.magicDmgMult;
+        for (let j = 0; j < this.enemies.length; j++) {
+          const e = this.enemies[j];
+          if (!e.active || e.invulnerable || e.kind === 'gold_pig') continue;
+          if (Math.hypot(e.x - bh.x, e.y - bh.y) <= bh.radius + e.radius) {
+            const pctDmg = e.maxHp * (e.kind === 'stage_boss' || e.kind === 'final_boss' ? 0.028 : 0.085);
+            this.applyDamageToEnemy(e, Math.max(arcaneBase, pctDmg), true, false, '#e879f9', 'magic', 1.8, false);
+          }
+        }
+      }
+    }
+
+    // 3. Active Mythic ☄️ 圣殿歼星主炮 beam decay
+    if (abyss.sanctuaryLaser.active) {
+      abyss.sanctuaryLaser.life += dt;
+      if (abyss.sanctuaryLaser.life >= abyss.sanctuaryLaser.maxLife) {
+        abyss.sanctuaryLaser.active = false;
+      }
+    }
+  }
+
   private grantPerfectDodgeReward() {
     const { state, derived } = this;
     state.thief.dodgeBuffTimer = PERFECT_DODGE_BUFF_DURATION;
+    state.thief.perfectDodges += state.abyss.calamityId === 'abyss_lightning' ? 2 : 1;
     const bonusGold = Math.max(2_500, Math.round(derived.goldStealCreep * 18));
     state.gold += bonusGold;
     state.thief.totalGoldStolen += bonusGold;
@@ -3231,13 +3741,30 @@ export class GameEngine {
 
     if (state.baseHp <= 0) {
       state.phase = 'defeat';
+      // In Infinite Abyss, only the unbanked bonus pool is halved (50% kept) and score auto-submits to SQLite Leaderboard!
+      if (state.abyss.active && !state.abyss.cashedOut) {
+        const currentScore = computeLiveInfiniteScore(state, this.derived.totalEquipStars);
+        const banked = state.abyss.bankedFloorScore;
+        const unbankedBonus = Math.max(0, currentScore - banked);
+        state.infiniteScore = Math.round(banked + unbankedBonus * 0.5);
+        const bloodMult = Math.pow(BLOOD_PACT_STEP, state.abyss.bloodPactStacks);
+        const totalCrystals = Math.round(
+          state.abyss.bankedCrystals + state.abyss.unbankedCrystals * bloodMult * 0.5
+        );
+        metaStore.awardAbyssRewards({
+          crystals: totalCrystals,
+          score: state.infiniteScore,
+          maxWave: state.wave,
+        });
+        state.abyss.autoSubmitPending = true;
+      }
       if (!state.matchRecorded) {
         state.matchRecorded = true;
         metaStore.recordMatchCompleted(
           state.difficulty,
           state.activeTrials,
           false,
-          state.mode === 'endless' ? state.wave : 0
+          state.mode === 'endless' || state.abyss.active ? state.wave : 0
         );
       }
       sfx.playBossHorn();
@@ -3448,6 +3975,7 @@ export class GameEngine {
     maxLife: number;
     stunDuration: number;
     color: string;
+    stealScale?: number;
   }) {
     for (let i = 0; i < this.projectiles.length; i++) {
       const p = this.projectiles[i];
@@ -3471,6 +3999,7 @@ export class GameEngine {
         p.hitIds.length = 0;
         p.stunDuration = cfg.stunDuration;
         p.color = cfg.color;
+        p.stealScale = cfg.stealScale ?? 1.0;
         return;
       }
     }
@@ -3782,6 +4311,9 @@ export class GameEngine {
   }
 
   public evolveThief(silent = false): boolean {
+    if (this.state.thief.evoLevel >= THIEF_MAX_EVO) {
+      return this.ascendGodhood(silent);
+    }
     sfx.unlock();
     const { state } = this;
     const repeat = silent ? 1 : state.bulkMode;
@@ -3834,6 +4366,133 @@ export class GameEngine {
       this.notify();
     }
     return false;
+  }
+
+  /** Wave 41+ Unbounded Sink 1: ✨ 神格破界 (godhoodLevel: 0 -> ∞, ×1.18 Final Dmg + +22% Gold/Wood Steal per tier!) */
+  public ascendGodhood(silent = false): boolean {
+    if (!silent) sfx.unlock();
+    const { state } = this;
+    if (state.thief.evoLevel < THIEF_MAX_EVO) {
+      if (!silent) {
+        sfx.playError();
+        this.showToast('需先满 51 阶进化方可开启【神格破界】！');
+        this.notify();
+      }
+      return false;
+    }
+
+    const repeat = silent ? 1 : state.bulkMode;
+    let ascended = 0;
+    for (let i = 0; i < repeat; i++) {
+      const nextLv = state.thief.godhoodLevel + 1;
+      const cost = getGodhoodCost(nextLv);
+      if (state.wood < cost.wood || state.gold < cost.gold) break;
+      state.wood -= cost.wood;
+      state.gold -= cost.gold;
+      state.thief.godhoodLevel = nextLv;
+      ascended++;
+    }
+
+    if (ascended > 0) {
+      const lv = state.thief.godhoodLevel;
+      const dmgMult = Math.pow(1.18, lv + state.archiveHook.pioneerGodhoodLv).toFixed(2);
+      sfx.playEvolution();
+      this.triggerHaptic('heavy');
+      this.triggerScreenShake(6.5, 0.32);
+      this.spawnLightPillar(state.thief.x, state.thief.y, 100, '#c084fc', 'saint');
+      this.spawnShockwave(state.thief.x, state.thief.y, 155, '#facc15');
+      this.spawnCoinSparks(state.thief.x, state.thief.y - 12, 22);
+      this.spawnBurstParticles(state.thief.x, state.thief.y, '#e879f9', 22);
+      this.spawnFloatingText(
+        state.thief.x,
+        state.thief.y - 98,
+        `✨ 神格飞升 · 第 ${lv} 重！(终伤×${dmgMult})`,
+        '#f0abfc',
+        1.34,
+        true,
+        false
+      );
+      this.showToast(
+        `✨ 神格破界成功！当前【神格第 ${lv} 重】终伤 ×${dmgMult} · 偷金木 +${lv * 22}% (+${ascended * 8000}深渊分)`
+      );
+      this.notify();
+      return true;
+    }
+
+    if (!silent) {
+      const cost = getGodhoodCost(state.thief.godhoodLevel + 1);
+      sfx.playError();
+      this.showToast(
+        `神格第 ${state.thief.godhoodLevel + 1} 重资源不足（需 ${formatNumber(cost.wood)}木 + ${formatNumber(cost.gold)}金）`
+      );
+      this.notify();
+    }
+    return false;
+  }
+
+  /** Wave 41+ Unbounded Sink 3: ☯ 四象光环合一 (All 4 Combat Auras active at 100% simultaneously!) */
+  public canUnlockOmniAura(): boolean {
+    const { state } = this;
+    if (state.thief.auras.omniAuraActive) return false;
+    const allLv5 = COMBAT_AURAS.every((a) => (state.thief.auras.levels[a.id] ?? 0) >= 5);
+    return state.wave >= 41 || allLv5;
+  }
+
+  public unlockOmniAura(): boolean {
+    sfx.unlock();
+    const { state } = this;
+    if (state.thief.auras.omniAuraActive) return true;
+    if (!this.canUnlockOmniAura()) {
+      sfx.playError();
+      this.showToast('需抵达第 41 波或四大光环均达 Lv.5 方可融合【四象合一神域】！');
+      this.notify();
+      return false;
+    }
+    if (state.gold < OMNI_AURA_UNLOCK_COST) {
+      sfx.playError();
+      this.showToast(`金币不足（四象合一需 ${formatNumber(OMNI_AURA_UNLOCK_COST)} 金币）`);
+      this.notify();
+      return false;
+    }
+    state.gold -= OMNI_AURA_UNLOCK_COST;
+    state.thief.auras.omniAuraActive = true;
+    for (const a of COMBAT_AURAS) {
+      if ((state.thief.auras.levels[a.id] ?? 0) < 1) {
+        state.thief.auras.levels[a.id] = 1;
+      }
+    }
+    sfx.playBossVictory();
+    this.triggerHaptic('heavy');
+    this.triggerScreenShake(7.5, 0.35);
+    this.spawnLightPillar(state.thief.x, state.thief.y, 112, '#fde047', 'saint');
+    this.spawnShockwave(state.thief.x, state.thief.y, 175, '#38bdf8');
+    this.spawnShockwave(state.thief.x, state.thief.y, 140, '#f43f5e');
+    this.spawnBurstParticles(state.thief.x, state.thief.y, '#34d399', 26);
+    this.spawnFloatingText(
+      state.thief.x,
+      state.thief.y - 78,
+      '☯ 四象光环合一觉醒！全光环100%生效！',
+      '#fef08a',
+      1.36,
+      true,
+      false
+    );
+    this.showToast('☯ 四象合一神域觉醒！金辉贪婪 + 玄霜减速 + 疾风狂暴 + 破甲裁决 100% 同时生效！');
+    this.notify();
+    return true;
+  }
+
+  public setSecondaryAura(id: CombatAuraId): boolean {
+    sfx.unlock();
+    const { state } = this;
+    if (state.archiveHook.twinAuraEff <= 0 || state.thief.auras.omniAuraActive) return false;
+    if ((state.thief.auras.levels[id] ?? 0) < 1 || state.thief.auras.active === id) return false;
+    state.thief.auras.secondary = id;
+    const cfg = COMBAT_AURAS.find((a) => a.id === id);
+    sfx.playUpgrade();
+    this.showToast(`☯ 副光环设定为【${cfg?.name ?? id}】(${Math.round(state.archiveHook.twinAuraEff * 100)}%生效)`);
+    this.notify();
+    return true;
   }
 
   // ============================================================
@@ -4900,7 +5559,8 @@ export class GameEngine {
       const def = EQUIP_DEFS[Math.floor(Math.random() * EQUIP_DEFS.length)];
       let rolledTier = baseTierIndex;
       if (boxTier !== 'Y' && Math.random() < derived.luckyBoxCritChance) {
-        const jump = hasLuckyPerk && Math.random() < 0.35 ? 2 : 1;
+        const doubleJumpChance = (hasLuckyPerk ? 0.35 : 0) + state.archiveHook.forgeDoubleJumpBonus;
+        const jump = doubleJumpChance > 0 && Math.random() < doubleJumpChance ? 2 : 1;
         rolledTier = Math.min(9, baseTierIndex + jump);
         critJumpCount++;
       }
@@ -5196,6 +5856,10 @@ export class GameEngine {
         for (const [kind, group] of byKind.entries()) {
           if (group.eqIdx.length >= 1 && group.eqIdx.length + group.bagIdx.length >= 3) {
             const targetEqSlot = group.eqIdx[0];
+            const carriedStar = Math.max(
+              eq.equipped[targetEqSlot]?.starLevel ?? 0,
+              ...group.bagIdx.slice(0, 2).map((idx) => eq.bag[idx]?.starLevel ?? 0)
+            );
             // Consume 2 other copies, preferring bag copies first so equipped slots stay full!
             let needConsume = 2;
             for (const bIdx of group.bagIdx) {
@@ -5207,7 +5871,9 @@ export class GameEngine {
               eq.equipped[group.eqIdx[k]] = null;
               needConsume--;
             }
-            eq.equipped[targetEqSlot] = this.createEquip(kind, tier + 1);
+            const upgraded = this.createEquip(kind, tier + 1);
+            if (carriedStar > 0) upgraded.starLevel = carriedStar;
+            eq.equipped[targetEqSlot] = upgraded;
             totalMerges++;
             inPlaceUpgrades++;
             highestCreatedTier = Math.max(highestCreatedTier, tier + 1);
@@ -5402,8 +6068,228 @@ export class GameEngine {
     return true;
   }
 
-  // ============================================================
-  // Module 10 Actions: Talent, 3:00 Invest, 4-in-1 Draw, All-In, Lucky, 12:00 Treasure
+  /** Wave 41+ Unbounded Sink 2: ⚒️ 装备星级神铸 (0 -> 99★, +30% all stats per star!) */
+  public canStarForgeItem(item: EquipmentInstance | null): boolean {
+    if (!item) return false;
+    if ((item.starLevel ?? 0) >= MAX_EQUIP_STAR) return false;
+    return this.state.wave >= 41 || this.state.abyss.active || item.tierIndex >= 3;
+  }
+
+  public starForgeSelectedEquip(): boolean {
+    sfx.unlock();
+    const sel = this.state.equipment.selectedItem;
+    const item = this.getSelectedEquip();
+    if (!sel || !item) {
+      sfx.playError();
+      this.showToast('请先选中一件已穿戴或 SSR+ 装备进行神铸升星！');
+      this.notify();
+      return false;
+    }
+    return this.starForgeEquip(sel.zone, sel.index);
+  }
+
+  public starForgeEquip(zone: 'equipped' | 'reserve' | 'bag', index: number): boolean {
+    sfx.unlock();
+    const { state } = this;
+    const list =
+      zone === 'equipped'
+        ? state.equipment.equipped
+        : zone === 'reserve'
+        ? state.equipment.reserve
+        : state.equipment.bag;
+    const item = list[index];
+    if (!item) return false;
+    if (!this.canStarForgeItem(item)) {
+      sfx.playError();
+      this.showToast(
+        (item.starLevel ?? 0) >= MAX_EQUIP_STAR
+          ? `该装备已神铸至满星 ★${MAX_EQUIP_STAR}！`
+          : '神铸升星需装备达到 SSR+ 品阶或进入第 41 波无穷深渊！'
+      );
+      this.notify();
+      return false;
+    }
+
+    let forged = 0;
+    for (let i = 0; i < state.bulkMode; i++) {
+      if ((item.starLevel ?? 0) >= MAX_EQUIP_STAR) break;
+      const cost = getEquipStarForgeCost(item);
+      if (state.gold < cost) break;
+      state.gold -= cost;
+      item.starLevel = (item.starLevel ?? 0) + 1;
+      forged++;
+    }
+
+    if (forged > 0) {
+      const def = EQUIP_DEFS.find((d) => d.kind === item.kind);
+      const stars = item.starLevel ?? 0;
+      sfx.playEvolution();
+      this.triggerHaptic('medium');
+      this.spawnShockwave(state.thief.x, state.thief.y, 118, '#fde047');
+      this.spawnCoinSparks(state.thief.x, state.thief.y - 10, 14);
+      this.spawnFloatingText(
+        state.thief.x,
+        state.thief.y - 60,
+        `★${stars} 神铸成功！属性 +${stars * 30}%`,
+        '#fef08a',
+        1.24,
+        true,
+        false
+      );
+      this.showToast(
+        `⚒️ 神铸升星成功！[${EQUIP_TIERS[item.tierIndex].code}]${def?.name ?? ''} 晋升 ★${stars}（全属性 +${stars * 30}% · +${forged * 3500}深渊分）`
+      );
+      this.notify();
+      return true;
+    }
+
+    const nextCost = getEquipStarForgeCost(item);
+    sfx.playError();
+    this.showToast(`金币不足（神铸 ★${(item.starLevel ?? 0) + 1} 需 ${formatNumber(nextCost)} 金币）`);
+    this.notify();
+    return false;
+  }
+
+  /** Path A Seamless Portal: Post-Wave-40 Victory / Plaza -> Wave 41 -> ∞ Infinite Abyss keeping 100% build! */
+  public enterInfiniteAbyssFromPlaza(): boolean {
+    sfx.unlock();
+    const { state } = this;
+    if (state.phase !== 'plaza' && state.phase !== 'victory') {
+      return false;
+    }
+    // Clear any leftover plaza phantom beasts cleanly
+    for (const e of this.enemies) {
+      if (e.active && e.kind === 'phantom_beast') e.active = false;
+    }
+    state.mode = 'endless';
+    state.maxWaves = Infinity;
+    state.phase = 'playing';
+    state.abyss.active = true;
+    state.abyss.cashedOut = false;
+    state.abyss.altarModalOpen = false;
+    state.abyss.lastAltarWave = Math.max(40, state.wave);
+    state.wave = Math.max(40, state.wave);
+    state.baseHp = Math.max(state.baseHp, state.maxBaseHp);
+    state.matchRecorded = false;
+
+    sfx.playBossHorn();
+    this.triggerHaptic('heavy');
+    this.triggerScreenShake(7.0, 0.35);
+    this.spawnLightPillar(state.thief.x, state.thief.y, 110, '#a855f7', 'saint');
+    this.spawnShockwave(state.thief.x, state.thief.y, 180, '#fde047');
+    this.showToast('🌌 踏入【无穷深渊 · 第41波→∞】！保留全部满阶神装与天书，冲击 SQLite 积分榜！');
+    this.startNextWave();
+    return true;
+  }
+
+  /** Every-10-Wave Blood-Pact Altar Choice 1: 🏆 见好就收 · 荣耀结算上榜 */
+  public cashOutAbyss(): { score: number; crystals: number; normalTickets: number; redTickets: number } {
+    sfx.unlock();
+    const { state } = this;
+    state.abyss.altarModalOpen = false;
+    state.abyss.cashedOut = true;
+    const finalScore = computeLiveInfiniteScore(state, this.derived.totalEquipStars);
+    state.infiniteScore = finalScore;
+    const bloodMult = Math.pow(BLOOD_PACT_STEP, state.abyss.bloodPactStacks);
+    const totalCrystals = Math.round(
+      state.abyss.bankedCrystals + state.abyss.unbankedCrystals * bloodMult
+    );
+    const extraWaves = Math.max(10, state.wave - 40);
+    const redTickets = Math.max(1, Math.floor(extraWaves / 10));
+    const normalTickets = 5 + Math.floor(extraWaves / 5);
+
+    metaStore.awardAbyssRewards({
+      crystals: totalCrystals,
+      score: finalScore,
+      maxWave: state.wave,
+      normalTickets,
+      redTickets,
+    });
+    if (!state.matchRecorded) {
+      state.matchRecorded = true;
+      metaStore.recordMatchCompleted(state.difficulty, state.activeTrials, true, state.wave);
+    }
+    state.abyss.autoSubmitPending = true;
+    state.phase = 'victory';
+
+    sfx.playBossVictory();
+    this.triggerHaptic('success');
+    this.showToast(
+      `🏆 荣耀结算成功！深渊总分 ${formatNumber(finalScore)} · 获得 ${totalCrystals} 深渊魔晶 + 红券×${redTickets} + 普券×${normalTickets}！`
+    );
+    this.notify();
+    return { score: finalScore, crystals: totalCrystals, normalTickets, redTickets };
+  }
+
+  /** Every-10-Wave Blood-Pact Altar Choice 2: 🔥 签下深渊血契 · 再冲10层 (×1.6^stacks!) */
+  public signBloodPact(): number {
+    sfx.unlock();
+    const { state } = this;
+    const curScore = computeLiveInfiniteScore(state, this.derived.totalEquipStars);
+    const curRaw = computeRawPerformanceScore(state, this.derived.totalEquipStars);
+    const prevBloodMult = Math.pow(BLOOD_PACT_STEP, state.abyss.bloodPactStacks);
+
+    // Safely bank the previous 10-wave floor score & Abyssal Crystals!
+    state.abyss.bankedFloorScore = curScore;
+    state.abyss.unbankedRawScore = curRaw;
+    state.abyss.bankedCrystals += Math.round(state.abyss.unbankedCrystals * prevBloodMult);
+    state.abyss.unbankedCrystals = 0;
+    state.abyss.bloodPactStacks++;
+    state.abyss.altarModalOpen = false;
+    state.baseHp = Math.min(state.maxBaseHp, state.baseHp + 4);
+
+    const newMult = Math.pow(BLOOD_PACT_STEP, state.abyss.bloodPactStacks);
+    sfx.playBossHorn();
+    this.triggerHaptic('heavy');
+    this.triggerScreenShake(7.5, 0.38);
+    this.spawnLightPillar(state.thief.x, state.thief.y, 115, '#f43f5e', 'saint');
+    this.spawnShockwave(state.thief.x, state.thief.y, 185, '#ef4444');
+    this.spawnFloatingText(
+      state.thief.x,
+      state.thief.y - 74,
+      `🔥 深渊血契 第${state.abyss.bloodPactStacks}重 (×${newMult.toFixed(2)}分)!`,
+      '#fda4af',
+      1.35,
+      true,
+      false
+    );
+    this.showToast(
+      `🔥 签下深渊血契 第${state.abyss.bloodPactStacks}重！已锁定底分 ${formatNumber(curScore)}，后续积分与魔晶倍率 ×${newMult.toFixed(2)}！`
+    );
+    this.startNextWave();
+    return state.abyss.bloodPactStacks;
+  }
+
+  public getLeaderboardSubmitPayload(playerName: string): LeaderboardSubmitPayload {
+    const { state, derived } = this;
+    const appearance = getEvoAppearance(state.thief.evoLevel);
+    const heroForm =
+      state.thief.godhoodLevel > 0
+        ? `神格${state.thief.godhoodLevel}重·${appearance.formName}`
+        : `${state.thief.evoLevel}阶·${appearance.formName}`;
+    const synNames = state.roguelike.bossPerks
+      .map((id) => BOSS_PERK_POOL.find((p) => p.id === id)?.name ?? id)
+      .slice(0, 6)
+      .join(',');
+    return {
+      player_name: playerName.trim().slice(0, 24) || '暗影窃贼',
+      score: Math.max(1, Math.round(state.infiniteScore)),
+      max_wave: Math.max(1, state.wave),
+      difficulty: state.difficulty,
+      godhood_level: state.thief.godhoodLevel,
+      equip_stars: derived.totalEquipStars,
+      blood_pacts: state.abyss.bloodPactStacks,
+      hero_form: heroForm,
+      synergies: synNames,
+    };
+  }
+
+  public recordLeaderboardSubmitted(rank: number, score: number) {
+    this.state.abyss.lastSubmittedRank = rank;
+    this.state.abyss.lastSubmittedScore = score;
+    this.state.abyss.autoSubmitPending = false;
+    this.notify();
+  }
   // ============================================================
   public pickTalent(id: TalentId) {
     sfx.unlock();
@@ -5881,11 +6767,18 @@ export class GameEngine {
     this.state = this.createInitialState(cfg);
     this.state.settings = prevSettings;
     this.derived = computeDerivedStats(this.state);
+    if (cfg.mode === 'endless') {
+      // Path B Direct Infinite Abyss: immediately launch Wave 41 (无穷 W41 -> ∞) with Vanguard Loadout!
+      this.startNextWave();
+      this.showToast(
+        `🌌 直入【无穷深渊 · 第41波→∞】(N${cfg.difficulty})！已配发51阶先锋套装 + 8000万金 + 25万木 + 600水晶！`
+      );
+      this.notify();
+      return;
+    }
     const modeName =
       cfg.mode === 'casual'
         ? '休闲挂机模式'
-        : cfg.mode === 'endless'
-        ? `无尽100层 (N${cfg.difficulty})`
         : `主线 N${cfg.difficulty}×T${cfg.tierMult}${
             cfg.activeTrials.length > 0 ? ` · ${cfg.activeTrials.length}试炼` : ''
           }`;

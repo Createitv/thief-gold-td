@@ -8,6 +8,7 @@ export interface DrawThiefEvoOptions {
   y: number;
   baseSize: number;
   evoLevel: number;
+  godhoodLevel?: number;
   equipMaskSkin?: boolean;
   facing?: 1 | -1;
   animClock: number;
@@ -95,6 +96,7 @@ export function drawEvolvedThief(opts: DrawThiefEvoOptions): void {
     y,
     baseSize,
     evoLevel,
+    godhoodLevel = 0,
     equipMaskSkin = false,
     facing = 1,
     animClock: t,
@@ -132,14 +134,18 @@ export function drawEvolvedThief(opts: DrawThiefEvoOptions): void {
   ctx.rotate(lungeTilt);
   ctx.scale(facing * squashX * breatheX, squashY * breatheY);
 
-  // 1. BACK LAYER: Radiant Arcane Halo (Lv.15+) & Back Spectral Runeblades (Lv.8+)
+  // 1. BACK LAYER: Cosmic Godhood Golden-Violet Halo (godhoodLevel > 0) + Radiant Arcane Halo (Lv.15+) & Back Spectral Runeblades
+  if (godhoodLevel > 0) {
+    drawGodhoodCosmicHalo(ctx, u, t, godhoodLevel, compactPortrait ? 0.72 : 1.0);
+  }
   if (app.hasDharmaWheel && !compactPortrait) {
     drawArcaneHalo(ctx, u, t, pal, app.dharmaSpokes, 1.0);
   } else if (app.hasDharmaWheel && compactPortrait) {
     drawArcaneHalo(ctx, u, t, pal, app.dharmaSpokes, 0.76);
   }
-  if (app.orbitBlades > 0) {
-    drawSpectralRuneblades(ctx, u, t, pal, Math.min(6, app.orbitBlades), 'back', compactPortrait ? 0.72 : 1.0);
+  const bladeCount = Math.min(10, app.orbitBlades + Math.min(4, godhoodLevel));
+  if (bladeCount > 0) {
+    drawSpectralRuneblades(ctx, u, t, pal, bladeCount, 'back', compactPortrait ? 0.72 : 1.0);
   }
 
   // Soft painterly rim light behind character for high-tier presence
@@ -188,13 +194,74 @@ export function drawEvolvedThief(opts: DrawThiefEvoOptions): void {
     ctx.restore();
   }
 
-  // 3. FRONT LAYER: Front Spectral Runeblades (Lv.8+) & Delicate Floating Rune Motes (Lv.4+)
-  if (app.orbitBlades > 0) {
-    drawSpectralRuneblades(ctx, u, t, pal, Math.min(6, app.orbitBlades), 'front', compactPortrait ? 0.72 : 1.0);
+  // 3. FRONT LAYER: Front Spectral Runeblades (Lv.8+ & Godhood) & Delicate Floating Rune Motes (Lv.4+)
+  if (bladeCount > 0) {
+    drawSpectralRuneblades(ctx, u, t, pal, bladeCount, 'front', compactPortrait ? 0.72 : 1.0);
   }
   if (evoLevel >= 4 && !compactPortrait) {
     drawArcaneMotes(ctx, u, t, app);
   }
+
+  ctx.restore();
+}
+
+/**
+ * Cosmic Golden-Violet Godhood Halo behind Thief (神格破界 Lv.1 -> ∞)
+ */
+function drawGodhoodCosmicHalo(
+  ctx: CanvasRenderingContext2D,
+  u: number,
+  t: number,
+  godhoodLevel: number,
+  spread: number
+) {
+  const intensity = Math.min(1.35, 1 + godhoodLevel * 0.04);
+  const rOuter = 54 * u * spread * intensity;
+  const rInner = 42 * u * spread;
+  const cy = -10 * u;
+
+  ctx.save();
+  ctx.translate(0, cy);
+
+  const grad = ctx.createRadialGradient(0, 0, 8 * u, 0, 0, rOuter * 1.15);
+  grad.addColorStop(0, 'rgba(192, 132, 252, 0.34)');
+  grad.addColorStop(0.55, 'rgba(250, 204, 21, 0.22)');
+  grad.addColorStop(1, 'rgba(147, 51, 234, 0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(0, 0, rOuter * 1.15, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.save();
+  ctx.rotate(-t * 0.85);
+  ctx.strokeStyle = 'rgba(232, 121, 249, 0.9)';
+  ctx.shadowColor = '#a855f7';
+  ctx.shadowBlur = 14 * u;
+  ctx.lineWidth = 2.2 * u;
+  ctx.beginPath();
+  ctx.arc(0, 0, rOuter, 0, Math.PI * 2);
+  ctx.stroke();
+
+  const stars = Math.min(12, 6 + godhoodLevel);
+  for (let i = 0; i < stars; i++) {
+    const a = (i * Math.PI * 2) / stars;
+    ctx.fillStyle = i % 2 === 0 ? '#fef08a' : '#f0abfc';
+    ctx.beginPath();
+    ctx.arc(Math.cos(a) * rOuter, Math.sin(a) * rOuter, 2.8 * u * spread, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  ctx.save();
+  ctx.rotate(t * 1.15);
+  ctx.strokeStyle = 'rgba(253, 224, 71, 0.85)';
+  ctx.lineWidth = 1.6 * u;
+  ctx.setLineDash([7 * u, 5 * u]);
+  ctx.beginPath();
+  ctx.arc(0, 0, rInner, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
 
   ctx.restore();
 }

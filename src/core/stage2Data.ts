@@ -248,10 +248,11 @@ export interface EquipStatBonuses {
   magicCritDmgPct: number;
 }
 
-export function getEquipStats(kind: EquipKind, tierIndex: number): EquipStatBonuses {
+export function getEquipStats(kind: EquipKind, tierIndex: number, starLevel = 0): EquipStatBonuses {
   const tier = EQUIP_TIERS[Math.max(0, Math.min(10, tierIndex))];
-  const fm = tier.flatMult;
-  const pm = tier.pctMult;
+  const starMult = 1 + Math.max(0, starLevel) * 0.3;
+  const fm = tier.flatMult * starMult;
+  const pm = tier.pctMult * starMult;
 
   const out: EquipStatBonuses = {
     flatAtk: 0,
@@ -344,7 +345,14 @@ const EQUIP_KIND_PRIORITY: Record<EquipKind, number> = {
 export function getEquipPowerScore(item: EquipmentInstance): number {
   const kindBonus = EQUIP_KIND_PRIORITY[item.kind] ?? 50;
   const sacredBonus = item.sacredAffix ? 500 : 0;
-  return item.tierIndex * 10_000 + kindBonus + sacredBonus;
+  const starBonus = (item.starLevel ?? 0) * 1_800;
+  return item.tierIndex * 10_000 + starBonus + kindBonus + sacredBonus;
+}
+
+export function getEquipStarForgeCost(item: EquipmentInstance): number {
+  const currentStar = Math.max(0, item.starLevel ?? 0);
+  const base = 8_000_000 + item.tierIndex * 4_000_000;
+  return Math.round(base * Math.pow(1.35, currentStar));
 }
 
 // ============================================================
@@ -358,6 +366,7 @@ export interface BossPerkDef {
   color: string;
   borderColor: string;
   desc: string;
+  mythic?: boolean;
 }
 
 export const BOSS_PERK_POOL: ReadonlyArray<BossPerkDef> = [
@@ -468,6 +477,37 @@ export const BOSS_PERK_POOL: ReadonlyArray<BossPerkDef> = [
     color: '#e879f9',
     borderColor: '#c026d3',
     desc: '水晶获取量 +60%，且天书修士技能冷却缩短 25%（触发频率大幅提升）！',
+  },
+  // 3 Mythic Infinite Perks (W45+ Abyssal Boss Draft Pool!)
+  {
+    id: 'shadow_clone',
+    emoji: '👥',
+    name: '暗金影分身',
+    tag: '神话·W45+',
+    color: '#fef08a',
+    borderColor: '#f59e0b',
+    desc: '【神话】在小偷身旁召唤暗金虚影分身，与本体同步齐射金币与能量波（65% 伤害与全额 65% 偷金！）',
+    mythic: true,
+  },
+  {
+    id: 'void_blackhole',
+    emoji: '🌀',
+    name: '虚空引力黑洞',
+    tag: '神话·W45+',
+    color: '#e879f9',
+    borderColor: '#9333ea',
+    desc: '【神话】每 8 秒在中路走廊生成暗紫引力黑洞，持续牵引聚怪并造成高额奥术百分比真伤！',
+    mythic: true,
+  },
+  {
+    id: 'sanctuary_laser',
+    emoji: '☄️',
+    name: '圣殿歼星主炮',
+    tag: '神话·W45+',
+    color: '#fda4af',
+    borderColor: '#f43f5e',
+    desc: '【神话】每 10 秒由圣殿大门沿下路发射金红歼星光束，4 倍粉碎 BOSS 护盾并贯穿造成海量真实伤害！',
+    mythic: true,
   },
 ];
 

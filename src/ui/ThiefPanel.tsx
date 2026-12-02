@@ -1,9 +1,16 @@
 import React from 'react';
-import { COMBAT_AURAS, GAMBLE_COSTS, MAX_AURA_LV, THIEF_MAX_EVO, getEvoTitle } from '../core/constants';
+import {
+  COMBAT_AURAS,
+  GAMBLE_COSTS,
+  MAX_AURA_LV,
+  OMNI_AURA_UNLOCK_COST,
+  THIEF_MAX_EVO,
+  getEvoTitle,
+} from '../core/constants';
 import type { GameEngine } from '../core/engine';
 import { getEvoAppearance } from '../core/evoAppearance';
 import { formatExactCost, formatNumber, formatRate, formatTime } from '../core/format';
-import { getAuraUpgradeCost, getEvoCost } from '../core/formulas';
+import { getAuraUpgradeCost, getEvoCost, getGodhoodCost } from '../core/formulas';
 import { BOSS_PERK_POOL } from '../core/stage2Data';
 import { GameIcon } from './GameIcon';
 import { ThiefEvoPortrait } from './ThiefEvoPortrait';
@@ -20,7 +27,11 @@ export const ThiefPanel: React.FC<Props> = ({ engine }) => {
   const isMaxEvo = thief.evoLevel >= THIEF_MAX_EVO;
   const nextAppearance = !isMaxEvo ? getEvoAppearance(thief.evoLevel + 1) : null;
   const nextEvo = getEvoCost(thief.evoLevel + 1);
+  const nextGodhood = getGodhoodCost(thief.godhoodLevel + 1);
   const canEvolve = !isMaxEvo && state.wood >= nextEvo.wood && state.gold >= nextEvo.gold;
+  const canAscendGodhood = isMaxEvo && state.wood >= nextGodhood.wood && state.gold >= nextGodhood.gold;
+  const canUnlockOmni = engine.canUnlockOmniAura();
+  const canAffordOmni = canUnlockOmni && state.gold >= OMNI_AURA_UNLOCK_COST;
 
   const agiCost =
     thief.agiGambleLevel === 0
@@ -190,17 +201,33 @@ export const ThiefPanel: React.FC<Props> = ({ engine }) => {
         )}
       </div>
 
-      {/* 4 Always-Visible Combat Auras: Instant Free Switch + Upgrade */}
+      {/* 4 Always-Visible Combat Auras: Instant Free Switch + Upgrade + ☯ 四象光环合一 */}
       <div className="section-label">
         <span style={{ color: '#fef08a' }}>✦ 主角光环 · 常驻切换与升级</span>
-        <span style={{ color: '#cbd5e1' }}>已解锁光环免费秒切</span>
+        {derived.omniAuraActive ? (
+          <span className="badge-mini" style={{ background: '#581c87', color: '#fef08a', border: '1px solid #facc15' }}>
+            ☯ 四象合一神域 · 全光环100%生效
+          </span>
+        ) : (
+          <button
+            type="button"
+            className={`df-btn ${canAffordOmni ? 'df-btn-primary' : ''}`}
+            disabled={!canAffordOmni}
+            onClick={() => engine.unlockOmniAura()}
+            style={{ padding: '3px 10px', borderRadius: 999, fontSize: 'var(--fs-xs)' }}
+            title="抵达第41波或四大光环均达Lv.5后，消耗2000万金融合四大光环100%同时生效！"
+          >
+            ☯ 四象光环合一 ({formatExactCost(OMNI_AURA_UNLOCK_COST)}金)
+          </button>
+        )}
       </div>
 
       <div className="grid-2">
         {COMBAT_AURAS.map((aura) => {
           const lv = thief.auras.levels[aura.id];
-          const unlocked = lv >= 1;
-          const isActive = thief.auras.active === aura.id && unlocked;
+          const unlocked = lv >= 1 || derived.omniAuraActive;
+          const isActive = derived.omniAuraActive || (thief.auras.active === aura.id && unlocked);
+          const isSecondary = !derived.omniAuraActive && derived.secondaryAura === aura.id;
           const isMax = lv >= MAX_AURA_LV;
           const nextCost = getAuraUpgradeCost(lv + 1);
           const canAffordNext =
@@ -217,6 +244,8 @@ export const ThiefPanel: React.FC<Props> = ({ engine }) => {
                 cursor: 'pointer',
                 borderColor: isActive
                   ? aura.borderColor
+                  : isSecondary
+                  ? '#c084fc'
                   : unlocked
                   ? `${aura.borderColor}88`
                   : undefined,
@@ -231,11 +260,19 @@ export const ThiefPanel: React.FC<Props> = ({ engine }) => {
                 <span
                   className="badge-mini"
                   style={{
-                    background: isActive ? aura.borderColor : unlocked ? '#1e293b' : '#334155',
-                    color: isActive ? '#09080f' : unlocked ? aura.color : '#e2e8f0',
+                    background: isActive ? aura.borderColor : isSecondary ? '#6b21a8' : unlocked ? '#1e293b' : '#334155',
+                    color: isActive ? '#09080f' : isSecondary ? '#f5d0fe' : unlocked ? aura.color : '#e2e8f0',
                   }}
                 >
-                  {isActive ? `生效 Lv.${lv}` : unlocked ? `Lv.${lv}` : '未解锁'}
+                  {derived.omniAuraActive
+                    ? `☯合一 Lv.${Math.max(1, lv)}`
+                    : isActive
+                    ? `生效 Lv.${lv}`
+                    : isSecondary
+                    ? `副环 Lv.${lv}`
+                    : unlocked
+                    ? `Lv.${lv}`
+                    : '未解锁'}
                 </span>
               </div>
 
@@ -259,8 +296,31 @@ export const ThiefPanel: React.FC<Props> = ({ engine }) => {
                     fontWeight: 800,
                   }}
                 >
-                  {isActive ? '● 脚下生效中' : unlocked ? '点此免费切换' : `解锁 ${formatExactCost(nextCost.gold)}金`}
+                  {derived.omniAuraActive
+                    ? '☯ 四象合一 100%'
+                    : isActive
+                    ? '● 脚下生效中'
+                    : unlocked
+                    ? '点此免费切换'
+                    : `解锁 ${formatExactCost(nextCost.gold)}金`}
                 </span>
+                {!derived.omniAuraActive &&
+                  state.archiveHook.twinAuraEff > 0 &&
+                  unlocked &&
+                  !isActive &&
+                  !isSecondary && (
+                    <button
+                      type="button"
+                      className="df-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        engine.setSecondaryAura(aura.id);
+                      }}
+                      style={{ padding: '3px 7px', fontSize: 'var(--fs-xs)', borderColor: '#c084fc', color: '#e9d5ff' }}
+                    >
+                      设副环
+                    </button>
+                  )}
                 {unlocked && !isMax && (
                   <button
                     type="button"
@@ -316,21 +376,50 @@ export const ThiefPanel: React.FC<Props> = ({ engine }) => {
       <div className="grid-2">
         <button
           type="button"
-          className={`df-card clickable ${canEvolve ? 'affordable' : 'disabled'}`}
-          onClick={() => engine.evolveThief()}
-          style={{ textAlign: 'left' }}
+          className={`df-card clickable ${
+            isMaxEvo ? (canAscendGodhood ? 'affordable' : 'disabled') : canEvolve ? 'affordable' : 'disabled'
+          }`}
+          onClick={() => (isMaxEvo ? engine.ascendGodhood() : engine.evolveThief())}
+          style={{
+            textAlign: 'left',
+            borderColor: isMaxEvo ? '#c084fc' : undefined,
+            background: isMaxEvo
+              ? 'linear-gradient(145deg, rgba(107,33,168,0.45), rgba(20,14,34,0.96))'
+              : undefined,
+          }}
         >
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
               <GameIcon name="evolve" size="var(--icon-md)" />
-              <span className="card-title" style={{ color: '#fef08a' }}>F · 潜能进化</span>
+              <span className="card-title" style={{ color: isMaxEvo ? '#f0abfc' : '#fef08a' }}>
+                {isMaxEvo ? `✨ 神格飞升 · 第 ${thief.godhoodLevel} 重` : 'F · 潜能进化'}
+              </span>
             </div>
-            <span className="badge-mini" style={{ background: '#422006', color: '#fde047', border: '1px solid #eab308' }}>
-              ×{derived.evoStealMult.toFixed(1)}
+            <span
+              className="badge-mini"
+              style={{
+                background: isMaxEvo ? '#581c87' : '#422006',
+                color: isMaxEvo ? '#f5d0fe' : '#fde047',
+                border: `1px solid ${isMaxEvo ? '#c084fc' : '#eab308'}`,
+              }}
+            >
+              {isMaxEvo ? `终伤×${derived.godhoodDmgMult.toFixed(2)}` : `×${derived.evoStealMult.toFixed(1)}`}
             </span>
           </div>
           {isMaxEvo ? (
-            <span className="cost-pill maxed" style={{ width: 'fit-content', marginTop: 2 }}>已满 51 阶 · 万界财神魔尊</span>
+            <>
+              <div className="card-desc" style={{ color: '#e9d5ff' }}>
+                每重终伤 ×1.18 · 偷金木 +22% · 积分 +8,000 (无上限!)
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 'auto', paddingTop: 2 }}>
+                <span className={`cost-pill ${state.wood >= nextGodhood.wood ? 'wood' : 'insufficient'}`}>
+                  {formatExactCost(nextGodhood.wood)}木
+                </span>
+                <span className={`cost-pill ${state.gold >= nextGodhood.gold ? '' : 'insufficient'}`}>
+                  {formatExactCost(nextGodhood.gold)}金
+                </span>
+              </div>
+            </>
           ) : (
             <>
               {nextAppearance && (

@@ -1,3 +1,4 @@
+import { ABYSS_ASTROLABE_UPGRADES } from './constants';
 import {
   GACHA_ITEMS,
   GIFT_CODES,
@@ -51,6 +52,12 @@ export interface BeastArchiveRecord {
   todayDate: string;
 }
 
+export interface AbyssUpgradesState {
+  twinAuraLv: number; // 0..5 双生光环权
+  forgeHammerLv: number; // 0..5 神匠连跳锤
+  pioneerMarkLv: number; // 0..5 深渊先驱印
+}
+
 export interface MetaSaveState {
   version: 1;
   normalTickets: number;
@@ -64,6 +71,9 @@ export interface MetaSaveState {
   beasts: Record<PhantomBeastId, BeastArchiveRecord>;
   relics: Record<TrialId, boolean>;
   endlessBestFloor: number;
+  abyssCrystals: number;
+  abyssBestScore: number;
+  abyssUpgrades: AbyssUpgradesState;
   signInDay: number; // 0..6 claimed
   lastSignInDate: string;
   bpXp: number; // 100 xp per level, max Lv.30
@@ -101,6 +111,9 @@ export interface ComputedMetaBonuses {
   activeIceAura: boolean;
   activeMaskSkin: boolean;
   activeBpAura: boolean;
+  twinAuraEff: number;
+  forgeDoubleJumpBonus: number;
+  pioneerGodhoodLv: number;
 }
 
 export interface GachaPullResult {
@@ -151,6 +164,13 @@ function createDefaultMeta(): MetaSaveState {
       trial6: false,
     },
     endlessBestFloor: 0,
+    abyssCrystals: 0,
+    abyssBestScore: 0,
+    abyssUpgrades: {
+      twinAuraLv: 0,
+      forgeHammerLv: 0,
+      pioneerMarkLv: 0,
+    },
     signInDay: 0,
     lastSignInDate: '',
     bpXp: 0,
@@ -221,6 +241,7 @@ class MetaStore {
         ...parsed,
         beasts: { ...def.beasts, ...(parsed.beasts ?? {}) },
         relics: { ...def.relics, ...(parsed.relics ?? {}) },
+        abyssUpgrades: { ...def.abyssUpgrades, ...(parsed.abyssUpgrades ?? {}) },
         daily: { ...def.daily, ...(parsed.daily ?? {}) },
         weekly: { ...def.weekly, ...(parsed.weekly ?? {}) },
         beginner: { ...def.beginner, ...(parsed.beginner ?? {}) },
@@ -513,6 +534,59 @@ class MetaStore {
     this.emit();
   }
 
+  public awardAbyssRewards(opts: {
+    crystals: number;
+    score: number;
+    maxWave: number;
+    normalTickets?: number;
+    redTickets?: number;
+  }) {
+    this.ensurePeriodicResets();
+    const crys = Math.max(0, Math.round(opts.crystals));
+    this.data.abyssCrystals += crys;
+    if (opts.score > this.data.abyssBestScore) {
+      this.data.abyssBestScore = Math.round(opts.score);
+    }
+    if (opts.maxWave > this.data.endlessBestFloor) {
+      this.data.endlessBestFloor = Math.round(opts.maxWave);
+    }
+    if (opts.normalTickets && opts.normalTickets > 0) {
+      this.data.normalTickets += Math.round(opts.normalTickets);
+    }
+    if (opts.redTickets && opts.redTickets > 0) {
+      this.data.redTickets += Math.round(opts.redTickets);
+    }
+    this.data.bpXp += Math.min(240, 60 + Math.max(0, opts.maxWave - 40) * 6);
+    this.emit();
+  }
+
+  public upgradeAbyssAstrolabe(
+    key: keyof AbyssUpgradesState
+  ): { ok: boolean; msg: string; newLevel: number } {
+    const def = ABYSS_ASTROLABE_UPGRADES.find((u) => u.key === key);
+    if (!def) return { ok: false, msg: '未知深渊星盘节点', newLevel: 0 };
+    const curLv = this.data.abyssUpgrades[key] ?? 0;
+    if (curLv >= def.maxLv) {
+      return { ok: false, msg: `【${def.name}】已达满级 Lv.${def.maxLv}`, newLevel: curLv };
+    }
+    const cost = def.costs[curLv] ?? 9999;
+    if (this.data.abyssCrystals < cost) {
+      return {
+        ok: false,
+        msg: `深渊魔晶不足（需 ${cost} 魔晶，当前 ${this.data.abyssCrystals}）`,
+        newLevel: curLv,
+      };
+    }
+    this.data.abyssCrystals -= cost;
+    this.data.abyssUpgrades[key] = curLv + 1;
+    this.emit();
+    return {
+      ok: true,
+      msg: `🌌 深渊星盘【${def.name}】升至 Lv.${curLv + 1}！永久生效！`,
+      newLevel: curLv + 1,
+    };
+  }
+
   public recordMatchCompleted(difficulty: number, activeTrials: TrialId[], victory: boolean, endlessFloor = 0) {
     this.ensurePeriodicResets();
     this.data.daily.gamesCompleted++;
@@ -624,6 +698,7 @@ class MetaStore {
         ...parsed,
         beasts: { ...def.beasts, ...(parsed.beasts ?? {}) },
         relics: { ...def.relics, ...(parsed.relics ?? {}) },
+        abyssUpgrades: { ...def.abyssUpgrades, ...(parsed.abyssUpgrades ?? {}) },
         daily: { ...def.daily, ...(parsed.daily ?? {}) },
         weekly: { ...def.weekly, ...(parsed.weekly ?? {}) },
         beginner: { ...def.beginner, ...(parsed.beginner ?? {}) },
@@ -761,6 +836,12 @@ class MetaStore {
       activeIceAura: this.data.unlockedIceAura && this.data.equipIceAura,
       activeMaskSkin: this.data.equipMaskSkin,
       activeBpAura: this.data.equipBpAura,
+      twinAuraEff:
+        this.data.abyssUpgrades.twinAuraLv > 0
+          ? Math.min(1, 0.5 + (this.data.abyssUpgrades.twinAuraLv - 1) * 0.125)
+          : 0,
+      forgeDoubleJumpBonus: (this.data.abyssUpgrades.forgeHammerLv ?? 0) * 0.1,
+      pioneerGodhoodLv: this.data.abyssUpgrades.pioneerMarkLv ?? 0,
     };
   }
 }
