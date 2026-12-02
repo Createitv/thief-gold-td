@@ -1,4 +1,5 @@
 import { sfx } from '../audio/sfx';
+import { getThiefSpriteKeyForEvo } from '../render/drawThiefEvolution';
 import {
   BOSS_MAX_SINGLE_HIT_PCT,
   BOSS_SLAM_CD,
@@ -3522,7 +3523,7 @@ export class GameEngine {
     const clampedX = Math.max(COURTYARD_BOUNDS.minX, Math.min(COURTYARD_BOUNDS.maxX, worldX));
     const clampedY = Math.max(COURTYARD_BOUNDS.minY, Math.min(COURTYARD_BOUNDS.maxY, worldY));
 
-    const sprite: SpriteKey = thief.evoLevel >= 6 ? 'thief_evolved' : 'thief_base';
+    const sprite: SpriteKey = getThiefSpriteKeyForEvo(thief.evoLevel);
     for (let k = 0; k < 3; k++) {
       const f = k / 3;
       this.spawnAfterimage(

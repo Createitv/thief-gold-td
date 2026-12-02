@@ -15,10 +15,10 @@ import { EQUIP_TIERS } from '../core/stage2Data';
 import type { Enemy, SpriteKey } from '../core/types';
 import { drawDistinctMonster } from './drawDistinctMonster';
 import { drawEvolvedThief } from './drawThiefEvolution';
-import { SpriteAtlas } from './SpriteAtlas';
+import { getSharedSpriteAtlas, type SpriteAtlas } from './SpriteAtlas';
 
 export class BattlefieldRenderer {
-  private atlas = new SpriteAtlas();
+  private atlas: SpriteAtlas = getSharedSpriteAtlas();
   private terrainCache: HTMLCanvasElement | null = null;
   private sortedEnemies: Enemy[] = [];
   private animClock = 0;
@@ -31,57 +31,140 @@ export class BattlefieldRenderer {
     const ctx = c.getContext('2d');
     if (!ctx) return;
 
-    // 1. Dark-Fantasy Enchanted Forest Turf Backdrop (seamlessly fades to #0b0e14 at edges)
-    const bgGrad = ctx.createRadialGradient(500, 360, 80, 500, 360, 580);
-    bgGrad.addColorStop(0, '#1f2e26');
-    bgGrad.addColorStop(0.62, '#141e1b');
-    bgGrad.addColorStop(1, '#0b0e14');
+    // 1. Deep Gothic Slate-Blue / Charcoal Dungeon Backdrop (matching A-暗黑奇幻 reference!)
+    const bgGrad = ctx.createRadialGradient(485, 390, 70, 500, 360, 630);
+    bgGrad.addColorStop(0, '#1e2436');
+    bgGrad.addColorStop(0.58, '#131826');
+    bgGrad.addColorStop(1, '#080a11');
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
 
-    // Subtle organic grass texture patches
-    for (let i = 0; i < 120; i++) {
-      const gx = ((i * 197) % (WORLD_WIDTH - 40)) + 20;
-      const gy = ((i * 131) % (WORLD_HEIGHT - 40)) + 20;
-      const gr = 14 + (i % 22);
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(34, 62, 46, 0.28)' : 'rgba(15, 28, 24, 0.35)';
-      ctx.beginPath();
-      ctx.ellipse(gx, gy, gr, gr * 0.6, (i % 5) * 0.4, 0, Math.PI * 2);
-      ctx.fill();
+    // Chiseled outer gothic dungeon stone block grid across the entire chamber
+    const tileW = 54;
+    const tileH = 38;
+    for (let row = 0; row * tileH < WORLD_HEIGHT + tileH; row++) {
+      const y = row * tileH;
+      const offsetX = (row % 2) * (tileW * 0.5);
+      for (let col = -1; col * tileW < WORLD_WIDTH + tileW; col++) {
+        const x = col * tileW + offsetX;
+        const hash = ((row * 37 + col * 73) & 15) / 15;
+        // Subtle shade variance per hand-chiseled stone block
+        const shade = Math.round(22 + hash * 12);
+        ctx.fillStyle = `rgb(${shade}, ${shade + 5}, ${shade + 16})`;
+        ctx.fillRect(x + 1.5, y + 1.5, tileW - 3, tileH - 3);
+
+        // Top-left stone bevel highlight
+        ctx.strokeStyle = `rgba(148, 163, 196, ${0.06 + hash * 0.05})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x + 2, y + tileH - 2.5);
+        ctx.lineTo(x + 2, y + 2);
+        ctx.lineTo(x + tileW - 2.5, y + 2);
+        ctx.stroke();
+
+        // Bottom-right deep mortar shadow
+        ctx.strokeStyle = 'rgba(4, 6, 12, 0.72)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(x + tileW - 1.5, y + 2);
+        ctx.lineTo(x + tileW - 1.5, y + tileH - 1.5);
+        ctx.lineTo(x + 2, y + tileH - 1.5);
+        ctx.stroke();
+
+        // Occasional weathered stone crack
+        if ((row * 13 + col * 29) % 11 === 0) {
+          ctx.strokeStyle = 'rgba(6, 8, 16, 0.55)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(x + tileW * 0.25, y + tileH * 0.3);
+          ctx.lineTo(x + tileW * 0.48, y + tileH * 0.55);
+          ctx.lineTo(x + tileW * 0.62, y + tileH * 0.48);
+          ctx.stroke();
+        }
+      }
     }
 
-    // 2. U-Shaped / Switchback Dalaran Marble Stone Corridor
+    // Recessed Dark Abyssal Dungeon Pit between upper and middle stone walkways
+    ctx.save();
+    const pitX = 56;
+    const pitY = 152;
+    const pitW = 804;
+    const pitH = 82;
+    const pitGrad = ctx.createLinearGradient(pitX, pitY, pitX, pitY + pitH);
+    pitGrad.addColorStop(0, '#04060b');
+    pitGrad.addColorStop(0.5, '#080b14');
+    pitGrad.addColorStop(1, '#0e1320');
+    ctx.fillStyle = pitGrad;
+    this.roundRect(ctx, pitX, pitY, pitW, pitH, 10);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(71, 85, 115, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // Subtle deep gothic masonry pillars inside the pit
+    for (let px = pitX + 58; px < pitX + pitW - 40; px += 96) {
+      ctx.fillStyle = 'rgba(20, 26, 40, 0.55)';
+      ctx.fillRect(px, pitY + 2, 18, pitH - 4);
+      ctx.strokeStyle = 'rgba(6, 8, 14, 0.7)';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(px, pitY + 2, 18, pitH - 4);
+    }
+    ctx.restore();
+
+    // Raised Gothic Courtyard Sanctuary Stone Floor (Playable Blink Area)
+    ctx.save();
+    const cyGrad = ctx.createRadialGradient(470, 420, 40, 520, 425, 420);
+    cyGrad.addColorStop(0, 'rgba(46, 54, 78, 0.42)');
+    cyGrad.addColorStop(0.7, 'rgba(26, 32, 48, 0.25)');
+    cyGrad.addColorStop(1, 'rgba(10, 13, 22, 0.45)');
+    ctx.fillStyle = cyGrad;
+    this.roundRect(ctx, 166, 318, 738, 220, 14);
+    ctx.fill();
+    // Ornate carved stone & tarnished gold courtyard parapet border
+    ctx.strokeStyle = 'rgba(100, 116, 148, 0.34)';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(212, 175, 55, 0.22)';
+    ctx.lineWidth = 1.2;
+    this.roundRect(ctx, 172, 324, 726, 208, 10);
+    ctx.stroke();
+    ctx.restore();
+
+    // 2. Chiseled Dark-Slate Gothic Stone Corridor (U-Shaped / S-Switchback)
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    // Outer recessed shadow border
+    // Deep drop shadow under elevated dungeon walkway
     this.traceRoadPath(ctx);
-    ctx.strokeStyle = '#090b10';
-    ctx.lineWidth = ROAD_WIDTH + 16;
+    ctx.strokeStyle = '#05070d';
+    ctx.lineWidth = ROAD_WIDTH + 22;
     ctx.stroke();
 
-    // Carved gold-trimmed curb
+    // Outer beveled gothic stone parapet curb
     this.traceRoadPath(ctx);
-    ctx.strokeStyle = '#474354';
-    ctx.lineWidth = ROAD_WIDTH + 8;
+    ctx.strokeStyle = '#3b445c';
+    ctx.lineWidth = ROAD_WIDTH + 10;
     ctx.stroke();
 
-    // Dalaran marble slate base
+    // Inner curb dark groove
     this.traceRoadPath(ctx);
-    ctx.strokeStyle = '#2c2938';
-    ctx.lineWidth = ROAD_WIDTH;
+    ctx.strokeStyle = '#151926';
+    ctx.lineWidth = ROAD_WIDTH + 3;
     ctx.stroke();
 
-    // Inner bright marble center strip
+    // Main chiseled gothic slate road surface
     this.traceRoadPath(ctx);
-    ctx.strokeStyle = '#383447';
-    ctx.lineWidth = ROAD_WIDTH - 14;
+    ctx.strokeStyle = '#252c3f';
+    ctx.lineWidth = ROAD_WIDTH - 2;
     ctx.stroke();
 
-    // Marble paving tile seams along each road segment
-    ctx.strokeStyle = 'rgba(15, 14, 24, 0.55)';
-    ctx.lineWidth = 2;
+    // Worn lighter slate center flagstones
+    this.traceRoadPath(ctx);
+    ctx.strokeStyle = '#303952';
+    ctx.lineWidth = ROAD_WIDTH - 16;
+    ctx.stroke();
+
+    // Carved stone slab seams, bevel highlights & faint antique-gold directional inlays
     for (let i = 0; i < ROAD_WAYPOINTS.length - 1; i++) {
       const a = ROAD_WAYPOINTS[i];
       const b = ROAD_WAYPOINTS[i + 1];
@@ -92,19 +175,29 @@ export class BattlefieldRenderer {
       const uy = dy / dist;
       const px = -uy;
       const py = ux;
-      const step = 38;
-      for (let d = 20; d < dist - 12; d += step) {
+      const step = 36;
+      for (let d = 18; d < dist - 14; d += step) {
         const cx = a.x + ux * d;
         const cy = a.y + uy * d;
+        // Dark mortar seam
+        ctx.strokeStyle = 'rgba(7, 9, 16, 0.72)';
+        ctx.lineWidth = 2.0;
         ctx.beginPath();
-        ctx.moveTo(cx - px * (ROAD_WIDTH * 0.46), cy - py * (ROAD_WIDTH * 0.46));
-        ctx.lineTo(cx + px * (ROAD_WIDTH * 0.46), cy + py * (ROAD_WIDTH * 0.46));
+        ctx.moveTo(cx - px * (ROAD_WIDTH * 0.45), cy - py * (ROAD_WIDTH * 0.45));
+        ctx.lineTo(cx + px * (ROAD_WIDTH * 0.45), cy + py * (ROAD_WIDTH * 0.45));
+        ctx.stroke();
+        // Crisp bevel highlight right beside seam
+        ctx.strokeStyle = 'rgba(148, 163, 196, 0.14)';
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.moveTo(cx + ux * 1.8 - px * (ROAD_WIDTH * 0.42), cy + uy * 1.8 - py * (ROAD_WIDTH * 0.42));
+        ctx.lineTo(cx + ux * 1.8 + px * (ROAD_WIDTH * 0.42), cy + uy * 1.8 + py * (ROAD_WIDTH * 0.42));
         ctx.stroke();
       }
-      // Subtle center directional rune chevrons
-      ctx.strokeStyle = 'rgba(212, 175, 55, 0.16)';
-      ctx.lineWidth = 2;
-      for (let d = 55; d < dist - 40; d += 110) {
+      // Subtle antique-gold inlaid directional chevrons
+      ctx.strokeStyle = 'rgba(217, 179, 82, 0.24)';
+      ctx.lineWidth = 2.0;
+      for (let d = 58; d < dist - 42; d += 116) {
         const cx = a.x + ux * d;
         const cy = a.y + uy * d;
         ctx.beginPath();
@@ -113,94 +206,193 @@ export class BattlefieldRenderer {
         ctx.lineTo(cx - ux * 7 - px * 8, cy - uy * 7 - py * 8);
         ctx.stroke();
       }
-      ctx.strokeStyle = 'rgba(15, 14, 24, 0.55)';
     }
     ctx.restore();
 
-    // 3. Spawn Portal (Top-Left) & Base Gate (Bottom-Right)
+    // Subtle atmospheric torchlight & arcane bounce glows in dungeon corners
+    const ambientLights: Array<{ x: number; y: number; r: number; c: string }> = [
+      { x: 248, y: 392, r: 95, c: 'rgba(56, 189, 248, 0.10)' },
+      { x: 668, y: 492, r: 95, c: 'rgba(251, 146, 60, 0.10)' },
+      { x: 470, y: 458, r: 105, c: 'rgba(250, 204, 21, 0.12)' },
+      { x: 904, y: 112, r: 85, c: 'rgba(168, 85, 247, 0.09)' },
+    ];
+    for (const l of ambientLights) {
+      const lg = ctx.createRadialGradient(l.x, l.y, 4, l.x, l.y, l.r);
+      lg.addColorStop(0, l.c);
+      lg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = lg;
+      ctx.beginPath();
+      ctx.arc(l.x, l.y, l.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 3. Gothic Spawn Rift (Top-Left) & Sanctuary Base Gate (Bottom-Right)
     const spawn = ROAD_WAYPOINTS[0];
-    const spawnGrad = ctx.createRadialGradient(spawn.x, spawn.y, 4, spawn.x, spawn.y, 38);
-    spawnGrad.addColorStop(0, 'rgba(192, 38, 211, 0.85)');
-    spawnGrad.addColorStop(0.5, 'rgba(126, 34, 206, 0.45)');
+    ctx.save();
+    const spawnGrad = ctx.createRadialGradient(spawn.x, spawn.y, 4, spawn.x, spawn.y, 42);
+    spawnGrad.addColorStop(0, 'rgba(217, 70, 239, 0.85)');
+    spawnGrad.addColorStop(0.5, 'rgba(126, 34, 206, 0.42)');
     spawnGrad.addColorStop(1, 'rgba(126, 34, 206, 0)');
     ctx.fillStyle = spawnGrad;
     ctx.beginPath();
-    ctx.arc(spawn.x, spawn.y, 38, 0, Math.PI * 2);
+    ctx.arc(spawn.x, spawn.y, 42, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = 'rgba(240, 171, 252, 0.65)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(spawn.x, spawn.y, 26, 0, Math.PI * 2);
+    ctx.stroke();
     ctx.fillStyle = '#f5d0fe';
-    ctx.font = 'bold 13px sans-serif';
+    ctx.font = 'bold 12px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('出怪口', spawn.x, spawn.y - 34);
+    ctx.fillText('出怪裂隙', spawn.x, spawn.y - 34);
+    ctx.restore();
 
     const exit = ROAD_WAYPOINTS[ROAD_WAYPOINTS.length - 1];
-    const exitGrad = ctx.createRadialGradient(exit.x, exit.y, 4, exit.x, exit.y, 40);
-    exitGrad.addColorStop(0, 'rgba(56, 189, 248, 0.8)');
-    exitGrad.addColorStop(0.55, 'rgba(37, 99, 235, 0.35)');
+    ctx.save();
+    const exitGrad = ctx.createRadialGradient(exit.x, exit.y, 4, exit.x, exit.y, 44);
+    exitGrad.addColorStop(0, 'rgba(250, 204, 21, 0.55)');
+    exitGrad.addColorStop(0.45, 'rgba(56, 189, 248, 0.45)');
     exitGrad.addColorStop(1, 'rgba(37, 99, 235, 0)');
     ctx.fillStyle = exitGrad;
     ctx.beginPath();
-    ctx.arc(exit.x, exit.y, 40, 0, Math.PI * 2);
+    ctx.arc(exit.x, exit.y, 44, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#bae6fd';
-    ctx.fillText('基地大门', exit.x, exit.y - 34);
-
-    // 4. Courtyard Recessed Sanctuary Border
-    ctx.strokeStyle = 'rgba(251, 191, 36, 0.14)';
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.6)';
     ctx.lineWidth = 2;
-    ctx.setLineDash([8, 6]);
-    ctx.strokeRect(175, 325, 720, 205);
-    ctx.setLineDash([]);
-
-    // 5. Golden Standing Spot Marker (黄金站位角)
-    ctx.save();
-    const gsGrad = ctx.createRadialGradient(
-      GOLDEN_SPOT.x,
-      GOLDEN_SPOT.y,
-      4,
-      GOLDEN_SPOT.x,
-      GOLDEN_SPOT.y,
-      GOLDEN_SPOT.radius + 10
-    );
-    gsGrad.addColorStop(0, 'rgba(251, 191, 36, 0.32)');
-    gsGrad.addColorStop(0.7, 'rgba(245, 158, 11, 0.12)');
-    gsGrad.addColorStop(1, 'rgba(245, 158, 11, 0)');
-    ctx.fillStyle = gsGrad;
     ctx.beginPath();
-    ctx.arc(GOLDEN_SPOT.x, GOLDEN_SPOT.y, GOLDEN_SPOT.radius + 10, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = 'rgba(253, 224, 71, 0.52)';
-    ctx.lineWidth = 1.8;
-    ctx.setLineDash([5, 4]);
-    ctx.beginPath();
-    ctx.arc(GOLDEN_SPOT.x, GOLDEN_SPOT.y, GOLDEN_SPOT.radius - 6, 0, Math.PI * 2);
+    ctx.arc(exit.x, exit.y, 28, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.setLineDash([]);
-
-    ctx.fillStyle = 'rgba(254, 240, 138, 0.72)';
-    ctx.font = 'bold 11px sans-serif';
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 12px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('★ 黄金站位角', GOLDEN_SPOT.x, GOLDEN_SPOT.y - 34);
+    ctx.fillText('圣殿大门', exit.x, exit.y - 49);
     ctx.restore();
 
-    // 6. Stage 2 Yellow Tile Equipment Prep Area (6x4 grid on right courtyard)
+    // 4. Hero's Raised Gothic Circular Stone Dais + Intricate Glowing Purple-Gold Arcane Rune Circle!
+    // (Direct homage to the iconic Shadow Assassin arcane pedestal in A-暗黑奇幻-暗影赏金团-选定主方案.jpg!)
+    ctx.save();
+    const gx = GOLDEN_SPOT.x;
+    const gy = GOLDEN_SPOT.y + 8;
+
+    // Outer ambient purple-gold glow spilling on dungeon stone
+    const daisGlow = ctx.createRadialGradient(gx, gy, 10, gx, gy, 68);
+    daisGlow.addColorStop(0, 'rgba(192, 38, 211, 0.34)');
+    daisGlow.addColorStop(0.55, 'rgba(139, 92, 246, 0.16)');
+    daisGlow.addColorStop(1, 'rgba(15, 10, 30, 0)');
+    ctx.fillStyle = daisGlow;
+    ctx.beginPath();
+    ctx.ellipse(gx, gy, 68, 42, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Stepped gothic carved stone base (2.5D isometric oval dais)
+    ctx.fillStyle = '#0a0d16';
+    ctx.beginPath();
+    ctx.ellipse(gx, gy + 6, 56, 32, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#2d3448';
+    ctx.strokeStyle = '#525f7f';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(gx, gy + 2, 52, 29, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Upper carved stone slab face
+    const slabGrad = ctx.createRadialGradient(gx, gy - 2, 4, gx, gy, 44);
+    slabGrad.addColorStop(0, '#3a2d54');
+    slabGrad.addColorStop(0.65, '#2b2a42');
+    slabGrad.addColorStop(1, '#1e2436');
+    ctx.fillStyle = slabGrad;
+    ctx.strokeStyle = 'rgba(212, 175, 55, 0.55)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(gx, gy - 1, 45, 24, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Intricate glowing purple-gold inscribed arcane rune circle on the stone dais!
+    ctx.save();
+    ctx.translate(gx, gy - 1);
+    ctx.scale(1, 0.53);
+    // Outer magenta-violet glow ring
+    ctx.strokeStyle = 'rgba(232, 121, 249, 0.78)';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, 39, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Inner antique-gold ring
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.85)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, 31, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Inscribed golden 8-point arcane octagram
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.65)';
+    ctx.lineWidth = 1.4;
+    for (let sq = 0; sq < 2; sq++) {
+      ctx.beginPath();
+      for (let k = 0; k < 4; k++) {
+        const a = (k * Math.PI) / 2 + sq * (Math.PI / 4);
+        const rx = Math.cos(a) * 30;
+        const ry = Math.sin(a) * 30;
+        if (k === 0) ctx.moveTo(rx, ry);
+        else ctx.lineTo(rx, ry);
+      }
+      ctx.closePath();
+      ctx.stroke();
+    }
+
+    // 12 delicate golden rune notches between rings
+    ctx.strokeStyle = 'rgba(254, 240, 138, 0.75)';
+    ctx.lineWidth = 1.4;
+    for (let k = 0; k < 12; k++) {
+      const a = (k * Math.PI * 2) / 12;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * 32.5, Math.sin(a) * 32.5);
+      ctx.lineTo(Math.cos(a) * 37.5, Math.sin(a) * 37.5);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.fillStyle = 'rgba(254, 240, 138, 0.78)';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('★ 黄金站位角', GOLDEN_SPOT.x, GOLDEN_SPOT.y + 42);
+    ctx.restore();
+
+    // 5. Ornate Dark-Gold Framed Yellow-Brick Prep Area (6x4 Gothic Rune Grid)
     ctx.save();
     const { x: px, y: py, cols, rows, cellSize } = PREP_GRID_RECT;
-    ctx.fillStyle = 'rgba(202, 138, 4, 0.12)';
-    ctx.strokeStyle = 'rgba(234, 179, 8, 0.28)';
-    ctx.lineWidth = 1.2;
+    const gridW = cols * cellSize;
+    const gridH = rows * cellSize;
+
+    // Recessed obsidian stone frame + antique gold rim
+    ctx.fillStyle = 'rgba(10, 11, 18, 0.84)';
+    ctx.strokeStyle = 'rgba(212, 168, 67, 0.62)';
+    ctx.lineWidth = 2;
+    this.roundRect(ctx, px - 5, py - 5, gridW + 10, gridH + 10, 6);
+    ctx.fill();
+    ctx.stroke();
+
     for (let r = 0; r < rows; r++) {
       for (let col = 0; col < cols; col++) {
         const cx = px + col * cellSize;
         const cy = py + r * cellSize;
-        ctx.fillRect(cx + 1, cy + 1, cellSize - 2, cellSize - 2);
-        ctx.strokeRect(cx + 1, cy + 1, cellSize - 2, cellSize - 2);
+        ctx.fillStyle = 'rgba(38, 33, 24, 0.72)';
+        ctx.strokeStyle = 'rgba(212, 168, 67, 0.36)';
+        ctx.lineWidth = 1.1;
+        ctx.fillRect(cx + 1.5, cy + 1.5, cellSize - 3, cellSize - 3);
+        ctx.strokeRect(cx + 1.5, cy + 1.5, cellSize - 3, cellSize - 3);
       }
     }
-    ctx.fillStyle = 'rgba(253, 224, 71, 0.45)';
-    ctx.font = '10px sans-serif';
+    ctx.fillStyle = 'rgba(253, 224, 71, 0.62)';
+    ctx.font = 'bold 10px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('备战方砖区 (6×4)', px + (cols * cellSize) / 2, py - 6);
+    ctx.fillText('备战神装槽 (6×4)', px + gridW / 2, py - 10);
     ctx.restore();
 
     this.terrainCache = c;
@@ -476,178 +668,81 @@ export class BattlefieldRenderer {
   private drawTower(ctx: CanvasRenderingContext2D, tower: GameEngine['state']['towers'][0], selected: boolean) {
     const t = this.animClock;
     const specCfg = TOWER_SPEC_CONFIGS.find((s) => s.id === tower.spec) ?? TOWER_SPEC_CONFIGS[0];
+    const spriteKey: SpriteKey =
+      tower.spec === 'frost_tower'
+        ? 'tower_frost'
+        : tower.spec === 'cannon_tower'
+        ? 'tower_cannon'
+        : 'tower_tesla';
 
     ctx.save();
-    // Contact shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.46)';
+
+    // 1. Contact shadow under carved gothic stone pedestal
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.56)';
     ctx.beginPath();
-    ctx.ellipse(tower.x, tower.y + 34, 36, 14, 0, 0, Math.PI * 2);
+    ctx.ellipse(tower.x, tower.y + 32, 38, 15, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Spec ambient floor ring
+    // 2. Subtle arcane selection / spec floor ring
     ctx.save();
     ctx.translate(tower.x, tower.y + 28);
-    ctx.scale(1, 0.45);
-    ctx.strokeStyle = `${specCfg.color}99`;
-    ctx.lineWidth = selected ? 3.2 : 2.0;
+    ctx.scale(1, 0.44);
+    ctx.strokeStyle = selected ? '#fef08a' : `${specCfg.color}77`;
+    ctx.lineWidth = selected ? 3.2 : 1.8;
     ctx.beginPath();
-    ctx.arc(0, 0, selected ? 44 : 36, 0, Math.PI * 2);
+    ctx.arc(0, 0, selected ? 46 : 36, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
 
-    ctx.save();
-    ctx.translate(tower.x, tower.y);
-
-    // Shared fortified stone base pedestal
-    ctx.fillStyle = '#334155';
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 2.2;
+    // 3. Ambient elemental glow behind tower top (Ice Crystal / Crackling Hammer / Ember Mortar)
+    const glowPulse = 0.24 + Math.sin(t * 4.5 + tower.id) * 0.08;
+    const topGlowY = tower.spec === 'cannon_tower' ? tower.y - 10 : tower.y - 24;
+    const glowR = tower.spec === 'cannon_tower' ? 44 : 52;
+    const topGlow = ctx.createRadialGradient(tower.x, topGlowY, 4, tower.x, topGlowY, glowR);
+    topGlow.addColorStop(
+      0,
+      tower.spec === 'frost_tower'
+        ? `rgba(56, 189, 248, ${glowPulse + 0.14})`
+        : tower.spec === 'tesla_tower'
+        ? `rgba(96, 165, 250, ${glowPulse + 0.18})`
+        : `rgba(251, 146, 60, ${glowPulse + 0.12})`
+    );
+    topGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = topGlow;
     ctx.beginPath();
-    ctx.moveTo(-24, 32);
-    ctx.lineTo(-19, -4);
-    ctx.lineTo(19, -4);
-    ctx.lineTo(24, 32);
-    ctx.closePath();
+    ctx.arc(tower.x, topGlowY, glowR, 0, Math.PI * 2);
     ctx.fill();
-    ctx.stroke();
 
-    // Masonry trim band
-    ctx.fillStyle = '#475569';
-    ctx.fillRect(-21, 14, 42, 6);
-    ctx.strokeStyle = specCfg.color;
-    ctx.lineWidth = 1.6;
-    ctx.strokeRect(-18, -3, 36, 6);
+    // 4. Hand-Painted Gothic Tower Sprite (exact match to A-暗黑奇幻 reference!)
+    const recoil = tower.pulseTimer > 0 ? Math.min(1, tower.pulseTimer * 5) : 0;
+    const sx = 1 + recoil * 0.08;
+    const sy = 1 - recoil * 0.06;
+    const towerDrawSize = tower.spec === 'cannon_tower' ? 96 : 104;
+    this.drawSpriteCentered(ctx, spriteKey, tower.x, tower.y - 10, towerDrawSize, 1, sx, sy, 'none');
 
-    if (tower.spec === 'frost_tower') {
-      // ❄️ 寒霜凝滞塔: Crystalline sapphire spire + levitating rotating ice prism!
-      ctx.fillStyle = '#0369a1';
-      ctx.strokeStyle = '#7dd3fc';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(-16, -4);
-      ctx.lineTo(-10, -26);
-      ctx.lineTo(10, -26);
-      ctx.lineTo(16, -4);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      // Side frost wings
-      ctx.fillStyle = '#38bdf8';
-      for (const side of [-1, 1]) {
-        ctx.beginPath();
-        ctx.moveTo(side * 12, -8);
-        ctx.lineTo(side * 25, -22);
-        ctx.lineTo(side * 14, -22);
-        ctx.closePath();
-        ctx.fill();
-      }
-
-      // Levitating rotating diamond crystal atop spire
-      const bob = Math.sin(t * 4.5 + tower.id) * 4;
+    // Subtle crackling electric spark accent around Tesla Warhammer
+    if (tower.spec === 'tesla_tower') {
       ctx.save();
-      ctx.translate(0, -40 + bob);
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.78)';
       ctx.shadowColor = '#38bdf8';
-      ctx.shadowBlur = 14;
-      ctx.fillStyle = '#e0f2fe';
-      ctx.strokeStyle = '#0ea5e9';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(0, -14);
-      ctx.lineTo(9, 0);
-      ctx.lineTo(0, 14);
-      ctx.lineTo(-9, 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-    } else if (tower.spec === 'cannon_tower') {
-      // 💥 碎甲重炮塔: Heavy bronze-iron siege turret + molten heavy mortar barrel!
-      ctx.fillStyle = '#44403c';
-      ctx.strokeStyle = '#fb923c';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(-22, -20, 44, 18, 6);
-      ctx.fill();
-      ctx.stroke();
-
-      // Heavy angled siege cannon barrel
-      ctx.save();
-      ctx.translate(0, -18);
-      ctx.rotate(-0.22 + Math.sin(t * 2 + tower.id) * 0.08);
-      ctx.fillStyle = '#1c1917';
-      ctx.strokeStyle = '#f97316';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.roundRect(-14, -12, 36, 17, 4);
-      ctx.fill();
-      ctx.stroke();
-      // Glowing molten muzzle ring
-      ctx.fillStyle = '#fef08a';
-      ctx.shadowColor = '#ea580c';
-      ctx.shadowBlur = 12;
-      ctx.fillRect(19, -9, 5, 11);
-      ctx.restore();
-
-      // Bronze rivets & blast shield
-      ctx.fillStyle = '#b45309';
-      ctx.beginPath();
-      ctx.arc(-13, -10, 3.2, 0, Math.PI * 2);
-      ctx.arc(13, -10, 3.2, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      // ⚡ 雷霆电塔: Copper-brass Tesla spire + crackling violet electric orb & arcs!
-      ctx.fillStyle = '#4c1d95';
-      ctx.strokeStyle = '#c084fc';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(-12, -4);
-      ctx.lineTo(-5, -36);
-      ctx.lineTo(5, -36);
-      ctx.lineTo(12, -4);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      // 3 Copper Tesla coil rings
-      ctx.strokeStyle = '#f59e0b';
-      ctx.lineWidth = 3.2;
-      for (const cy of [-12, -20, -28]) {
-        const rw = 16 + (cy + 12) * 0.25;
+      ctx.shadowBlur = 10;
+      ctx.lineWidth = 1.4;
+      for (let k = 0; k < 2; k++) {
+        const a = t * 7.5 + k * Math.PI + tower.id;
+        const r1 = 22;
+        const r2 = 31;
         ctx.beginPath();
-        ctx.moveTo(-rw, cy);
-        ctx.lineTo(rw, cy);
-        ctx.stroke();
-      }
-
-      // Crackling violet-white plasma orb
-      const pulse = 9 + Math.sin(t * 14 + tower.id) * 2;
-      ctx.save();
-      ctx.shadowColor = '#a855f7';
-      ctx.shadowBlur = 16;
-      ctx.fillStyle = '#f3e8ff';
-      ctx.strokeStyle = '#c084fc';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.arc(0, -42, pulse, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      // Tiny animated arcs
-      ctx.strokeStyle = '#e9d5ff';
-      ctx.lineWidth = 1.6;
-      for (let k = 0; k < 3; k++) {
-        const a = t * 8 + k * 2.1 + tower.id;
-        ctx.beginPath();
-        ctx.moveTo(Math.cos(a) * pulse, -42 + Math.sin(a) * pulse);
-        ctx.lineTo(Math.cos(a + 0.3) * (pulse + 9), -42 + Math.sin(a + 0.3) * (pulse + 9));
+        ctx.moveTo(tower.x + Math.cos(a) * r1, tower.y - 30 + Math.sin(a) * r1 * 0.65);
+        ctx.lineTo(
+          tower.x + Math.cos(a + 0.25) * r2 + Math.sin(t * 24 + k) * 3,
+          tower.y - 30 + Math.sin(a + 0.25) * r2 * 0.65
+        );
         ctx.stroke();
       }
       ctx.restore();
     }
 
-    ctx.restore();
-
-    // Skill & Spec status pill badge
+    // 5. Crisp Gothic Dark-Gold Spec & Level Pill Badge
     const extras: string[] = [];
     if (tower.hasFrostAura) extras.push('❄环');
     if (tower.hasStormBolt) extras.push('⚡锤');
@@ -655,7 +750,7 @@ export class BattlefieldRenderer {
 
     ctx.font = 'bold 11px sans-serif';
     const w = Math.max(106, ctx.measureText(label).width + 16);
-    ctx.fillStyle = 'rgba(12, 16, 26, 0.9)';
+    ctx.fillStyle = 'rgba(10, 12, 22, 0.92)';
     ctx.strokeStyle = specCfg.borderColor;
     ctx.lineWidth = 1.5;
     this.roundRect(ctx, tower.x - w / 2, tower.y + 36, w, 21, 10.5);
@@ -873,12 +968,11 @@ export class BattlefieldRenderer {
       sy = 1 - 0.16 * attackProgress;
     }
 
-    const baseEntry = this.atlas.get('thief_base');
     drawEvolvedThief({
       ctx,
       x: thief.x,
-      y: thief.y - 4 + idleBob,
-      baseSize: 86,
+      y: thief.y - 6 + idleBob,
+      baseSize: 94,
       evoLevel: thief.evoLevel,
       equipMaskSkin: archiveHook.activeMaskSkin,
       facing: thief.facing,
@@ -886,7 +980,7 @@ export class BattlefieldRenderer {
       attackProgress,
       squashX: sx,
       squashY: sy,
-      baseSpriteImg: baseEntry?.loaded ? baseEntry.img : null,
+      atlas: this.atlas,
       compactPortrait: false,
     });
 
@@ -1212,70 +1306,50 @@ export class BattlefieldRenderer {
     const drawSize = 62 * e.scale;
 
     ctx.save();
-    // Golden Pig / Treasure Goblin radiant halo / Boss halo / Distinct Wave Theme Ground Ring
+    // Golden Pig / Mimic Treasure radiant halo / Boss ambient floor glow
     if (isPig || isTreasureGoblin) {
-      const pulse = 36 + Math.sin(this.animClock * 9) * 6;
+      const pulse = 38 + Math.sin(this.animClock * 9) * 6;
       const g = ctx.createRadialGradient(e.x, e.y, 6, e.x, e.y, pulse);
-      g.addColorStop(0, 'rgba(254, 240, 138, 0.78)');
-      g.addColorStop(0.55, 'rgba(245, 158, 11, 0.35)');
+      g.addColorStop(0, 'rgba(254, 240, 138, 0.72)');
+      g.addColorStop(0.55, 'rgba(245, 158, 11, 0.30)');
       g.addColorStop(1, 'rgba(245, 158, 11, 0)');
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.arc(e.x, e.y, pulse, 0, Math.PI * 2);
       ctx.fill();
     } else if (isBoss) {
-      const g = ctx.createRadialGradient(e.x, e.y + 8, 6, e.x, e.y + 8, 52);
-      g.addColorStop(0, e.bossEnraged ? 'rgba(250, 204, 21, 0.65)' : e.themeColor ? `${e.themeColor}88` : 'rgba(239, 68, 68, 0.5)');
+      const g = ctx.createRadialGradient(e.x, e.y + 8, 6, e.x, e.y + 8, 56);
+      g.addColorStop(0, e.bossEnraged ? 'rgba(250, 204, 21, 0.56)' : e.themeColor ? `${e.themeColor}66` : 'rgba(239, 68, 68, 0.44)');
       g.addColorStop(1, 'rgba(239, 68, 68, 0)');
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(e.x, e.y + 8, 52, 0, Math.PI * 2);
+      ctx.arc(e.x, e.y + 8, 56, 0, Math.PI * 2);
       ctx.fill();
-    } else if (e.themeColor) {
-      ctx.save();
-      ctx.translate(e.x, e.y + drawSize * 0.25);
-      ctx.scale(1, 0.45);
-      ctx.strokeStyle = `${e.themeColor}99`;
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.arc(0, 0, e.radius * 1.12, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
     }
 
     // Hit Squash
     let sx = 1;
     let sy = 1;
     if (e.squashTimer > 0) {
-      sx = 1.18;
-      sy = 0.84;
+      sx = 1.16;
+      sy = 0.86;
     }
 
     // Facing direction towards next waypoint
     const wp = ROAD_WAYPOINTS[e.waypointIndex];
     const facing: 1 | -1 = wp && wp.x < e.x ? -1 : 1;
 
-    if (isPig) {
-      // Keep the iconic cute Golden Pig sprite
-      ctx.fillStyle = 'rgba(0,0,0,0.45)';
-      ctx.beginPath();
-      ctx.ellipse(e.x, e.y + drawSize * 0.28, e.radius * 0.95, e.radius * 0.42, 0, 0, Math.PI * 2);
-      ctx.fill();
-      const walkBob = Math.abs(Math.sin(this.animClock * 9 + e.id)) * 3.5;
-      const tint = e.hitFlashTimer > 0 ? 'white' : 'none';
-      this.drawSpriteCentered(ctx, 'gold_pig', e.x, e.y - walkBob, drawSize, facing, sx, sy, tint);
-    } else {
-      // 12 Full-Body Distinct Animated Creature Species (NO creep_gnoll clones!)
-      drawDistinctMonster({
-        ctx,
-        enemy: e,
-        drawSize,
-        facing,
-        animClock: this.animClock,
-        sx,
-        sy,
-      });
-    }
+    // 100% Hand-Painted Dark-Fantasy 2.5D Sprites for ALL Monsters, Mimics, Pigs & Bosses!
+    drawDistinctMonster({
+      ctx,
+      enemy: e,
+      drawSize,
+      facing,
+      animClock: this.animClock,
+      sx,
+      sy,
+      atlas: this.atlas,
+    });
 
     const walkBob = e.stunTimer > 0 ? 0 : Math.abs(Math.sin(this.animClock * 9 + e.id)) * 3.5;
 
@@ -1363,15 +1437,18 @@ export class BattlefieldRenderer {
       }
     }
 
-    // HP Bar + Ice/Golden Shield Bar + Treasure Goblin Pulsing Callout!
+    // HP Bar + Ice/Golden Shield Bar + Treasure Mimic Pulsing Callout!
     const hoverOffset = e.species === 'gargoyle' ? 14 : e.species === 'necromancer' ? 6 : 0;
-    const barW = isBoss || isPig || isTreasureGoblin ? 64 : 38;
+    const barW = isBoss || isPig || isTreasureGoblin ? 68 : 40;
     const barH = isBoss || isPig || isTreasureGoblin ? 7 : 5;
     const barX = e.x - barW / 2;
-    const barY = e.y - drawSize * 0.54 - 6 - hoverOffset;
+    const barY = e.y - drawSize * (isBoss ? 0.74 : 0.62) - 6 - hoverOffset;
 
-    ctx.fillStyle = 'rgba(10, 10, 15, 0.88)';
-    ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
+    ctx.fillStyle = 'rgba(8, 10, 18, 0.92)';
+    ctx.fillRect(barX - 1.5, barY - 1.5, barW + 3, barH + 3);
+    ctx.strokeStyle = isBoss ? 'rgba(250, 204, 21, 0.65)' : 'rgba(148, 163, 184, 0.35)';
+    ctx.lineWidth = 0.8;
+    ctx.strokeRect(barX - 1.5, barY - 1.5, barW + 3, barH + 3);
 
     if (isPig) {
       const ratio = Math.max(0, e.lifetime / Math.max(1, e.maxLifetime));

@@ -76,10 +76,10 @@ export const ThiefEvoPortrait: React.FC<Props> = ({
           ctx.ellipse(cw * 0.5, ch * 0.84, cw * 0.28, ch * 0.08, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          // Live animated evolved Thief character (exact same 52-stage renderer as Battlefield!)
+          // Live animated evolved Thief character (100% hand-painted dark-fantasy sprite!)
           const bob = Math.sin(t * 3.8) * 1.4;
-          const charBaseSize = cw * (app.hasDharmaWheel ? 0.66 : curLv >= 4 ? 0.7 : 0.78);
-          const centerY = ch * (app.hasHeadHalo || curLv >= 3 ? 0.62 : 0.58) + bob;
+          const charBaseSize = cw * (curLv >= 4 ? 0.78 : 0.84);
+          const centerY = ch * 0.56 + bob;
 
           drawEvolvedThief({
             ctx,
