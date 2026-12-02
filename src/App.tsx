@@ -3,6 +3,7 @@ import { WORLD_HEIGHT, WORLD_WIDTH } from './core/constants';
 import { GameEngine } from './core/engine';
 import { formatExactCost } from './core/format';
 import { getEvoCost, getGodhoodCost } from './core/formulas';
+import { getHeroDef } from './core/heroCatalog';
 import { getSavedPlayerName, leaderboardService } from './core/leaderboardService';
 import { computeDockBadges } from './core/notifications';
 import type { BottomTab } from './core/types';
@@ -15,6 +16,7 @@ import { DefensePanel } from './ui/DefensePanel';
 import { EquipmentPanel } from './ui/EquipmentPanel';
 import { GameIcon } from './ui/GameIcon';
 import { GuideModal } from './ui/GuideModal';
+import { HeroSelectModal } from './ui/HeroSelectModal';
 import { HiddenStatsModal } from './ui/HiddenStatsModal';
 import { LeaderboardModal } from './ui/LeaderboardModal';
 import { MilestoneBar } from './ui/MilestoneBar';
@@ -284,6 +286,7 @@ export const App: React.FC = () => {
   };
 
   const { state } = engine;
+  const activeHero = getHeroDef(state.heroId);
 
   // Automatically persist finalized Infinite Abyss runs (Cash-Out or Defeat) to SQLite Leaderboard!
   useEffect(() => {
@@ -413,18 +416,20 @@ export const App: React.FC = () => {
                     ? 'hotbar-ready'
                     : ''
                 }`}
-                onClick={() => engine.castStomp()}
-                title="Z · 震地眩晕 (大范围眩晕5秒，防漏/控BOSS神技)"
+                onClick={() => engine.castHeroUltimate()}
+                title={`Z · ${activeHero.ultName} (${activeHero.ultCd}s) — ${activeHero.ultDesc}`}
               >
                 {isDesktopStage ? (
                   <span className="hud-desktop-only">
                     {state.thief.stompCooldown > 0
-                      ? `⚡震地 ${Math.ceil(state.thief.stompCooldown)}s`
-                      : '⚡震地(Z)'}
+                      ? `${activeHero.ultIcon}${activeHero.ultShortLabel} ${Math.ceil(state.thief.stompCooldown)}s`
+                      : `${activeHero.ultIcon}${activeHero.ultShortLabel}(Z)`}
                   </span>
                 ) : (
                   <span className="hud-mobile-only">
-                    {state.thief.stompCooldown > 0 ? `${Math.ceil(state.thief.stompCooldown)}s` : '⚡Z'}
+                    {state.thief.stompCooldown > 0
+                      ? `${Math.ceil(state.thief.stompCooldown)}s`
+                      : `${activeHero.ultIcon}Z`}
                   </span>
                 )}
               </button>
@@ -634,6 +639,7 @@ export const App: React.FC = () => {
         </div>
 
         {/* Modals: Inside .app-landscape-stage so they auto-rotate & stay constrained to 100% stage bounds */}
+        <HeroSelectModal engine={engine} />
         <RoguelikeModals engine={engine} onOpenLeaderboard={() => setLeaderboardOpen(true)} />
         {leaderboardOpen && (
           <LeaderboardModal engine={engine} onClose={() => setLeaderboardOpen(false)} />

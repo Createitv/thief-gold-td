@@ -1,5 +1,6 @@
 import { getEvoAppearance, type EvoAppearance, type EvoPalette } from '../core/evoAppearance';
-import type { SpriteKey } from '../core/types';
+import { getHeroDef, getHeroVisualSpec } from '../core/heroCatalog';
+import type { HeroId, SpriteKey } from '../core/types';
 import { getSharedSpriteAtlas, type SpriteAtlas } from './SpriteAtlas';
 
 export interface DrawThiefEvoOptions {
@@ -8,6 +9,7 @@ export interface DrawThiefEvoOptions {
   y: number;
   baseSize: number;
   evoLevel: number;
+  heroId?: HeroId;
   godhoodLevel?: number;
   equipMaskSkin?: boolean;
   facing?: 1 | -1;
@@ -20,73 +22,8 @@ export interface DrawThiefEvoOptions {
   compactPortrait?: boolean;
 }
 
-const DIRECT_TIER_SPRITES: ReadonlyArray<SpriteKey> = [
-  'thief_tier_0',
-  'thief_tier_1',
-  'thief_tier_2',
-  'thief_tier_3',
-  'thief_tier_4',
-  'thief_tier_5',
-  'thief_tier_6',
-  'thief_tier_7',
-];
-
-const HIGH_TIER_CYCLE: ReadonlyArray<SpriteKey> = [
-  'thief_tier_4',
-  'thief_tier_5',
-  'thief_tier_6',
-  'thief_tier_7',
-  'thief_tier_3',
-  'thief_evolved',
-];
-
-// Curated hue shifts for levels 8..50 so every adjacent level visibly transforms
-// while preserving rich Blizzard/Diablo dark-fantasy metal & cloth shading.
-const HIGH_HUE_SHIFTS: ReadonlyArray<number> = [
-  0, 55, 130, 205, 275, 325, 35, 110, 185, 250, 305, 80, 155, 225, 290, 20,
-];
-
-export function getThiefSpriteKeyForEvo(evoLevel: number): SpriteKey {
-  const lv = Math.max(0, Math.min(51, Math.floor(evoLevel)));
-  if (lv < DIRECT_TIER_SPRITES.length) {
-    return DIRECT_TIER_SPRITES[lv];
-  }
-  if (lv === 51) {
-    return 'thief_tier_7';
-  }
-  return HIGH_TIER_CYCLE[(lv - 8) % HIGH_TIER_CYCLE.length];
-}
-
-function getThiefVisualSpec(evoLevel: number): {
-  key: SpriteKey;
-  hueDeg: number;
-  satPct: number;
-  brightPct: number;
-} {
-  const lv = Math.max(0, Math.min(51, Math.floor(evoLevel)));
-  if (lv < DIRECT_TIER_SPRITES.length) {
-    // Levels 0..7 step directly through 8 unique hand-painted dark-fantasy sprites!
-    return {
-      key: DIRECT_TIER_SPRITES[lv],
-      hueDeg: 0,
-      satPct: 100,
-      brightPct: 100,
-    };
-  }
-  if (lv === 51) {
-    // Supreme Lv.51 God-Emperor at full radiant dark-gold splendor
-    return {
-      key: 'thief_tier_7',
-      hueDeg: 0,
-      satPct: 114,
-      brightPct: 108,
-    };
-  }
-  const key = HIGH_TIER_CYCLE[(lv - 8) % HIGH_TIER_CYCLE.length];
-  const hueDeg = HIGH_HUE_SHIFTS[(lv - 8) % HIGH_HUE_SHIFTS.length];
-  const satPct = 106 + ((lv % 3) * 4);
-  const brightPct = 102 + (lv >= 25 ? 4 : 0);
-  return { key, hueDeg, satPct, brightPct };
+export function getThiefSpriteKeyForEvo(evoLevel: number, heroId: HeroId = 'rogue'): SpriteKey {
+  return getHeroVisualSpec(heroId, evoLevel).key;
 }
 
 export function drawEvolvedThief(opts: DrawThiefEvoOptions): void {
@@ -96,6 +33,7 @@ export function drawEvolvedThief(opts: DrawThiefEvoOptions): void {
     y,
     baseSize,
     evoLevel,
+    heroId = 'rogue',
     godhoodLevel = 0,
     equipMaskSkin = false,
     facing = 1,
@@ -109,18 +47,24 @@ export function drawEvolvedThief(opts: DrawThiefEvoOptions): void {
 
   const atlas = providedAtlas ?? getSharedSpriteAtlas();
   const app = getEvoAppearance(evoLevel);
+  const heroDef = getHeroDef(heroId);
   const pal = app.palette;
-  const spec = getThiefVisualSpec(evoLevel);
+  const spec = getHeroVisualSpec(heroId, evoLevel);
 
-  // Winged high-tier sprites fill more canvas width, so scale them heroically
-  const isWingedTier =
-    spec.key === 'thief_tier_4' ||
-    spec.key === 'thief_tier_5' ||
-    spec.key === 'thief_tier_6' ||
-    spec.key === 'thief_tier_7' ||
-    spec.key === 'thief_evolved';
+  // Class-themed accent glow so non-rogue heroes keep unmistakable dark-fantasy identity
+  const classGlow =
+    heroId === 'rogue'
+      ? pal.glowColor
+      : evoLevel >= 51
+      ? '#fde047'
+      : heroDef.glowColor;
 
-  const scaleMult = compactPortrait ? (isWingedTier ? 1.14 : 1.08) : app.scale * (isWingedTier ? 1.16 : 1.04);
+  const isWingedTier = spec.isWinged;
+  const scaleMult = compactPortrait
+    ? isWingedTier
+      ? 1.15
+      : 1.08
+    : app.scale * (isWingedTier ? 1.18 : 1.05);
   const drawSize = baseSize * scaleMult;
   const u = drawSize / 92;
 
@@ -134,27 +78,33 @@ export function drawEvolvedThief(opts: DrawThiefEvoOptions): void {
   ctx.rotate(lungeTilt);
   ctx.scale(facing * squashX * breatheX, squashY * breatheY);
 
-  // 1. BACK LAYER: Cosmic Godhood Golden-Violet Halo (godhoodLevel > 0) + Radiant Arcane Halo (Lv.15+) & Back Spectral Runeblades
+  // 1. BACK LAYER: Cosmic Godhood Halo (godhoodLevel > 0) + Class Halo (Lv.15+) + Back Orbiting Class Relics
   if (godhoodLevel > 0) {
     drawGodhoodCosmicHalo(ctx, u, t, godhoodLevel, compactPortrait ? 0.72 : 1.0);
   }
-  if (app.hasDharmaWheel && !compactPortrait) {
-    drawArcaneHalo(ctx, u, t, pal, app.dharmaSpokes, 1.0);
-  } else if (app.hasDharmaWheel && compactPortrait) {
-    drawArcaneHalo(ctx, u, t, pal, app.dharmaSpokes, 0.76);
+  if (app.hasDharmaWheel) {
+    drawClassHalo(ctx, u, t, heroId, pal, app.dharmaSpokes, compactPortrait ? 0.74 : 1.0);
   }
-  const bladeCount = Math.min(10, app.orbitBlades + Math.min(4, godhoodLevel));
-  if (bladeCount > 0) {
-    drawSpectralRuneblades(ctx, u, t, pal, bladeCount, 'back', compactPortrait ? 0.72 : 1.0);
+
+  // Orbiting class relics: Gambler & Necro unlock at Lv.6+, Rogue & Berserker at Lv.8+
+  const baseOrbitCount =
+    heroId === 'gambler' || heroId === 'necromancer'
+      ? evoLevel >= 6
+        ? Math.min(8, 3 + Math.floor((evoLevel - 6) / 6))
+        : 0
+      : app.orbitBlades;
+  const relicCount = Math.min(10, baseOrbitCount + Math.min(4, godhoodLevel));
+  if (relicCount > 0) {
+    drawOrbitingClassRelics(ctx, u, t, heroId, pal, relicCount, 'back', compactPortrait ? 0.72 : 1.0);
   }
 
   // Soft painterly rim light behind character for high-tier presence
-  if (evoLevel >= 1 || equipMaskSkin) {
+  if (evoLevel >= 1 || equipMaskSkin || heroId !== 'rogue') {
     const glowR = drawSize * (evoLevel >= 4 ? 0.56 : 0.46);
-    const glowAlpha = evoLevel >= 4 ? '44' : '2e';
+    const glowAlpha = evoLevel >= 4 ? '44' : '2c';
     const backGlow = ctx.createRadialGradient(0, -4 * u, 4 * u, 0, -4 * u, glowR);
-    backGlow.addColorStop(0, `${equipMaskSkin && evoLevel === 0 ? '#fde047' : pal.glowColor}${glowAlpha}`);
-    backGlow.addColorStop(0.65, `${pal.armorPrimary}18`);
+    backGlow.addColorStop(0, `${equipMaskSkin && evoLevel === 0 ? '#fde047' : classGlow}${glowAlpha}`);
+    backGlow.addColorStop(0.65, `${heroDef.accentColor}1a`);
     backGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = backGlow;
     ctx.beginPath();
@@ -162,17 +112,21 @@ export function drawEvolvedThief(opts: DrawThiefEvoOptions): void {
     ctx.fill();
   }
 
-  // 2. CORE HAND-PAINTED DARK-FANTASY SPRITE (100% Illustrated PNG, Zero Geometric Cartoons!)
+  // 2. CORE HAND-PAINTED DARK-FANTASY SPRITE (100% Illustrated RGBA PNG, Zero Geometric Cartoons!)
   const spriteImg =
     atlas.getHueVariant(spec.key, spec.hueDeg, spec.satPct, spec.brightPct) ??
     atlas.get(spec.key)?.img ??
+    atlas.get(getHeroVisualSpec(heroId, 0).key)?.img ??
     atlas.get('thief_tier_0')?.img ??
     null;
 
-  if (spriteImg && (!(spriteImg instanceof HTMLImageElement) || (spriteImg.complete && spriteImg.naturalWidth > 0))) {
+  if (
+    spriteImg &&
+    (!(spriteImg instanceof HTMLImageElement) || (spriteImg.complete && spriteImg.naturalWidth > 0))
+  ) {
     ctx.save();
     if (evoLevel >= 2 || equipMaskSkin) {
-      ctx.shadowColor = equipMaskSkin && evoLevel === 0 ? '#facc15' : pal.glowColor;
+      ctx.shadowColor = equipMaskSkin && evoLevel === 0 ? '#facc15' : classGlow;
       ctx.shadowBlur = Math.min(16, (4 + Math.min(10, evoLevel * 0.45)) * u);
     }
     ctx.drawImage(spriteImg, -drawSize * 0.5, -drawSize * 0.54, drawSize, drawSize);
@@ -184,8 +138,8 @@ export function drawEvolvedThief(opts: DrawThiefEvoOptions): void {
     const slashAlpha = Math.sin(attackProgress * Math.PI) * 0.72;
     ctx.save();
     ctx.globalAlpha = slashAlpha;
-    ctx.strokeStyle = pal.weaponCore;
-    ctx.shadowColor = pal.glowColor;
+    ctx.strokeStyle = heroId === 'rogue' ? pal.weaponCore : heroDef.accentColor;
+    ctx.shadowColor = classGlow;
     ctx.shadowBlur = 10 * u;
     ctx.lineWidth = 2.4 * u;
     ctx.beginPath();
@@ -194,19 +148,19 @@ export function drawEvolvedThief(opts: DrawThiefEvoOptions): void {
     ctx.restore();
   }
 
-  // 3. FRONT LAYER: Front Spectral Runeblades (Lv.8+ & Godhood) & Delicate Floating Rune Motes (Lv.4+)
-  if (bladeCount > 0) {
-    drawSpectralRuneblades(ctx, u, t, pal, bladeCount, 'front', compactPortrait ? 0.72 : 1.0);
+  // 3. FRONT LAYER: Front Orbiting Class Relics & Delicate Floating Rune Motes (Lv.4+)
+  if (relicCount > 0) {
+    drawOrbitingClassRelics(ctx, u, t, heroId, pal, relicCount, 'front', compactPortrait ? 0.72 : 1.0);
   }
   if (evoLevel >= 4 && !compactPortrait) {
-    drawArcaneMotes(ctx, u, t, app);
+    drawArcaneMotes(ctx, u, t, app, heroId);
   }
 
   ctx.restore();
 }
 
 /**
- * Cosmic Golden-Violet Godhood Halo behind Thief (神格破界 Lv.1 -> ∞)
+ * Cosmic Golden-Violet Godhood Halo behind Hero (神格破界 Lv.1 -> ∞)
  */
 function drawGodhoodCosmicHalo(
   ctx: CanvasRenderingContext2D,
@@ -267,13 +221,13 @@ function drawGodhoodCosmicHalo(
 }
 
 /**
- * Delicate painterly rotating arcane sigil halo behind back (Lv.15+)
- * Matches the intricate glowing runic geometry of the reference dark-fantasy aesthetic.
+ * Class-specific rotating halo behind back (Lv.15+)
  */
-function drawArcaneHalo(
+function drawClassHalo(
   ctx: CanvasRenderingContext2D,
   u: number,
   t: number,
+  heroId: HeroId,
   pal: EvoPalette,
   spokes: number,
   spread: number
@@ -282,19 +236,36 @@ function drawArcaneHalo(
   const rInner = 34 * u * spread;
   const cy = -8 * u;
 
+  const primaryStroke =
+    heroId === 'gambler'
+      ? '#facc15cc'
+      : heroId === 'berserker'
+      ? '#fb923ccc'
+      : heroId === 'necromancer'
+      ? '#34d399cc'
+      : `${pal.trimColor}aa`;
+  const glowCol =
+    heroId === 'gambler'
+      ? '#eab308'
+      : heroId === 'berserker'
+      ? '#ef4444'
+      : heroId === 'necromancer'
+      ? '#10b981'
+      : pal.glowColor;
+
   ctx.save();
   ctx.translate(0, cy);
-  ctx.rotate(t * 0.55);
+  ctx.rotate(t * (heroId === 'gambler' ? 0.72 : 0.55));
 
-  ctx.strokeStyle = `${pal.trimColor}aa`;
-  ctx.shadowColor = pal.glowColor;
+  ctx.strokeStyle = primaryStroke;
+  ctx.shadowColor = glowCol;
   ctx.shadowBlur = 10 * u;
-  ctx.lineWidth = 1.8 * u;
+  ctx.lineWidth = 1.9 * u;
   ctx.beginPath();
   ctx.arc(0, 0, rOuter, 0, Math.PI * 2);
   ctx.stroke();
 
-  ctx.strokeStyle = `${pal.glowColor}88`;
+  ctx.strokeStyle = `${glowCol}88`;
   ctx.lineWidth = 1.2 * u;
   ctx.setLineDash([5 * u, 4 * u]);
   ctx.beginPath();
@@ -302,14 +273,23 @@ function drawArcaneHalo(
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // Delicate diamond sigil beads around outer halo
-  for (let i = 0; i < spokes; i++) {
-    const a = (i * Math.PI * 2) / spokes;
+  const count = heroId === 'gambler' ? 12 : spokes;
+  for (let i = 0; i < count; i++) {
+    const a = (i * Math.PI * 2) / count;
     const ca = Math.cos(a);
     const sa = Math.sin(a);
-    ctx.fillStyle = i % 2 === 0 ? pal.trimColor : pal.glowColor;
+    if (heroId === 'gambler') {
+      // Brass fate-wheel spokes
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.55)';
+      ctx.lineWidth = 1.0 * u;
+      ctx.beginPath();
+      ctx.moveTo(ca * rInner, sa * rInner);
+      ctx.lineTo(ca * rOuter, sa * rOuter);
+      ctx.stroke();
+    }
+    ctx.fillStyle = i % 2 === 0 ? '#fef08a' : glowCol;
     ctx.beginPath();
-    ctx.arc(ca * rOuter, sa * rOuter, 2.1 * u * spread, 0, Math.PI * 2);
+    ctx.arc(ca * rOuter, sa * rOuter, 2.2 * u * spread, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -317,12 +297,17 @@ function drawArcaneHalo(
 }
 
 /**
- * Sleek luminous orbiting spectral runeblades (Lv.8+)
+ * Class-authentic orbiting relics:
+ * - rogue: luminous spectral runeblades
+ * - gambler: orbiting glowing gold/cyan/crimson tarot cards
+ * - berserker: orbiting spinning molten war-axes
+ * - necromancer: orbiting glowing emerald-gold soul wisps
  */
-function drawSpectralRuneblades(
+function drawOrbitingClassRelics(
   ctx: CanvasRenderingContext2D,
   u: number,
   t: number,
+  heroId: HeroId,
   pal: EvoPalette,
   count: number,
   layer: 'back' | 'front',
@@ -344,24 +329,73 @@ function drawSpectralRuneblades(
 
     ctx.save();
     ctx.translate(bx, by);
-    ctx.rotate(Math.cos(a) * 0.25);
     ctx.scale(depth, depth);
-    ctx.globalAlpha = layer === 'back' ? 0.65 : 0.92;
-    ctx.shadowColor = pal.glowColor;
-    ctx.shadowBlur = 9 * u;
+    ctx.globalAlpha = layer === 'back' ? 0.65 : 0.94;
 
-    // Slender luminous spectral dagger/blade
-    ctx.fillStyle = pal.weaponCore;
-    ctx.strokeStyle = pal.trimColor;
-    ctx.lineWidth = 0.9 * u;
-    ctx.beginPath();
-    ctx.moveTo(0, -11 * u);
-    ctx.lineTo(2.4 * u, 2 * u);
-    ctx.lineTo(0, 7 * u);
-    ctx.lineTo(-2.4 * u, 2 * u);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    if (heroId === 'gambler') {
+      const cardColors = ['#facc15', '#38bdf8', '#fb7185'];
+      const col = cardColors[i % 3];
+      ctx.rotate(Math.cos(a) * 0.3);
+      ctx.shadowColor = col;
+      ctx.shadowBlur = 9 * u;
+      ctx.fillStyle = '#141124';
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.4 * u;
+      ctx.fillRect(-4.2 * u, -6.4 * u, 8.4 * u, 12.8 * u);
+      ctx.strokeRect(-4.2 * u, -6.4 * u, 8.4 * u, 12.8 * u);
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(0, 0, 1.9 * u, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (heroId === 'berserker') {
+      ctx.rotate(t * 7 + i);
+      ctx.shadowColor = '#f97316';
+      ctx.shadowBlur = 9 * u;
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(-1.2 * u, -7 * u, 2.4 * u, 14 * u);
+      ctx.fillStyle = '#fb923c';
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 0.9 * u;
+      ctx.beginPath();
+      ctx.moveTo(0, -6 * u);
+      ctx.quadraticCurveTo(7.5 * u, -2 * u, 4.5 * u, 4 * u);
+      ctx.lineTo(0, 2 * u);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (heroId === 'necromancer') {
+      const pulse = 1 + Math.sin(t * 8 + i) * 0.18;
+      ctx.shadowColor = '#10b981';
+      ctx.shadowBlur = 11 * u;
+      ctx.fillStyle = '#34d399';
+      ctx.beginPath();
+      ctx.arc(0, 0, 4.2 * u * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ecfdf5';
+      ctx.beginPath();
+      ctx.arc(0, -1 * u, 2.0 * u, 0, Math.PI * 2);
+      ctx.fill();
+      // Tiny dark-gold skull eye glints
+      ctx.fillStyle = '#064e3b';
+      ctx.fillRect(-1.6 * u, -0.5 * u, 1.0 * u, 1.2 * u);
+      ctx.fillRect(0.6 * u, -0.5 * u, 1.0 * u, 1.2 * u);
+    } else {
+      ctx.rotate(Math.cos(a) * 0.25);
+      ctx.shadowColor = pal.glowColor;
+      ctx.shadowBlur = 9 * u;
+      ctx.fillStyle = pal.weaponCore;
+      ctx.strokeStyle = pal.trimColor;
+      ctx.lineWidth = 0.9 * u;
+      ctx.beginPath();
+      ctx.moveTo(0, -11 * u);
+      ctx.lineTo(2.4 * u, 2 * u);
+      ctx.lineTo(0, 7 * u);
+      ctx.lineTo(-2.4 * u, 2 * u);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
     ctx.restore();
   }
   ctx.restore();
@@ -370,8 +404,17 @@ function drawSpectralRuneblades(
 /**
  * Subtle rising dark-fantasy embers / arcane sparks around Lv.4+ evolved forms
  */
-function drawArcaneMotes(ctx: CanvasRenderingContext2D, u: number, t: number, app: EvoAppearance) {
+function drawArcaneMotes(
+  ctx: CanvasRenderingContext2D,
+  u: number,
+  t: number,
+  app: EvoAppearance,
+  heroId: HeroId
+) {
   const pal = app.palette;
+  const heroDef = getHeroDef(heroId);
+  const c1 = heroId === 'rogue' ? pal.trimColor : heroDef.accentColor;
+  const c2 = heroId === 'rogue' ? pal.glowColor : heroDef.glowColor;
   const count = app.evoLevel >= 15 ? 6 : 4;
   ctx.save();
   for (let i = 0; i < count; i++) {
@@ -381,8 +424,8 @@ function drawArcaneMotes(ctx: CanvasRenderingContext2D, u: number, t: number, ap
     const my = (16 - phase * 58) * u;
     const alpha = Math.sin(phase * Math.PI) * 0.75;
     ctx.globalAlpha = alpha;
-    ctx.fillStyle = i % 2 === 0 ? pal.trimColor : pal.glowColor;
-    ctx.shadowColor = pal.glowColor;
+    ctx.fillStyle = i % 2 === 0 ? c1 : c2;
+    ctx.shadowColor = c2;
     ctx.shadowBlur = 6 * u;
     ctx.beginPath();
     ctx.arc(mx, my, (1.6 + (1 - phase) * 1.2) * u, 0, Math.PI * 2);

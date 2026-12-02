@@ -11,6 +11,7 @@ import {
 } from '../core/constants';
 import type { GameEngine } from '../core/engine';
 import { formatExactCost, formatNumber, formatTime } from '../core/format';
+import { getHeroDef, getHeroFormName } from '../core/heroCatalog';
 import { metaStore } from '../core/metaStore';
 import { getAbyssRankInfo } from '../core/waveCatalog';
 import { GameIcon } from './GameIcon';
@@ -249,12 +250,12 @@ export const BattlefieldOverlay: React.FC<Props> = ({
             <button
               type="button"
               className="danger-cta-btn"
-              onClick={() => engine.castStomp()}
+              onClick={() => engine.castHeroUltimate()}
               disabled={state.thief.stompCooldown > 0}
             >
               {state.thief.stompCooldown > 0
-                ? `震地 ${Math.ceil(state.thief.stompCooldown)}s`
-                : '⚡ 震地眩晕(Z)'}
+                ? `${getHeroDef(state.heroId).ultShortLabel} ${Math.ceil(state.thief.stompCooldown)}s`
+                : `${getHeroDef(state.heroId).ultIcon} ${getHeroDef(state.heroId).ultName}(Z)`}
             </button>
             <button
               type="button"
@@ -558,9 +559,10 @@ export const BattlefieldOverlay: React.FC<Props> = ({
                 累计偷金: <b style={{ color: '#fde047' }}>{formatNumber(state.thief.totalGoldStolen)}</b>
               </div>
               <div>
-                小偷形态:{' '}
+                出战英雄:{' '}
                 <b style={{ color: '#f0abfc' }}>
-                  {state.thief.evoLevel}阶{state.thief.godhoodLevel > 0 ? ` · 神格${state.thief.godhoodLevel}重` : ''}
+                  [{getHeroDef(state.heroId).shortClass}] {state.thief.evoLevel}阶·{getHeroFormName(state.heroId, state.thief.evoLevel)}
+                  {state.thief.godhoodLevel > 0 ? ` · 神格${state.thief.godhoodLevel}重` : ''}
                 </b>
               </div>
               <div>

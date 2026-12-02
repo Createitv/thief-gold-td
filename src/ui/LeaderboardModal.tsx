@@ -319,7 +319,7 @@ export const LeaderboardModal: React.FC<Props> = ({ engine, onClose }) => {
                     </span>
                   </div>
                   <div className="card-sub" style={{ color: '#e2e8f0' }}>
-                    ✨神格{row.godhood_level}重 · ★{row.equip_stars}神铸
+                    {row.hero_form ? `${row.hero_form} · ` : ''}✨神格{row.godhood_level}重 · ★{row.equip_stars}神铸
                     {row.blood_pacts > 0 ? ` · 🩸血契×${row.blood_pacts}` : ''}
                   </div>
                 </div>
@@ -348,6 +348,7 @@ export const LeaderboardModal: React.FC<Props> = ({ engine, onClose }) => {
                   <th>最高波次</th>
                   <th>神格 / 神铸</th>
                   <th>难度 / 血契</th>
+                  <th>出战英雄与形态</th>
                   <th>核心流派构筑</th>
                   <th>时间</th>
                 </tr>
@@ -402,7 +403,20 @@ export const LeaderboardModal: React.FC<Props> = ({ engine, onClose }) => {
                       </td>
                       <td
                         style={{
-                          maxWidth: 210,
+                          maxWidth: 195,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                          color: '#f0abfc',
+                          fontWeight: 800,
+                        }}
+                        title={row.hero_form}
+                      >
+                        {row.hero_form || '[暗影诡盗]'}
+                      </td>
+                      <td
+                        style={{
+                          maxWidth: 180,
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',
                           whiteSpace: 'nowrap',
@@ -410,7 +424,7 @@ export const LeaderboardModal: React.FC<Props> = ({ engine, onClose }) => {
                         }}
                         title={row.synergies || row.hero_form}
                       >
-                        {row.synergies || row.hero_form || '经典流派'}
+                        {row.synergies || '经典流派'}
                       </td>
                       <td style={{ color: '#94a3b8', whiteSpace: 'nowrap', fontSize: 'var(--fs-xs)' }}>
                         {row.created_at}

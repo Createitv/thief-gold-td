@@ -28,6 +28,7 @@ import {
   THIEF_MAX_EVO,
   THIEF_RANGE_PER_LV,
 } from './constants';
+import { getHeroDef } from './heroCatalog';
 import { getEquipStats } from './stage2Data';
 import type {
   AttackTechTier,
@@ -388,7 +389,8 @@ export function computeDerivedStats(state: GameState): DerivedStats {
   const luckyKillStats = roguelike.luckyStats.killAllStats * 8;
   const luckySecStats = roguelike.luckyStats.secAllStats * 14;
 
-  // 4. White Attack from 4-Tier Attack Techs + base + equipment + archive
+  // 4. White Attack from 4-Tier Attack Techs + base + equipment + archive (+ Hero Innate STR/Atk scaling)
+  const heroDef = getHeroDef(state.heroId);
   const rawWhiteAtk =
     THIEF_BASE_ATK +
     archiveHook.bonusBaseAtk +
@@ -400,14 +402,21 @@ export function computeDerivedStats(state: GameState): DerivedStats {
     attrTech.superAtk * 8_000 +
     attrTech.divineAtk * 16_000;
 
-  const atkPctMult = 1 + archiveHook.bonusAtkPct + roguelike.treasureAtkPctBonus;
+  const heroAtkMult = state.heroId === 'berserker' ? heroDef.innateStrMult : 1.0;
+  const atkPctMult = (1 + archiveHook.bonusAtkPct + roguelike.treasureAtkPctBonus) * heroAtkMult;
   const whiteAtk = Math.floor(rawWhiteAtk * atkPctMult);
 
-  // 5. Three Primary Stats (STR / AGI / INT) with Glory/Archive + Equipment % + Talent + Sacred
+  // 5. Three Primary Stats (STR / AGI / INT) with Glory/Archive + Equipment % + Talent + Sacred + Hero Class Innates
   const allStatMultBase = 1 + archiveHook.bonusAllStatPct + diligentAllStatPct + sacredAllStatPct;
-  const totalStr = Math.floor((thief.baseStr + eqFlatStr) * (allStatMultBase + eqStrPct));
+  const berserkerFrenzyStrMult =
+    state.heroId === 'berserker' && thief.berserkerFrenzyActive ? 1.35 : 1.0;
+  const totalStr = Math.floor(
+    (thief.baseStr + eqFlatStr) * (allStatMultBase + eqStrPct) * heroDef.innateStrMult * berserkerFrenzyStrMult
+  );
   const totalAgi = Math.floor((thief.baseAgi + eqFlatAgi) * (allStatMultBase + eqAgiPct));
-  const totalInt = Math.floor((thief.baseInt + eqFlatInt) * (allStatMultBase + eqIntPct));
+  const totalInt = Math.floor(
+    (thief.baseInt + eqFlatInt) * (allStatMultBase + eqIntPct) * heroDef.innateIntMult
+  );
 
   // 6. Active Combat Aura Effects (Single / Twin Aura via F4 Astrolabe / ☯ 四象光环合一 100% All 4!)
   const activeAura: CombatAuraId = thief.auras.active;
@@ -478,6 +487,7 @@ export function computeDerivedStats(state: GameState): DerivedStats {
 
   const attacksPerSec =
     THIEF_BASE_ASPD *
+    heroDef.innateAspdMult *
     (1 +
       attrTech.attackSpeed * 0.1 +
       berserkAspdBonus +
@@ -485,7 +495,7 @@ export function computeDerivedStats(state: GameState): DerivedStats {
       auraHasteBonusPct +
       dodgeHasteBonusPct);
   const attackRange = THIEF_BASE_RANGE + attrTech.attackRange * THIEF_RANGE_PER_LV;
-  const multishotTargets = 1 + THIEF_INNATE_MULTISHOT + attrTech.multishot;
+  const multishotTargets = 1 + THIEF_INNATE_MULTISHOT + heroDef.innateMultishot + attrTech.multishot;
 
   const baseFixedSteal =
     THIEF_BASE_STEAL + resTech.fixedGoldSteal * 50 + archiveHook.bonusFixedGoldSteal;
@@ -504,14 +514,15 @@ export function computeDerivedStats(state: GameState): DerivedStats {
   const woodBonusPct = affixWoodPct + luckyAllResPct;
   const killEfficiencyPct = resTech.killEfficiency * 0.08 + affixKillPct + luckyAllResPct;
 
-  // Crit rates: ResTech caps at 30%, Treasures/Talents/Archive/Aura can add cleanly above 30% up to 95%
+  // Crit rates: ResTech caps at 30%, Treasures/Talents/Archive/Aura/Hero can add cleanly above 30% up to 95%
   const physCritChance = Math.min(
     0.95,
     Math.min(0.3, resTech.physCrit * 0.02) +
       roguelike.treasureCritBonus +
       berserkCritBonus +
       archiveHook.bonusCritChance +
-      auraCritChanceBonus
+      auraCritChanceBonus +
+      heroDef.innateCritBonus
   );
   const magicCritChance = Math.min(
     0.95,
@@ -519,7 +530,8 @@ export function computeDerivedStats(state: GameState): DerivedStats {
       roguelike.treasureCritBonus +
       berserkCritBonus +
       archiveHook.bonusCritChance +
-      auraCritChanceBonus
+      auraCritChanceBonus +
+      heroDef.innateCritBonus
   );
 
   // Module 7 Amp Tech + Equipment + Relics + Qiefeng + Crit Aura All-Dmg + ✨ Godhood Final Dmg Multiplier!
@@ -529,7 +541,7 @@ export function computeDerivedStats(state: GameState): DerivedStats {
     (1 + qiefengBonusPct) *
     allDmgAuraMult;
   const magicDmgMult =
-    (1 + ampTech.magicDmgPct + eqMagicDmgPct + archiveHook.bonusElemDmgPct) *
+    (1 + ampTech.magicDmgPct + eqMagicDmgPct + archiveHook.bonusElemDmgPct + heroDef.innateMagicDmgBonus) *
     (1 + qiefengBonusPct) *
     allDmgAuraMult;
   const physCritMult = 2.0 + ampTech.physCritDmgPct + eqPhysCritDmgPct + sacredCritDmg;

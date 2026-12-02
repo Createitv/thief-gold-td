@@ -1,5 +1,8 @@
 export type GamePhase = 'countdown' | 'playing' | 'plaza' | 'victory' | 'defeat';
 
+export type HeroId = 'rogue' | 'gambler' | 'berserker' | 'necromancer';
+export type TarotSuit = 'gold' | 'blue' | 'red';
+
 export type BottomTab =
   | 'thief'
   | 'equip'
@@ -62,6 +65,26 @@ export type SpriteKey =
   | 'thief_tier_5'
   | 'thief_tier_6'
   | 'thief_tier_7'
+  | 'gambler_tier_0'
+  | 'gambler_tier_1'
+  | 'gambler_tier_2'
+  | 'gambler_tier_3'
+  | 'gambler_tier_4'
+  | 'gambler_tier_5'
+  | 'berserker_tier_0'
+  | 'berserker_tier_1'
+  | 'berserker_tier_2'
+  | 'berserker_tier_3'
+  | 'berserker_tier_4'
+  | 'berserker_tier_5'
+  | 'necro_tier_0'
+  | 'necro_tier_1'
+  | 'necro_tier_2'
+  | 'necro_tier_3'
+  | 'necro_tier_4'
+  | 'necro_tier_5'
+  | 'summon_gold_skeleton'
+  | 'vfx_bone_dragon'
   | 'mon_slime'
   | 'mon_goblin'
   | 'mon_treant'
@@ -142,6 +165,14 @@ export interface ThiefState {
   auras: CombatAuraState;
   totalGoldStolen: number;
   totalHits: number;
+  // 4-Hero Class Passive & Ultimate Runtime State
+  gamblerHand: TarotSuit[];
+  gamblerJackpots: number;
+  necroKillCounter: number;
+  necroBossTimer: number;
+  activeSkeletonCount: number;
+  berserkerFrenzyActive: boolean;
+  ultimateHiddenTimer: number;
 }
 
 export interface Enemy {
@@ -214,11 +245,26 @@ export interface Enemy {
   abyssRankTier: 0 | 1 | 2 | 3 | 4; // 0=normal, 1=深渊I阶, 2=魔化II阶, 3=混沌III阶, 4=终焉不朽
   abyssEnraged: boolean; // 35s Doom Enrage: 3x speed, Unstoppable, 32 lethal gate dmg
   isDoomReaper: boolean; // W65+ ☠️ 终焉裁决死神 (guaranteed endgame terminator!)
+  // 4-Hero Debuffs & Status Marks
+  bleedTimer: number; // Rogue Mother Coin armor-ignoring bleed
+  bleedDps: number;
+  gamblerVulnTimer: number; // Gambler Spade Matrix +60% damage taken
+  berserkerShredTimer: number; // Berserker Lava Axe 20% armor shred
+  bountyMarkTimer: number; // Berserker Golden Guillotine 3x Wood & Gold bounty
+  soulCurseTimer: number; // Necromancer 贪婪魂咒 duration (6s)
+  soulCurseStacks: number; // 1..3 stacks
+  soulCurseTickTimer: number; // 1.0s periodic DoT + gold/wood tax tick
 }
 
 export type ProjectileKind =
   | 'coin'
   | 'ricochet_coin'
+  | 'mother_coin'
+  | 'tarot_gold'
+  | 'tarot_blue'
+  | 'tarot_red'
+  | 'lava_axe'
+  | 'soul_orb'
   | 'flying_sword'
   | 'dagger'
   | 'agi_wave'
@@ -344,6 +390,86 @@ export interface LightPillarVfx {
   kind: 'meteor' | 'saint';
   life: number;
   maxLife: number;
+}
+
+export interface GoldenSkeletonSummon {
+  id: number;
+  active: boolean;
+  x: number;
+  y: number;
+  progress: number;
+  life: number;
+  maxLife: number;
+  attackCooldown: number;
+  attackAnimTimer: number;
+  facing: 1 | -1;
+}
+
+export interface GamblerWheelVfx {
+  active: boolean;
+  x: number;
+  y: number;
+  label: string;
+  mult: number;
+  isJackpot: boolean;
+  life: number;
+  maxLife: number;
+}
+
+export interface RogueShadowArrayVfx {
+  active: boolean;
+  x: number;
+  y: number;
+  radius: number;
+  life: number;
+  maxLife: number;
+  slashTimer: number;
+  burstDone: boolean;
+}
+
+export interface GamblerSpadeMatrixVfx {
+  active: boolean;
+  x: number;
+  y: number;
+  radius: number;
+  life: number;
+  maxLife: number;
+  tickTimer: number;
+  swordDropped: boolean;
+  swordLife: number;
+}
+
+export interface BerserkerGuillotineVfx {
+  active: boolean;
+  x: number;
+  y: number;
+  radius: number;
+  life: number;
+  impactTime: number;
+  impacted: boolean;
+  craterLife: number;
+  maxCraterLife: number;
+}
+
+export interface BerserkerCleaveVfx {
+  active: boolean;
+  x: number;
+  y: number;
+  angle: number;
+  radius: number;
+  life: number;
+  maxLife: number;
+}
+
+export interface NecroBoneDragonVfx {
+  active: boolean;
+  progress: number;
+  x: number;
+  y: number;
+  angle: number;
+  life: number;
+  maxLife: number;
+  hitIds: number[];
 }
 
 export interface GoldMineState {
@@ -804,6 +930,8 @@ export interface ActivePigSummary {
 
 export interface GameState {
   phase: GamePhase;
+  heroId: HeroId;
+  heroSelected: boolean;
   mode: GameMode;
   difficulty: number; // N1 .. N41
   tierMult: TierMultiplier; // T1 .. T4

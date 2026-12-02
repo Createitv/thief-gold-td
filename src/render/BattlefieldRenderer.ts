@@ -11,10 +11,11 @@ import {
 import type { GameEngine } from '../core/engine';
 import { getEvoAppearance } from '../core/evoAppearance';
 import { getVisualRangeRadius } from '../core/formulas';
+import { getHeroDef, getHeroFormName } from '../core/heroCatalog';
 import { EQUIP_TIERS } from '../core/stage2Data';
 import type { Enemy, SpriteKey } from '../core/types';
 import { drawDistinctMonster } from './drawDistinctMonster';
-import { drawEvolvedThief } from './drawThiefEvolution';
+import { drawEvolvedThief, getThiefSpriteKeyForEvo } from './drawThiefEvolution';
 import { getSharedSpriteAtlas, type SpriteAtlas } from './SpriteAtlas';
 
 export class BattlefieldRenderer {
@@ -427,8 +428,9 @@ export class BattlefieldRenderer {
       ctx.drawImage(this.terrainCache, 0, 0);
     }
 
-    // 2. Animated Frost Auras & Thief Range Ring (ground decals) + Boss Red-Circle Slam Telegraph + Void Blackholes + Gate Aegis + Live 6x4 Yellow-Brick Items
+    // 2. Animated Frost Auras & Thief Range Ring (ground decals) + Hero Ultimate Ground Seals + Boss Red-Circle Slam Telegraph + Void Blackholes + Gate Aegis + Live 6x4 Yellow-Brick Items
     this.drawGroundAuras(ctx, engine);
+    this.drawHeroUltimateGroundLayer(ctx, engine);
     this.drawVoidBlackholes(ctx, engine);
     this.drawGateAegisMarker(ctx, engine);
     this.drawBossSlamTelegraph(ctx, engine);
@@ -472,11 +474,15 @@ export class BattlefieldRenderer {
       this.drawThief(ctx, engine);
     }
 
-    // 6. Slash Arcs, Shockwaves, TianShu Lightning Chains, Meteor/Saint Pillars & Sanctuary Star-Destroyer Laser
+    // 5.5. Necromancer Golden Skeleton Knight Summon Legion (Hand-painted RGBA PNG!)
+    this.drawGoldenSkeletons(ctx, engine);
+
+    // 6. Slash Arcs, Shockwaves, TianShu Lightning Chains, Meteor/Saint Pillars, Hero Ultimate Showstoppers & Sanctuary Laser
     this.drawSlashArcs(ctx, engine);
     this.drawShockwaves(ctx, engine);
     this.drawLightningChains(ctx, engine);
     this.drawLightPillars(ctx, engine);
+    this.drawHeroUltimateForegroundLayer(ctx, engine);
     this.drawSanctuaryLaser(ctx, engine);
 
     // 7. Projectiles & Energy Waves
@@ -1023,10 +1029,13 @@ export class BattlefieldRenderer {
   }
 
   private drawThief(ctx: CanvasRenderingContext2D, engine: GameEngine) {
-    const { thief, archiveHook } = engine.state;
+    const { thief, archiveHook, heroId } = engine.state;
     const { derived } = engine;
     const appearance = getEvoAppearance(thief.evoLevel);
+    const heroDef = getHeroDef(heroId);
+    const heroFormName = getHeroFormName(heroId, thief.evoLevel);
     const pal = appearance.palette;
+    const displayGlow = heroId === 'rogue' ? pal.glowColor : heroDef.glowColor;
 
     ctx.save();
     // 1. ALWAYS-VISIBLE IN-RUN COMBAT AURA (Single, Twin, or ☯ 四象合一神域!)
@@ -1134,6 +1143,7 @@ export class BattlefieldRenderer {
         y: cloneY,
         baseSize: 80,
         evoLevel: thief.evoLevel,
+        heroId,
         godhoodLevel: Math.min(2, thief.godhoodLevel),
         equipMaskSkin: archiveHook.activeMaskSkin,
         facing: thief.facing,
@@ -1155,24 +1165,40 @@ export class BattlefieldRenderer {
       ctx.restore();
     }
 
-    drawEvolvedThief({
-      ctx,
-      x: thief.x,
-      y: thief.y - 6 + idleBob,
-      baseSize: 94,
-      evoLevel: thief.evoLevel,
-      godhoodLevel: thief.godhoodLevel,
-      equipMaskSkin: archiveHook.activeMaskSkin,
-      facing: thief.facing,
-      animClock: this.animClock,
-      attackProgress,
-      squashX: sx,
-      squashY: sy,
-      atlas: this.atlas,
-      compactPortrait: false,
-    });
+    // Berserker Passive 【裂地悬赏令】: crimson battle-fire aura while Boss/Elite is active!
+    if (heroId === 'berserker' && thief.berserkerFrenzyActive) {
+      const fPulse = 44 + Math.sin(this.animClock * 12) * 5;
+      const fg = ctx.createRadialGradient(thief.x, thief.y - 4, 8, thief.x, thief.y - 4, fPulse);
+      fg.addColorStop(0, 'rgba(251, 146, 60, 0.42)');
+      fg.addColorStop(0.55, 'rgba(239, 68, 68, 0.28)');
+      fg.addColorStop(1, 'rgba(239, 68, 68, 0)');
+      ctx.fillStyle = fg;
+      ctx.beginPath();
+      ctx.arc(thief.x, thief.y - 4, fPulse, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
-    // Overhead Per-Level Form Nametag ({evoLevel}阶 · {formName}) + 神格X重 badge!
+    if (thief.ultimateHiddenTimer <= 0) {
+      drawEvolvedThief({
+        ctx,
+        x: thief.x,
+        y: thief.y - 6 + idleBob,
+        baseSize: 94,
+        evoLevel: thief.evoLevel,
+        heroId,
+        godhoodLevel: thief.godhoodLevel,
+        equipMaskSkin: archiveHook.activeMaskSkin,
+        facing: thief.facing,
+        animClock: this.animClock,
+        attackProgress,
+        squashX: sx,
+        squashY: sy,
+        atlas: this.atlas,
+        compactPortrait: false,
+      });
+    }
+
+    // Overhead Per-Level Form Nametag ({evoLevel}阶 · {heroFormName}) + 神格X重 badge!
     const crownClearance =
       (appearance.scale - 1) * 40 +
       (appearance.hasDharmaWheel ? 22 : appearance.hasHeadHalo ? 13 : thief.evoLevel >= 2 ? 8 : 0);
@@ -1180,7 +1206,7 @@ export class BattlefieldRenderer {
     if (thief.evoLevel >= 4) {
       const flick = Math.sin(this.animClock * 11) * 3;
       const fg = ctx.createRadialGradient(thief.x, bannerY, 4, thief.x, bannerY, 38 + flick);
-      fg.addColorStop(0, `${pal.glowColor}66`);
+      fg.addColorStop(0, `${displayGlow}66`);
       fg.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = fg;
       ctx.beginPath();
@@ -1190,20 +1216,87 @@ export class BattlefieldRenderer {
 
     const titleText =
       thief.godhoodLevel > 0
-        ? `✨神格${thief.godhoodLevel}重 · ${appearance.formName}`
-        : `${thief.evoLevel}阶 · ${appearance.formName}`;
+        ? `✨神格${thief.godhoodLevel}重 · ${heroFormName}`
+        : `${thief.evoLevel}阶 · ${heroFormName}`;
     ctx.font = 'bold 12px sans-serif';
     const tw = ctx.measureText(titleText).width + 18;
     ctx.fillStyle = 'rgba(10, 9, 18, 0.88)';
-    ctx.strokeStyle = pal.glowColor;
+    ctx.strokeStyle = displayGlow;
     ctx.lineWidth = 1.6;
     this.roundRect(ctx, thief.x - tw / 2, bannerY - 12, tw, 21, 10.5);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = pal.nameColor;
+    ctx.fillStyle = heroId === 'rogue' ? pal.nameColor : '#fef08a';
     ctx.textAlign = 'center';
     ctx.fillText(titleText, thief.x, bannerY + 2.5);
+
+    // Gambler Passive: 5 Glowing Floating Mini Tarot Cards above Caster's head + Rotating Brass Fate Wheel VFX!
+    if (heroId === 'gambler') {
+      const handY = bannerY - 22;
+      for (let slot = 0; slot < 5; slot++) {
+        const cx = thief.x + (slot - 2) * 14;
+        const suit = thief.gamblerHand[slot];
+        ctx.save();
+        ctx.translate(cx, handY + Math.sin(this.animClock * 5 + slot) * 1.5);
+        if (suit) {
+          const col = suit === 'gold' ? '#facc15' : suit === 'blue' ? '#38bdf8' : '#fb7185';
+          ctx.fillStyle = '#141126';
+          ctx.strokeStyle = col;
+          ctx.shadowColor = col;
+          ctx.shadowBlur = 7;
+          ctx.lineWidth = 1.4;
+          ctx.fillRect(-4.5, -6.5, 9, 13);
+          ctx.strokeRect(-4.5, -6.5, 9, 13);
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.arc(0, 0, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = 'rgba(15, 13, 28, 0.6)';
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+          ctx.lineWidth = 1;
+          ctx.fillRect(-4.5, -6.5, 9, 13);
+          ctx.strokeRect(-4.5, -6.5, 9, 13);
+        }
+        ctx.restore();
+      }
+
+      if (engine.gamblerWheelVfx.active) {
+        const wv = engine.gamblerWheelVfx;
+        const prog = wv.life / wv.maxLife;
+        const alpha = prog < 0.15 ? prog / 0.15 : prog > 0.8 ? (1 - prog) / 0.2 : 1;
+        ctx.save();
+        ctx.translate(thief.x, handY - 24);
+        ctx.globalAlpha = alpha;
+        ctx.save();
+        ctx.rotate(this.animClock * (wv.isJackpot ? 14 : 9) * (1 - prog * 0.65));
+        const wr = wv.isJackpot ? 30 : 22;
+        ctx.strokeStyle = wv.isJackpot ? '#fef08a' : '#facc15';
+        ctx.shadowColor = wv.isJackpot ? '#f59e0b' : '#38bdf8';
+        ctx.shadowBlur = 14;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, wr, 0, Math.PI * 2);
+        ctx.stroke();
+        for (let k = 0; k < 8; k++) {
+          const a = (k * Math.PI) / 4;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(Math.cos(a) * wr, Math.sin(a) * wr);
+          ctx.stroke();
+        }
+        ctx.restore();
+        ctx.fillStyle = wv.isJackpot ? '#fef08a' : '#7dd3fc';
+        ctx.strokeStyle = '#09080f';
+        ctx.lineWidth = 3;
+        ctx.font = `bold ${wv.isJackpot ? 13 : 11}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.strokeText(wv.label, 0, 4);
+        ctx.fillText(wv.label, 0, 4);
+        ctx.restore();
+      }
+    }
 
     // Perfect Dodge Haste Aura Glow around Thief!
     if (thief.dodgeBuffTimer > 0) {
@@ -1745,7 +1838,473 @@ export class BattlefieldRenderer {
       }
     }
 
+    // 4-Hero Class Debuff Overlays: Necro Soul Curse wisps, Berserker Bounty Skull, Gambler Spade Vuln!
+    if (e.soulCurseTimer > 0 && e.soulCurseStacks > 0) {
+      const wispCount = Math.min(3, e.soulCurseStacks);
+      for (let w = 0; w < wispCount; w++) {
+        const wa = this.animClock * 4.8 + (w * Math.PI * 2) / wispCount;
+        const wx = e.x + Math.cos(wa) * (e.radius + 7);
+        const wy = e.y - 6 + Math.sin(wa) * 8;
+        ctx.fillStyle = '#34d399';
+        ctx.shadowColor = '#10b981';
+        ctx.shadowBlur = 8;
+        ctx.beginPath();
+        ctx.arc(wx, wy, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(wx, wy, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.shadowBlur = 0;
+    }
+    if (e.bountyMarkTimer > 0 && !isPig) {
+      ctx.fillStyle = '#fdba74';
+      ctx.strokeStyle = '#7c2d12';
+      ctx.lineWidth = 2.5;
+      ctx.font = 'bold 10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.strokeText('💀悬赏×3', e.x, barY - (isBoss ? 19 : 7));
+      ctx.fillText('💀悬赏×3', e.x, barY - (isBoss ? 19 : 7));
+    } else if (e.gamblerVulnTimer > 0 && !isPig) {
+      ctx.fillStyle = '#fef08a';
+      ctx.font = 'bold 10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('♠+60%', e.x, barY - (isBoss ? 19 : 6));
+    }
+
     ctx.restore();
+  }
+
+  private drawGoldenSkeletons(ctx: CanvasRenderingContext2D, engine: GameEngine) {
+    for (let i = 0; i < engine.goldenSkeletons.length; i++) {
+      const sk = engine.goldenSkeletons[i];
+      if (!sk.active) continue;
+
+      ctx.save();
+      ctx.save();
+      ctx.translate(sk.x, sk.y + 16);
+      ctx.scale(1, 0.45);
+      ctx.rotate(this.animClock * 2.2 + sk.id);
+      ctx.strokeStyle = 'rgba(52, 211, 153, 0.78)';
+      ctx.shadowColor = '#10b981';
+      ctx.shadowBlur = 8;
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 24, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.beginPath();
+      ctx.ellipse(sk.x, sk.y + 17, 17, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const bob = Math.sin(this.animClock * 9 + sk.id) * 1.8;
+      const lunge = sk.attackAnimTimer > 0 ? Math.sin((sk.attackAnimTimer / 0.22) * Math.PI) : 0;
+      const sx = 1 + lunge * 0.18;
+      const sy = 1 - lunge * 0.1;
+      this.drawSpriteCentered(
+        ctx,
+        'summon_gold_skeleton',
+        sk.x + sk.facing * lunge * 7,
+        sk.y - 6 + bob,
+        62,
+        sk.facing,
+        sx,
+        sy,
+        'none'
+      );
+
+      const remainRatio = Math.max(0, 1 - sk.life / Math.max(1, sk.maxLife));
+      const bw = 32;
+      ctx.fillStyle = 'rgba(8, 12, 16, 0.8)';
+      ctx.fillRect(sk.x - bw / 2, sk.y - 38, bw, 4);
+      ctx.fillStyle = '#34d399';
+      ctx.fillRect(sk.x - bw / 2, sk.y - 38, bw * remainRatio, 4);
+      ctx.restore();
+    }
+  }
+
+  private drawHeroUltimateGroundLayer(ctx: CanvasRenderingContext2D, engine: GameEngine) {
+    if (engine.rogueShadowArray.active) {
+      const arr = engine.rogueShadowArray;
+      const fade = arr.life > 1.85 ? Math.max(0, 1 - (arr.life - 1.85) / 0.3) : Math.min(1, arr.life / 0.22);
+      ctx.save();
+      const vig = ctx.createRadialGradient(arr.x, arr.y, arr.radius * 0.7, arr.x, arr.y, 720);
+      vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      vig.addColorStop(1, `rgba(18, 6, 36, ${0.58 * fade})`);
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+
+      ctx.translate(arr.x, arr.y);
+      ctx.globalAlpha = fade;
+      const grad = ctx.createRadialGradient(0, 0, 14, 0, 0, arr.radius);
+      grad.addColorStop(0, 'rgba(168, 85, 247, 0.38)');
+      grad.addColorStop(0.65, 'rgba(88, 28, 135, 0.22)');
+      grad.addColorStop(1, 'rgba(15, 6, 32, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, arr.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.rotate(this.animClock * 0.75);
+      ctx.strokeStyle = '#c084fc';
+      ctx.shadowColor = '#a855f7';
+      ctx.shadowBlur = 16;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, arr.radius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2.2;
+      for (let tri = 0; tri < 2; tri++) {
+        ctx.beginPath();
+        for (let v = 0; v <= 3; v++) {
+          const a = (v * Math.PI * 2) / 3 + (tri * Math.PI) / 3;
+          const px = Math.cos(a) * arr.radius * 0.92;
+          const py = Math.sin(a) * arr.radius * 0.92;
+          if (v === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    if (engine.gamblerSpadeMatrix.active) {
+      const m = engine.gamblerSpadeMatrix;
+      const fade = m.swordDropped ? Math.max(0, 1 - m.swordLife / 0.95) : Math.min(1, m.life / 0.25);
+      ctx.save();
+      ctx.translate(m.x, m.y);
+      ctx.globalAlpha = fade;
+
+      const bg = ctx.createRadialGradient(0, 0, 18, 0, 0, m.radius);
+      bg.addColorStop(0, 'rgba(20, 14, 34, 0.68)');
+      bg.addColorStop(0.65, 'rgba(133, 77, 14, 0.32)');
+      bg.addColorStop(1, 'rgba(10, 8, 20, 0)');
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.arc(0, 0, m.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, 0, m.radius * 0.94, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.24)';
+      ctx.lineWidth = 1.2;
+      const step = 42;
+      for (let g = -m.radius; g <= m.radius; g += step) {
+        ctx.beginPath();
+        ctx.moveTo(g, -m.radius);
+        ctx.lineTo(g, m.radius);
+        ctx.moveTo(-m.radius, g);
+        ctx.lineTo(m.radius, g);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      ctx.strokeStyle = '#facc15';
+      ctx.shadowColor = '#eab308';
+      ctx.shadowBlur = 16;
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, m.radius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      if (!m.swordDropped) {
+        const pct = Math.min(1, m.life / m.maxLife);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, m.radius - 10, -Math.PI / 2, -Math.PI / 2 + pct * Math.PI * 2);
+        ctx.stroke();
+      }
+
+      const suits = [
+        { ch: '♠', col: '#fef08a' },
+        { ch: '♥', col: '#fb7185' },
+        { ch: '♦', col: '#38bdf8' },
+        { ch: '♣', col: '#c084fc' },
+      ];
+      for (let i = 0; i < 4; i++) {
+        const a = this.animClock * 0.8 + (i * Math.PI) / 2;
+        const hx = Math.cos(a) * (m.radius * 0.78);
+        const hy = Math.sin(a) * (m.radius * 0.78);
+        ctx.save();
+        ctx.translate(hx, hy);
+        ctx.fillStyle = 'rgba(15, 11, 28, 0.88)';
+        ctx.strokeStyle = suits[i].col;
+        ctx.lineWidth = 2;
+        this.roundRect(ctx, -16, -22, 32, 44, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = suits[i].col;
+        ctx.font = 'bold 22px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(suits[i].ch, 0, 8);
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    if (engine.berserkerGuillotine.active) {
+      const g = engine.berserkerGuillotine;
+      ctx.save();
+      ctx.translate(g.x, g.y);
+      if (!g.impacted) {
+        const p = Math.min(1, g.life / g.impactTime);
+        ctx.strokeStyle = '#fb923c';
+        ctx.shadowColor = '#ef4444';
+        ctx.shadowBlur = 16;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, g.radius * (1.15 - p * 0.15), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(-g.radius * 0.5, 0);
+        ctx.lineTo(g.radius * 0.5, 0);
+        ctx.moveTo(0, -g.radius * 0.5);
+        ctx.lineTo(0, g.radius * 0.5);
+        ctx.stroke();
+      } else {
+        const fade = g.craterLife > 4.2 ? Math.max(0, (5.0 - g.craterLife) / 0.8) : 1;
+        ctx.globalAlpha = fade;
+        const cg = ctx.createRadialGradient(0, 0, 16, 0, 0, g.radius);
+        cg.addColorStop(0, 'rgba(254, 240, 138, 0.48)');
+        cg.addColorStop(0.4, 'rgba(234, 88, 12, 0.42)');
+        cg.addColorStop(0.8, 'rgba(127, 29, 29, 0.34)');
+        cg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = cg;
+        ctx.beginPath();
+        ctx.arc(0, 0, g.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#fde047';
+        ctx.shadowColor = '#f97316';
+        ctx.shadowBlur = 14;
+        ctx.lineWidth = 2.6;
+        for (let k = 0; k < 8; k++) {
+          const a = (k * Math.PI) / 4 + 0.2;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(Math.cos(a + 0.12) * g.radius * 0.45, Math.sin(a + 0.12) * g.radius * 0.45);
+          ctx.lineTo(Math.cos(a - 0.08) * g.radius * 0.88, Math.sin(a - 0.08) * g.radius * 0.88);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = 'rgba(251, 146, 60, 0.85)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, g.radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    if (engine.berserkerCleave.active) {
+      const c = engine.berserkerCleave;
+      const p = c.life / c.maxLife;
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.globalAlpha = Math.max(0, 1 - p);
+      ctx.strokeStyle = '#fb923c';
+      ctx.shadowColor = '#ef4444';
+      ctx.shadowBlur = 16;
+      ctx.lineWidth = 10 * (1 - p * 0.6);
+      ctx.beginPath();
+      ctx.arc(0, 0, c.radius * p, c.angle - 1.15, c.angle + 1.15);
+      ctx.stroke();
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 4 * (1 - p * 0.5);
+      ctx.beginPath();
+      ctx.arc(0, 0, c.radius * p * 0.92, c.angle - 0.95, c.angle + 0.95);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (engine.necroBoneDragon.active) {
+      const d = engine.necroBoneDragon;
+      const gateFade = d.life > 1.9 ? Math.max(0, (d.maxLife - d.life) / 0.5) : 1;
+      ctx.save();
+      ctx.translate(912, 586);
+      ctx.globalAlpha = gateFade;
+      ctx.rotate(-this.animClock * 3.8);
+      const vg = ctx.createRadialGradient(0, 0, 8, 0, 0, 96);
+      vg.addColorStop(0, 'rgba(167, 243, 208, 0.9)');
+      vg.addColorStop(0.5, 'rgba(16, 185, 129, 0.58)');
+      vg.addColorStop(1, 'rgba(6, 78, 59, 0)');
+      ctx.fillStyle = vg;
+      ctx.beginPath();
+      ctx.arc(0, 0, 96, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#6ee7b7';
+      ctx.shadowColor = '#10b981';
+      ctx.shadowBlur = 18;
+      ctx.lineWidth = 3;
+      ctx.setLineDash([14, 8]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 74, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+  }
+
+  private drawHeroUltimateForegroundLayer(ctx: CanvasRenderingContext2D, engine: GameEngine) {
+    if (engine.rogueShadowArray.active) {
+      const arr = engine.rogueShadowArray;
+      const spriteKey = getThiefSpriteKeyForEvo(engine.state.thief.evoLevel, 'rogue');
+      if (arr.life < 1.82) {
+        ctx.save();
+        for (let k = 0; k < 6; k++) {
+          const baseA = (k * Math.PI) / 3 + this.animClock * 2.8;
+          const dashPhase = Math.sin(this.animClock * 15 + k * 1.4);
+          const dist = arr.radius * (0.35 + Math.abs(dashPhase) * 0.55);
+          const cx = arr.x + Math.cos(baseA) * dist;
+          const cy = arr.y + Math.sin(baseA) * dist;
+          const facing: 1 | -1 = Math.cos(baseA) >= 0 ? -1 : 1;
+
+          ctx.save();
+          ctx.globalAlpha = 0.55;
+          ctx.strokeStyle = k % 2 === 0 ? '#c084fc' : '#facc15';
+          ctx.shadowColor = '#a855f7';
+          ctx.shadowBlur = 12;
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(arr.x - Math.cos(baseA) * dist * 0.5, arr.y - Math.sin(baseA) * dist * 0.5);
+          ctx.stroke();
+          ctx.restore();
+
+          ctx.save();
+          ctx.globalAlpha = 0.72;
+          this.drawSpriteCentered(ctx, spriteKey, cx, cy, 78, facing, 1.08, 0.94, 'none');
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+    }
+
+    if (engine.gamblerSpadeMatrix.active && engine.gamblerSpadeMatrix.swordDropped) {
+      const m = engine.gamblerSpadeMatrix;
+      const p = Math.min(1, m.swordLife / 0.2);
+      const fade = m.swordLife > 0.55 ? Math.max(0, 1 - (m.swordLife - 0.55) / 0.4) : 1;
+      const dropY = m.y - (1 - p) * 280;
+      ctx.save();
+      ctx.translate(m.x, dropY);
+      ctx.globalAlpha = fade;
+      ctx.shadowColor = '#facc15';
+      ctx.shadowBlur = 24;
+
+      const bGrad = ctx.createLinearGradient(-22, -160, 22, 10);
+      bGrad.addColorStop(0, '#1e1b4b');
+      bGrad.addColorStop(0.5, '#facc15');
+      bGrad.addColorStop(1, '#fef9c3');
+      ctx.fillStyle = bGrad;
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(0, 18);
+      ctx.lineTo(22, -26);
+      ctx.lineTo(16, -155);
+      ctx.lineTo(-16, -155);
+      ctx.lineTo(-22, -26);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#eab308';
+      ctx.fillRect(-52, -165, 104, 14);
+      ctx.fillStyle = '#0f0c1d';
+      ctx.font = 'bold 28px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('♠', 0, -68);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(-7, -210, 14, 46);
+      ctx.beginPath();
+      ctx.arc(0, -216, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    if (
+      engine.berserkerGuillotine.active &&
+      (!engine.berserkerGuillotine.impacted || engine.berserkerGuillotine.craterLife < 0.45)
+    ) {
+      const g = engine.berserkerGuillotine;
+      const fallP = g.impacted ? 1 : Math.min(1, g.life / g.impactTime);
+      const fade = g.impacted ? Math.max(0, 1 - g.craterLife / 0.45) : 1;
+      const dropY = g.y - (1 - fallP * fallP) * 320;
+      ctx.save();
+      ctx.translate(g.x, dropY);
+      ctx.globalAlpha = fade;
+      ctx.shadowColor = '#ef4444';
+      ctx.shadowBlur = 26;
+      ctx.fillStyle = '#451a03';
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2;
+      ctx.fillRect(-7, -180, 14, 190);
+      ctx.strokeRect(-7, -180, 14, 190);
+      const aGrad = ctx.createRadialGradient(0, -36, 10, 0, -36, 78);
+      aGrad.addColorStop(0, '#fef08a');
+      aGrad.addColorStop(0.5, '#f97316');
+      aGrad.addColorStop(1, '#991b1b');
+      ctx.fillStyle = aGrad;
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 3;
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(s * 7, -64);
+        ctx.quadraticCurveTo(s * 84, -92, s * 78, -28);
+        ctx.quadraticCurveTo(s * 84, 24, s * 7, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    if (engine.necroBoneDragon.active) {
+      const d = engine.necroBoneDragon;
+      const entry = this.atlas.get('vfx_bone_dragon');
+      ctx.save();
+
+      const tailDx = -Math.cos(d.angle);
+      const tailDy = -Math.sin(d.angle);
+      for (let w = 0; w < 10; w++) {
+        const dist = 36 + w * 22;
+        const sway = Math.sin(this.animClock * 12 + w * 0.9) * (16 + w * 2.5);
+        const perpX = -tailDy * sway;
+        const perpY = tailDx * sway;
+        const wx = d.x + tailDx * dist + perpX;
+        const wy = d.y + tailDy * dist + perpY;
+        const wa = Math.max(0.1, 0.85 - w * 0.08);
+        ctx.globalAlpha = wa;
+        ctx.fillStyle = w % 2 === 0 ? '#34d399' : '#6ee7b7';
+        ctx.shadowColor = '#10b981';
+        ctx.shadowBlur = 14;
+        ctx.beginPath();
+        ctx.arc(wx, wy, Math.max(4, 15 - w * 1.1), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.globalAlpha = 0.96;
+      ctx.translate(d.x, d.y - 12);
+      const facing: 1 | -1 = Math.cos(d.angle) >= 0 ? 1 : -1;
+      const flapScaleY = 1 + Math.sin(this.animClock * 16) * 0.08;
+      ctx.scale(facing, flapScaleY);
+      ctx.shadowColor = '#10b981';
+      ctx.shadowBlur = 24;
+      if (entry && entry.loaded) {
+        const sz = 236;
+        ctx.drawImage(entry.img, -sz * 0.5, -sz * 0.5, sz, sz);
+      }
+      ctx.restore();
+    }
   }
 
   private drawSpriteCentered(
@@ -1931,6 +2490,141 @@ export class BattlefieldRenderer {
         ctx.fillStyle = '#92400e';
         ctx.fillRect(-2.5, -2.5, 5, 5);
         ctx.restore();
+      } else if (p.kind === 'mother_coin') {
+        // Hero ① Rogue Passive 【诡盗母钱轮】: 44px Serrated Spinning Purple-Gold Gear Mother Coin!
+        const rot = this.animClock * 20 + p.spinPhase;
+        ctx.rotate(rot);
+        ctx.shadowColor = '#c084fc';
+        ctx.shadowBlur = 18;
+        const outerR = 22;
+        const innerR = 16;
+        const teeth = 12;
+        const g = ctx.createRadialGradient(-4, -4, 2, 0, 0, outerR);
+        g.addColorStop(0, '#fef9c3');
+        g.addColorStop(0.55, '#facc15');
+        g.addColorStop(0.85, '#c084fc');
+        g.addColorStop(1, '#6b21a8');
+        ctx.fillStyle = g;
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        for (let t = 0; t < teeth * 2; t++) {
+          const a = (t * Math.PI) / teeth;
+          const r = t % 2 === 0 ? outerR : innerR;
+          if (t === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#2e1065';
+        ctx.fillRect(-5.5, -5.5, 11, 11);
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(-5.5, -5.5, 11, 11);
+      } else if (p.kind === 'tarot_gold' || p.kind === 'tarot_blue' || p.kind === 'tarot_red') {
+        // Hero ② Gambler Basic: Spinning Glowing Tri-Color Tarot Cards + Arcane Ribbon Trail!
+        const cardCol =
+          p.kind === 'tarot_gold' ? '#facc15' : p.kind === 'tarot_blue' ? '#38bdf8' : '#fb7185';
+        const trailLen = 38;
+        const tGrad = ctx.createLinearGradient(-trailLen, 0, 0, 0);
+        tGrad.addColorStop(0, 'rgba(0,0,0,0)');
+        tGrad.addColorStop(0.6, `${cardCol}66`);
+        tGrad.addColorStop(1, `${cardCol}ee`);
+        ctx.fillStyle = tGrad;
+        ctx.beginPath();
+        ctx.moveTo(0, -6);
+        ctx.lineTo(-trailLen, -1);
+        ctx.lineTo(-trailLen, 1);
+        ctx.lineTo(0, 6);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.save();
+        ctx.rotate(this.animClock * 16 + p.spinPhase);
+        ctx.shadowColor = cardCol;
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = '#141126';
+        ctx.strokeStyle = cardCol;
+        ctx.lineWidth = 2.0;
+        ctx.fillRect(-6.5, -9.5, 13, 19);
+        ctx.strokeRect(-6.5, -9.5, 13, 19);
+        ctx.fillStyle = cardCol;
+        ctx.font = 'bold 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(p.kind === 'tarot_gold' ? '★' : p.kind === 'tarot_blue' ? '♠' : '♦', 0, 3.5);
+        ctx.restore();
+      } else if (p.kind === 'lava_axe') {
+        // Hero ③ Berserker Basic: Spinning Molten-Lava Chained Battleaxe + Fiery Trail!
+        const trailLen = 42;
+        const tGrad = ctx.createLinearGradient(-trailLen, 0, 0, 0);
+        tGrad.addColorStop(0, 'rgba(239, 68, 68, 0)');
+        tGrad.addColorStop(0.55, 'rgba(249, 115, 22, 0.55)');
+        tGrad.addColorStop(1, 'rgba(254, 240, 138, 0.92)');
+        ctx.fillStyle = tGrad;
+        ctx.beginPath();
+        ctx.moveTo(0, -7);
+        ctx.lineTo(-trailLen, -1.5);
+        ctx.lineTo(-trailLen, 1.5);
+        ctx.lineTo(0, 7);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.save();
+        ctx.rotate(this.animClock * 20 + p.spinPhase);
+        ctx.shadowColor = '#f97316';
+        ctx.shadowBlur = 14;
+        ctx.fillStyle = '#44403c';
+        ctx.fillRect(-2.2, -13, 4.4, 26);
+        const bladeGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, 16);
+        bladeGrad.addColorStop(0, '#fef08a');
+        bladeGrad.addColorStop(0.5, '#f97316');
+        bladeGrad.addColorStop(1, '#991b1b');
+        ctx.fillStyle = bladeGrad;
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 1.4;
+        for (const side of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(side * 2, -5);
+          ctx.quadraticCurveTo(side * 16, -12, side * 14, 0);
+          ctx.quadraticCurveTo(side * 16, 12, side * 2, 5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else if (p.kind === 'soul_orb') {
+        // Hero ④ Necromancer Basic: Emerald-Gold Soul-Fire Skull Orb + Ghostly Wisp Trail!
+        const trailLen = 38;
+        const tGrad = ctx.createLinearGradient(-trailLen, 0, 6, 0);
+        tGrad.addColorStop(0, 'rgba(16, 185, 129, 0)');
+        tGrad.addColorStop(0.55, 'rgba(16, 185, 129, 0.52)');
+        tGrad.addColorStop(1, 'rgba(167, 243, 208, 0.95)');
+        ctx.fillStyle = tGrad;
+        ctx.beginPath();
+        ctx.moveTo(6, 0);
+        ctx.lineTo(-trailLen, -6);
+        ctx.lineTo(-trailLen * 0.72, 0);
+        ctx.lineTo(-trailLen, 6);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.shadowColor = '#10b981';
+        ctx.shadowBlur = 14;
+        const og = ctx.createRadialGradient(-2, -2, 1, 0, 0, 9.5);
+        og.addColorStop(0, '#fef9c3');
+        og.addColorStop(0.45, '#34d399');
+        og.addColorStop(1, '#065f46');
+        ctx.fillStyle = og;
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, 8.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#022c22';
+        ctx.fillRect(1, -3.2, 2.6, 2.2);
+        ctx.fillRect(1, 1.0, 2.6, 2.2);
       } else if (p.kind === 'coin' || p.kind === 'dagger') {
         // Thrown Spinning Gleaming Square-Hole Gold Coin (方孔金币) + Golden Comet Ribbon Trail!
         const trailLen = 34;

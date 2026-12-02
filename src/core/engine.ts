@@ -50,9 +50,6 @@ import {
   SPAWN_MOMENTUM_WARD_PROGRESS,
   THIEF_BLINK_PAUSE,
   THIEF_MAX_EVO,
-  THIEF_STOMP_CD,
-  THIEF_STOMP_RADIUS,
-  THIEF_STOMP_STUN,
   TOTAL_WAVES,
   TOWER_CONFIG,
   TOWER_FROST_AURA_COST,
@@ -66,6 +63,7 @@ import {
   WAVE_DURATION,
 } from './constants';
 import { getEvoAppearance } from './evoAppearance';
+import { getHeroDef, getHeroFormName } from './heroCatalog';
 import { formatNumber } from './format';
 import {
   computeDerivedStats,
@@ -126,6 +124,8 @@ import type {
   Afterimage,
   AmpTechKey,
   AttackTechTier,
+  BerserkerCleaveVfx,
+  BerserkerGuillotineVfx,
   BossPerkId,
   BulkBuyMode,
   ChallengeKey,
@@ -137,23 +137,30 @@ import type {
   EquipmentInstance,
   FloatingText,
   FlyingCoin,
+  GamblerSpadeMatrixVfx,
+  GamblerWheelVfx,
   GameMode,
   GameSpeed,
   GameState,
+  GoldenSkeletonSummon,
   GrowthStatKey,
+  HeroId,
   LightPillarVfx,
   LightningChainVfx,
   LuckyStatKey,
   MonsterSpecies,
+  NecroBoneDragonVfx,
   Particle,
   PhantomBeastId,
   Projectile,
   ResTechKey,
+  RogueShadowArrayVfx,
   RolledAffix,
   Shockwave,
   SlashArc,
   SpriteKey,
   TalentId,
+  TarotSuit,
   TianShuSkillId,
   TierMultiplier,
   TowerSpec,
@@ -221,6 +228,8 @@ export interface RunConfig {
   difficulty: number;
   tierMult: TierMultiplier;
   activeTrials: TrialId[];
+  heroId?: HeroId;
+  skipHeroSelect?: boolean;
 }
 
 export class GameEngine {
@@ -238,6 +247,72 @@ export class GameEngine {
   public readonly particles: Particle[] = [];
   public readonly lightningChains: LightningChainVfx[] = [];
   public readonly lightPillars: LightPillarVfx[] = [];
+  public readonly goldenSkeletons: GoldenSkeletonSummon[] = [];
+
+  // 4-Hero Signature Passive & Ultimate Canvas VFX State
+  public gamblerWheelVfx: GamblerWheelVfx = {
+    active: false,
+    x: 0,
+    y: 0,
+    label: '',
+    mult: 2,
+    isJackpot: false,
+    life: 0,
+    maxLife: 1.65,
+  };
+  public rogueShadowArray: RogueShadowArrayVfx = {
+    active: false,
+    x: 0,
+    y: 0,
+    radius: 220,
+    life: 0,
+    maxLife: 2.15,
+    slashTimer: 0,
+    burstDone: false,
+  };
+  public gamblerSpadeMatrix: GamblerSpadeMatrixVfx = {
+    active: false,
+    x: 0,
+    y: 0,
+    radius: 240,
+    life: 0,
+    maxLife: 5.0,
+    tickTimer: 0,
+    swordDropped: false,
+    swordLife: 0,
+  };
+  public berserkerGuillotine: BerserkerGuillotineVfx = {
+    active: false,
+    x: 0,
+    y: 0,
+    radius: 210,
+    life: 0,
+    impactTime: 0.4,
+    impacted: false,
+    craterLife: 0,
+    maxCraterLife: 5.0,
+  };
+  public berserkerCleave: BerserkerCleaveVfx = {
+    active: false,
+    x: 0,
+    y: 0,
+    angle: 0,
+    radius: 215,
+    life: 0,
+    maxLife: 0.55,
+  };
+  public necroBoneDragon: NecroBoneDragonVfx = {
+    active: false,
+    progress: 1.0,
+    x: 912,
+    y: 586,
+    angle: Math.PI,
+    life: 0,
+    maxLife: 2.4,
+    hitIds: [],
+  };
+
+  private nextSkeletonId = 1;
 
   private nextEnemyId = 1;
   private nextAffixId = 1;
@@ -328,6 +403,14 @@ export class GameEngine {
         abyssRankTier: 0,
         abyssEnraged: false,
         isDoomReaper: false,
+        bleedTimer: 0,
+        bleedDps: 0,
+        gamblerVulnTimer: 0,
+        berserkerShredTimer: 0,
+        bountyMarkTimer: 0,
+        soulCurseTimer: 0,
+        soulCurseStacks: 0,
+        soulCurseTickTimer: 1.0,
       });
     }
     for (let i = 0; i < MAX_PROJECTILES; i++) {
@@ -454,6 +537,20 @@ export class GameEngine {
         maxLife: 0.55,
       });
     }
+    for (let i = 0; i < 6; i++) {
+      this.goldenSkeletons.push({
+        id: 0,
+        active: false,
+        x: 0,
+        y: 0,
+        progress: 0.5,
+        life: 0,
+        maxLife: 16,
+        attackCooldown: 0,
+        attackAnimTimer: 0,
+        facing: -1,
+      });
+    }
   }
 
   private clearPools() {
@@ -467,6 +564,13 @@ export class GameEngine {
     for (const pt of this.particles) pt.active = false;
     for (const lc of this.lightningChains) lc.active = false;
     for (const lp of this.lightPillars) lp.active = false;
+    for (const sk of this.goldenSkeletons) sk.active = false;
+    this.gamblerWheelVfx.active = false;
+    this.rogueShadowArray.active = false;
+    this.gamblerSpadeMatrix.active = false;
+    this.berserkerGuillotine.active = false;
+    this.berserkerCleave.active = false;
+    this.necroBoneDragon.active = false;
   }
 
   private rollTalentChoices(): TalentId[] {
@@ -536,8 +640,13 @@ export class GameEngine {
     const maxWaves = TOTAL_WAVES;
     const archive = metaStore.computeBonuses();
 
+    const heroId: HeroId = cfg.heroId ?? 'rogue';
+    const heroSelected = Boolean(cfg.skipHeroSelect);
+
     return {
       phase: 'countdown',
+      heroId,
+      heroSelected,
       mode: safeMode,
       difficulty: cfg.difficulty,
       tierMult: cfg.tierMult,
@@ -604,6 +713,13 @@ export class GameEngine {
         },
         totalGoldStolen: 0,
         totalHits: 0,
+        gamblerHand: [],
+        gamblerJackpots: 0,
+        necroKillCounter: 0,
+        necroBossTimer: 0,
+        activeSkeletonCount: 0,
+        berserkerFrenzyActive: false,
+        ultimateHiddenTimer: 0,
       },
       mine: {
         level: 1,
@@ -780,7 +896,7 @@ export class GameEngine {
       roguelike: {
         talentId: null,
         talentChoices: this.rollTalentChoices(),
-        talentModalOpen: true,
+        talentModalOpen: heroSelected,
         bossPerks: [],
         bossDraftQueue: [],
         bossDraftModalOpen: false,
@@ -962,7 +1078,7 @@ export class GameEngine {
       return;
     }
 
-    if (state.paused || state.abyss.altarModalOpen) {
+    if (state.paused || state.abyss.altarModalOpen || !state.heroSelected) {
       return;
     }
 
@@ -1008,6 +1124,9 @@ export class GameEngine {
 
     // 7. Enemies movement, Trial 6 shield cycles, leaks
     this.updateEnemies(dt);
+
+    // 7.2. 4-Hero Active Ultimates & Golden Skeleton Summon Legion
+    this.updateHeroUltimatesAndSummons(dt);
 
     // 7.5. Abyssal Mythic VFX/Combat (Void Blackholes, Sanctuary Laser) & Live Infinite Score
     this.updateAbyssCombat(dt);
@@ -1898,11 +2017,57 @@ export class GameEngine {
     if (thief.stompCooldown > 0) thief.stompCooldown = Math.max(0, thief.stompCooldown - dt);
     if (thief.attackAnimTimer > 0) thief.attackAnimTimer = Math.max(0, thief.attackAnimTimer - dt);
     if (thief.dodgeBuffTimer > 0) thief.dodgeBuffTimer = Math.max(0, thief.dodgeBuffTimer - dt);
+    if (thief.ultimateHiddenTimer > 0) thief.ultimateHiddenTimer = Math.max(0, thief.ultimateHiddenTimer - dt);
     if (thief.comboTimer > 0) {
       thief.comboTimer = Math.max(0, thief.comboTimer - dt);
       if (thief.comboTimer === 0) thief.comboCount = 0;
     }
     if (mine.hitFlashTimer > 0) mine.hitFlashTimer = Math.max(0, mine.hitFlashTimer - dt);
+
+    // Berserker Passive 【裂地悬赏令】: detect active Boss/Elite for crimson battle-fire (+35% STR & splash!)
+    if (state.heroId === 'berserker') {
+      let hasBossOrElite = false;
+      for (let i = 0; i < this.enemies.length; i++) {
+        const e = this.enemies[i];
+        if (!e.active || e.kind === 'gold_pig') continue;
+        if (
+          e.kind === 'stage_boss' ||
+          e.kind === 'final_boss' ||
+          e.kind === 'phantom_beast' ||
+          e.kind === 'elite_ogre' ||
+          e.kind === 'elite_warlock' ||
+          e.kind === 'elite_dreadlord' ||
+          e.kind === 'elite_ghoul' ||
+          e.kind === 'vanguard_raider'
+        ) {
+          hasBossOrElite = true;
+          break;
+        }
+      }
+      thief.berserkerFrenzyActive = hasBossOrElite;
+    } else {
+      thief.berserkerFrenzyActive = false;
+    }
+
+    // Necromancer Passive 【亡者征税】: every 7s while fighting a Boss or Gold Mine, raise a Golden Skeleton Knight!
+    if (state.heroId === 'necromancer' && state.phase === 'playing') {
+      const hasBossOrMineTarget =
+        this.enemies.some(
+          (e) =>
+            e.active &&
+            (e.kind === 'stage_boss' ||
+              e.kind === 'final_boss' ||
+              e.kind === 'phantom_beast' ||
+              e.kind === 'gold_pig')
+        ) || Math.hypot(mine.x - thief.x, mine.y - thief.y) <= getVisualRangeRadius(derived.attackRange) + mine.radius;
+      if (hasBossOrMineTarget) {
+        thief.necroBossTimer += dt;
+        if (thief.necroBossTimer >= 7.0) {
+          thief.necroBossTimer = 0;
+          this.spawnGoldenSkeleton();
+        }
+      }
+    }
 
     // Boss Red-Circle Slam Stun prevents Thief from attacking (huge incentive to Blink dodge!)
     if (thief.stunTimer > 0) {
@@ -2115,49 +2280,214 @@ export class GameEngine {
     thief.facing = firstX >= thief.x ? 1 : -1;
     const primaryAngle = Math.atan2(firstY - thief.y, firstX - thief.x);
 
+    const slashColor =
+      state.heroId === 'gambler'
+        ? '#38bdf8'
+        : state.heroId === 'berserker'
+        ? '#fb923c'
+        : state.heroId === 'necromancer'
+        ? '#34d399'
+        : '#fde047';
     this.spawnSlashArc(
       thief.x + Math.cos(primaryAngle) * 20,
       thief.y + Math.sin(primaryAngle) * 20,
       primaryAngle,
-      '#fde047'
+      slashColor
     );
 
-    // Throw gleaming spinning Gold Coins at each target (white basic damage uses basicAtkDmgMult, NEVER affects steal!)
+    // 4-Hero Class-Distinct Basic Attacks!
+    let primaryTarotSuit: TarotSuit = 'gold';
+    const rollTarotSuit = (): TarotSuit => {
+      const r = Math.random();
+      if (r < 0.5) return 'gold';
+      if (r < 0.8) return 'blue';
+      return 'red';
+    };
+
     for (let i = 0; i < chosen.length; i++) {
       const target = chosen[i];
-      this.spawnProjectile({
-        kind: 'coin',
-        x: thief.x,
-        y: thief.y - 8,
-        targetId: target.id,
-        angle: Math.atan2(target.y - thief.y, target.x - thief.x),
-        damage: derived.totalAtk * derived.basicAtkDmgMult,
-        isCrit: false,
-        ignoresArmor: false,
-        damageType: 'basic',
-        speed: 700,
-        maxLife: 0.78,
-        stunDuration: 0,
-        color: '#facc15',
-      });
+      if (state.heroId === 'gambler') {
+        const suit = rollTarotSuit();
+        if (i === 0) primaryTarotSuit = suit;
+        const pKind =
+          suit === 'gold' ? 'tarot_gold' : suit === 'blue' ? 'tarot_blue' : 'tarot_red';
+        const pColor =
+          suit === 'gold' ? '#facc15' : suit === 'blue' ? '#38bdf8' : '#fb7185';
+        this.spawnProjectile({
+          kind: pKind,
+          x: thief.x,
+          y: thief.y - 8,
+          targetId: target.id,
+          angle: Math.atan2(target.y - thief.y, target.x - thief.x),
+          damage: derived.totalAtk * derived.basicAtkDmgMult,
+          isCrit: suit === 'red',
+          ignoresArmor: suit !== 'gold',
+          damageType: suit === 'gold' ? 'basic' : 'magic',
+          speed: 720,
+          maxLife: 0.8,
+          stunDuration: 0,
+          color: pColor,
+          stealScale: suit === 'gold' ? 2.0 : 1.0,
+        });
+      } else if (state.heroId === 'berserker') {
+        this.spawnProjectile({
+          kind: 'lava_axe',
+          x: thief.x,
+          y: thief.y - 8,
+          targetId: target.id,
+          angle: Math.atan2(target.y - thief.y, target.x - thief.x),
+          damage: derived.totalAtk * derived.basicAtkDmgMult * 1.15,
+          isCrit: false,
+          ignoresArmor: false,
+          damageType: 'basic',
+          speed: 620,
+          maxLife: 0.88,
+          stunDuration: 0,
+          color: '#fb923c',
+          stealScale: 2.5,
+        });
+      } else if (state.heroId === 'necromancer') {
+        this.spawnProjectile({
+          kind: 'soul_orb',
+          x: thief.x,
+          y: thief.y - 8,
+          targetId: target.id,
+          angle: Math.atan2(target.y - thief.y, target.x - thief.x),
+          damage: derived.totalAtk * derived.basicAtkDmgMult,
+          isCrit: false,
+          ignoresArmor: false,
+          damageType: 'basic',
+          speed: 670,
+          maxLife: 0.85,
+          stunDuration: 0,
+          color: '#34d399',
+          stealScale: 1.0,
+        });
+      } else {
+        this.spawnProjectile({
+          kind: 'coin',
+          x: thief.x,
+          y: thief.y - 8,
+          targetId: target.id,
+          angle: Math.atan2(target.y - thief.y, target.x - thief.x),
+          damage: derived.totalAtk * derived.basicAtkDmgMult,
+          isCrit: false,
+          ignoresArmor: false,
+          damageType: 'basic',
+          speed: 700,
+          maxLife: 0.78,
+          stunDuration: 0,
+          color: '#facc15',
+        });
+      }
     }
 
     if (hitMine) {
+      if (state.heroId === 'gambler') {
+        const suit = rollTarotSuit();
+        if (chosen.length === 0) primaryTarotSuit = suit;
+        this.spawnProjectile({
+          kind: suit === 'gold' ? 'tarot_gold' : suit === 'blue' ? 'tarot_blue' : 'tarot_red',
+          x: thief.x,
+          y: thief.y - 8,
+          targetId: -1,
+          angle: Math.atan2(mine.y - thief.y, mine.x - thief.x),
+          damage: 0,
+          isCrit: suit === 'red',
+          ignoresArmor: true,
+          damageType: 'basic',
+          speed: 720,
+          maxLife: 0.8,
+          stunDuration: 0,
+          color: suit === 'gold' ? '#facc15' : suit === 'blue' ? '#38bdf8' : '#fb7185',
+          stealScale: suit === 'gold' ? 2.0 : 1.0,
+        });
+      } else if (state.heroId === 'berserker') {
+        this.spawnProjectile({
+          kind: 'lava_axe',
+          x: thief.x,
+          y: thief.y - 8,
+          targetId: -1,
+          angle: Math.atan2(mine.y - thief.y, mine.x - thief.x),
+          damage: 0,
+          isCrit: false,
+          ignoresArmor: true,
+          damageType: 'basic',
+          speed: 620,
+          maxLife: 0.85,
+          stunDuration: 0,
+          color: '#fb923c',
+          stealScale: 2.5,
+        });
+      } else if (state.heroId === 'necromancer') {
+        this.spawnProjectile({
+          kind: 'soul_orb',
+          x: thief.x,
+          y: thief.y - 8,
+          targetId: -1,
+          angle: Math.atan2(mine.y - thief.y, mine.x - thief.x),
+          damage: 0,
+          isCrit: false,
+          ignoresArmor: true,
+          damageType: 'basic',
+          speed: 670,
+          maxLife: 0.82,
+          stunDuration: 0,
+          color: '#34d399',
+          stealScale: 1.0,
+        });
+      } else {
+        this.spawnProjectile({
+          kind: 'coin',
+          x: thief.x,
+          y: thief.y - 8,
+          targetId: -1,
+          angle: Math.atan2(mine.y - thief.y, mine.x - thief.x),
+          damage: 0,
+          isCrit: false,
+          ignoresArmor: true,
+          damageType: 'basic',
+          speed: 700,
+          maxLife: 0.78,
+          stunDuration: 0,
+          color: '#fde047',
+        });
+      }
+    }
+
+    // Hero ① Rogue Passive 【诡盗母钱轮】: every 5th basic attack launches a 44px purple-gold Mother Coin!
+    if (state.heroId === 'rogue' && thief.basicAttackCounter % 5 === 0 && chosen.length > 0) {
+      const mTarget = chosen[0];
       this.spawnProjectile({
-        kind: 'coin',
+        kind: 'mother_coin',
         x: thief.x,
-        y: thief.y - 8,
-        targetId: -1,
-        angle: Math.atan2(mine.y - thief.y, mine.x - thief.x),
-        damage: 0,
-        isCrit: false,
+        y: thief.y - 10,
+        targetId: mTarget.id,
+        angle: Math.atan2(mTarget.y - thief.y, mTarget.x - thief.x),
+        damage: (derived.totalAtk * 2.2 + derived.totalAgi * 10) * derived.physDmgMult,
+        isCrit: Math.random() < derived.physCritChance,
         ignoresArmor: true,
-        damageType: 'basic',
-        speed: 700,
-        maxLife: 0.78,
+        damageType: 'phys',
+        speed: 640,
+        maxLife: 1.0,
         stunDuration: 0,
-        color: '#fde047',
+        color: '#c084fc',
+        stealScale: 1.5,
       });
+    }
+
+    // Hero ② Gambler Passive 【皇家同花顺 · 命运轮盘】: accumulate 5 glowing tarot cards -> spin Brass Fate Wheel!
+    if (state.heroId === 'gambler') {
+      thief.gamblerHand.push(primaryTarotSuit);
+      if (thief.gamblerHand.length >= 5) {
+        this.triggerGamblerFateWheel([...thief.gamblerHand]);
+        thief.gamblerHand = [];
+      }
+    }
+
+    // Hero ③ Berserker Passive 【熔岩裂地重劈】: every 10th attack unleashes volcanic fissure wave (400% shield dmg + 0.6s stun)!
+    if (state.heroId === 'berserker' && thief.basicAttackCounter % 10 === 0) {
+      this.triggerBerserkerGroundCleave(primaryAngle);
     }
 
     // Boss Perk 🗡️ 万剑归宗: every 6th basic attack summons 8 flying swords across the entire battlefield!
@@ -2645,6 +2975,14 @@ export class GameEngine {
           this.onThiefHitEnemy(target, p.damage, false, p.stealScale ?? 1.0);
         } else if (p.kind === 'ricochet_coin') {
           this.onThiefHitEnemy(target, p.damage, true, p.stealScale ?? 1.0);
+        } else if (p.kind === 'mother_coin') {
+          this.onMotherCoinImpact(target, p.damage, p.isCrit);
+        } else if (p.kind === 'tarot_gold' || p.kind === 'tarot_blue' || p.kind === 'tarot_red') {
+          this.onTarotCardImpact(target, p.kind, p.damage, p.stealScale ?? 1.0);
+        } else if (p.kind === 'lava_axe') {
+          this.onLavaAxeImpact(target, p.damage, p.stealScale ?? 2.5);
+        } else if (p.kind === 'soul_orb') {
+          this.onSoulOrbImpact(target, p.damage, p.stealScale ?? 1.0);
         } else if (p.kind === 'flying_sword') {
           this.spawnSlashArc(target.x, target.y, p.angle, '#38bdf8');
           this.spawnBurstParticles(target.x, target.y, '#7dd3fc', 6);
@@ -2965,6 +3303,11 @@ export class GameEngine {
       dmg *= 1.45;
     }
 
+    // Gambler Ultimate ♠️ 黑桃皇权结界: +60% amplified damage taken!
+    if (enemy.gamblerVulnTimer > 0) {
+      dmg *= 1.6;
+    }
+
     // Species 4 (Golem): Front Shield blocks 65% of white basic-attack damage!
     if (enemy.species === 'golem' && damageType === 'basic' && !ignoresArmor) {
       dmg *= 0.35;
@@ -2976,6 +3319,7 @@ export class GameEngine {
     let armorFactor = 1.0;
     if (enemy.armorShredTimer > 0) armorFactor -= this.derived.auraArmorShredPct;
     if (enemy.cannonShredTimer > 0) armorFactor -= 0.3;
+    if (enemy.berserkerShredTimer > 0) armorFactor -= 0.2;
     const effectiveArmor = Math.max(0, enemy.armor * Math.max(0.15, armorFactor));
     let finalDmg = ignoresArmor ? dmg : dmg * (1 - getArmorReduction(effectiveArmor));
 
@@ -3239,13 +3583,54 @@ export class GameEngine {
     }
 
     if (enemy.rewardGold > 0) {
-      state.gold += enemy.rewardGold;
-      this.spawnFlyingCoin(enemy.x, enemy.y, enemy.rewardGold >= 10_000);
+      const bountyMult = enemy.bountyMarkTimer > 0 ? 3 : 1;
+      const gGain = Math.round(enemy.rewardGold * bountyMult);
+      state.gold += gGain;
+      this.spawnFlyingCoin(enemy.x, enemy.y, gGain >= 10_000 || bountyMult > 1);
+      if (bountyMult > 1) {
+        this.spawnFlyingCoin(enemy.x - 10, enemy.y - 8, true);
+        this.spawnFlyingCoin(enemy.x + 10, enemy.y - 8, true);
+        this.spawnFloatingText(enemy.x, enemy.y - 44, `🔥悬赏×3 +${formatNumber(gGain)}金!`, '#fef08a', 1.12, true, true);
+      }
     }
     if (enemy.rewardWood > 0) {
-      const woodGain = Math.round(enemy.rewardWood * (1 + derived.woodBonusPct));
+      const bountyMult = enemy.bountyMarkTimer > 0 ? 3 : 1;
+      const woodGain = Math.round(enemy.rewardWood * (1 + derived.woodBonusPct) * bountyMult);
       state.wood += woodGain;
-      this.spawnFloatingText(enemy.x, enemy.y - 28, `+${formatNumber(woodGain)}木`, '#4ade80', 1.0, false, false);
+      this.spawnFloatingText(
+        enemy.x,
+        enemy.y - 28,
+        `${bountyMult > 1 ? '🔥×3 ' : ''}+${formatNumber(woodGain)}木`,
+        '#4ade80',
+        bountyMult > 1 ? 1.12 : 1.0,
+        bountyMult > 1,
+        false
+      );
+    } else if (enemy.bountyMarkTimer > 0) {
+      // Even normal creeps killed inside Berserker's Golden Guillotine crater drop a juicy 3x wood & gold chest!
+      const bonusGold = Math.max(150, Math.round(derived.goldStealCreep * 3));
+      const bonusWood = Math.max(6, Math.round((derived.woodPerHit + 3) * 3 * (1 + derived.woodBonusPct)));
+      state.gold += bonusGold;
+      state.wood += bonusWood;
+      this.spawnFlyingCoin(enemy.x, enemy.y - 8, true);
+      this.spawnFloatingText(
+        enemy.x,
+        enemy.y - 36,
+        `🔥断头悬赏 +${formatNumber(bonusGold)}金/+${formatNumber(bonusWood)}木`,
+        '#fdba74',
+        1.04,
+        true,
+        true
+      );
+    }
+
+    // Necromancer Passive 【亡者征税 · 黄金骸骨死骑】: every 5 kills raise an armored Golden Skeleton Knight!
+    if (state.heroId === 'necromancer' && enemy.kind !== 'gold_pig') {
+      state.thief.necroKillCounter++;
+      if (state.thief.necroKillCounter >= 5) {
+        state.thief.necroKillCounter = 0;
+        this.spawnGoldenSkeleton(enemy.trackProgress);
+      }
     }
     if (enemy.rewardKills > 0) {
       const mult = enemy.rewardKillsIgnoreEff ? 1 : 1 + derived.killEfficiencyPct;
@@ -3466,8 +3851,58 @@ export class GameEngine {
       if (e.hasteTimer > 0) e.hasteTimer = Math.max(0, e.hasteTimer - dt);
       if (e.armorShredTimer > 0) e.armorShredTimer = Math.max(0, e.armorShredTimer - dt);
       if (e.cannonShredTimer > 0) e.cannonShredTimer = Math.max(0, e.cannonShredTimer - dt);
+      if (e.gamblerVulnTimer > 0) e.gamblerVulnTimer = Math.max(0, e.gamblerVulnTimer - dt);
+      if (e.berserkerShredTimer > 0) e.berserkerShredTimer = Math.max(0, e.berserkerShredTimer - dt);
+      if (e.bountyMarkTimer > 0) e.bountyMarkTimer = Math.max(0, e.bountyMarkTimer - dt);
       if (e.undyingTimer > 0) e.undyingTimer = Math.max(0, e.undyingTimer - dt);
       if (e.phaseBarrierTimer > 0) e.phaseBarrierTimer = Math.max(0, e.phaseBarrierTimer - dt);
+
+      // Rogue Passive 【诡盗母钱轮】 armor-ignoring bleed DoT
+      if (e.bleedTimer > 0 && !e.invulnerable) {
+        e.bleedTimer = Math.max(0, e.bleedTimer - dt);
+        this.applyDamageToEnemy(e, e.bleedDps * dt, true, false, '#e879f9', 'phys', 1.0, true);
+        if (!e.active) continue;
+      }
+
+      // Necromancer Basic 【贪婪魂咒】: continuous armor-ignoring soul DoT + automatic +Gold & +Wood tax every 1.0s!
+      if (e.soulCurseTimer > 0) {
+        e.soulCurseTimer = Math.max(0, e.soulCurseTimer - dt);
+        if (e.soulCurseTimer <= 0) {
+          e.soulCurseStacks = 0;
+        } else {
+          e.soulCurseTickTimer -= dt;
+          if (e.soulCurseTickTimer <= 0) {
+            e.soulCurseTickTimer += 1.0;
+            const stacks = Math.max(1, e.soulCurseStacks);
+            const taxGold = Math.max(1, Math.round(this.derived.goldStealCreep * 0.42 * stacks));
+            state.gold += taxGold;
+            state.thief.totalGoldStolen += taxGold;
+            if (this.derived.woodPerHit > 0) {
+              state.wood += this.derived.woodPerHit * (1 + this.derived.woodBonusPct) * 0.58 * stacks;
+            }
+            if (Math.random() < 0.7) {
+              this.spawnFloatingText(
+                e.x + (Math.random() - 0.5) * 18,
+                e.y - 24,
+                `💀+${formatNumber(taxGold)}`,
+                '#34d399',
+                0.86,
+                false,
+                true
+              );
+              this.spawnFlyingCoin(e.x, e.y - 8, false);
+            }
+            if (!e.invulnerable) {
+              const curseDmg =
+                (this.derived.totalAtk * 0.75 + this.derived.totalInt * 6.5) *
+                this.derived.magicDmgMult *
+                stacks;
+              this.applyDamageToEnemy(e, curseDmg, true, false, '#34d399', 'magic', 1.0, true);
+              if (!e.active) continue;
+            }
+          }
+        }
+      }
 
       // Drain Raid Boss Per-Second Damage Intake Accumulator smoothly every sim tick
       if (e.kind === 'stage_boss' || e.kind === 'final_boss') {
@@ -4197,6 +4632,14 @@ export class GameEngine {
         e.abyssRankTier = cfg.abyssRankTier ?? 0;
         e.abyssEnraged = cfg.abyssEnraged ?? false;
         e.isDoomReaper = cfg.isDoomReaper ?? false;
+        e.bleedTimer = 0;
+        e.bleedDps = 0;
+        e.gamblerVulnTimer = 0;
+        e.berserkerShredTimer = 0;
+        e.bountyMarkTimer = 0;
+        e.soulCurseTimer = 0;
+        e.soulCurseStacks = 0;
+        e.soulCurseTickTimer = 1.0;
         return e;
       }
     }
@@ -4529,7 +4972,7 @@ export class GameEngine {
     const clampedX = Math.max(COURTYARD_BOUNDS.minX, Math.min(COURTYARD_BOUNDS.maxX, worldX));
     const clampedY = Math.max(COURTYARD_BOUNDS.minY, Math.min(COURTYARD_BOUNDS.maxY, worldY));
 
-    const sprite: SpriteKey = getThiefSpriteKeyForEvo(thief.evoLevel);
+    const sprite: SpriteKey = getThiefSpriteKeyForEvo(thief.evoLevel, this.state.heroId);
     for (let k = 0; k < 3; k++) {
       const f = k / 3;
       this.spawnAfterimage(
@@ -4587,6 +5030,7 @@ export class GameEngine {
 
     if (evolved > 0) {
       const appearance = getEvoAppearance(state.thief.evoLevel);
+      const heroFormName = getHeroFormName(state.heroId, state.thief.evoLevel);
       const nextMult = getEvoStealMult(state.thief.evoLevel).toFixed(1);
       sfx.playEvolution();
       this.triggerHaptic('medium');
@@ -4598,14 +5042,14 @@ export class GameEngine {
       this.spawnFloatingText(
         state.thief.x,
         state.thief.y - 98,
-        `✨ 升阶变身：【${state.thief.evoLevel}阶 · ${appearance.formName}】！`,
+        `✨ 升阶变身：【${state.thief.evoLevel}阶 · ${heroFormName}】！`,
         appearance.palette.nameColor,
         1.32,
         true,
         false
       );
       this.showToast(
-        `✨ 升阶变身：【${state.thief.evoLevel}阶 · ${appearance.formName}】！偷金×${nextMult}`
+        `✨ 升阶变身：【${state.thief.evoLevel}阶 · ${heroFormName}】！偷金×${nextMult}`
       );
       this.notify();
       return true;
@@ -4828,42 +5272,846 @@ export class GameEngine {
     return true;
   }
 
+  public selectHero(heroId: HeroId) {
+    sfx.unlock();
+    const heroDef = getHeroDef(heroId);
+    this.state.heroId = heroId;
+    this.state.heroSelected = true;
+    this.state.thief.gamblerHand = [];
+    this.state.thief.necroKillCounter = 0;
+    this.state.thief.necroBossTimer = 0;
+    this.state.thief.berserkerFrenzyActive = false;
+    this.state.thief.stompCooldown = 0;
+    // Open Opening Talent 3-Pick immediately after hero selection (unless already chosen)
+    if (!this.state.roguelike.talentId) {
+      this.state.roguelike.talentModalOpen = true;
+    }
+    this.derived = computeDerivedStats(this.state);
+    sfx.playEvolution();
+    this.triggerHaptic('medium');
+    this.spawnLightPillar(this.state.thief.x, this.state.thief.y, 88, heroDef.glowColor, 'saint');
+    this.spawnShockwave(this.state.thief.x, this.state.thief.y, 140, heroDef.glowColor);
+    this.showToast(`${heroDef.emoji} 已选定出战英雄：【${heroDef.name}】！`);
+    this.notify();
+  }
+
+  private findUltimateTargetCluster(): { x: number; y: number } {
+    let best: Enemy | null = null;
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      if (!e.active || e.invulnerable || e.kind === 'gold_pig') continue;
+      const eBoss = e.kind === 'stage_boss' || e.kind === 'final_boss' || e.kind === 'phantom_beast';
+      const bBoss =
+        best &&
+        (best.kind === 'stage_boss' || best.kind === 'final_boss' || best.kind === 'phantom_beast');
+      if (!best || (eBoss && !bBoss) || (eBoss === bBoss && e.trackProgress > best.trackProgress)) {
+        best = e;
+      }
+    }
+    if (best) return { x: best.x, y: best.y };
+    // Default to middle road right above Golden Spot when no creeps are active yet
+    return { x: GOLDEN_SPOT.x, y: 274 };
+  }
+
+  public castHeroUltimate(): boolean {
+    return this.castStomp();
+  }
+
   public castStomp(): boolean {
     sfx.unlock();
-    const { thief } = this.state;
+    const { state, derived } = this;
+    const { thief } = state;
     if (thief.stompCooldown > 0) {
       sfx.playError();
       return false;
     }
 
-    thief.stompCooldown = THIEF_STOMP_CD;
-    sfx.playStomp();
-    this.triggerHaptic('medium');
-    this.spawnShockwave(thief.x, thief.y, THIEF_STOMP_RADIUS, '#f59e0b');
-    this.spawnBurstParticles(thief.x, thief.y, '#fbbf24', 20);
+    const heroDef = getHeroDef(state.heroId);
+    thief.stompCooldown = heroDef.ultCd;
+    this.triggerHaptic('heavy');
 
-    let hitCount = 0;
+    if (state.heroId === 'rogue') {
+      // ① 暗影诡盗 · 维恩: [Z] 影狱千刃阵 (CD 35s)
+      const center = this.findUltimateTargetCluster();
+      this.rogueShadowArray = {
+        active: true,
+        x: center.x,
+        y: center.y,
+        radius: 220,
+        life: 0,
+        maxLife: 2.15,
+        slashTimer: 0,
+        burstDone: false,
+      };
+      thief.ultimateHiddenTimer = 1.8;
+      sfx.playStomp();
+      sfx.playWaveProc('agi');
+      this.triggerScreenShake(6.5, 0.32);
+      this.spawnShockwave(center.x, center.y, 220, '#a855f7');
+
+      let stunnedCount = 0;
+      for (let i = 0; i < this.enemies.length; i++) {
+        const e = this.enemies[i];
+        if (!e.active) continue;
+        if (Math.hypot(e.x - center.x, e.y - center.y) <= 220 + e.radius) {
+          if (this.applyStunToEnemy(e, 4.5, true)) stunnedCount++;
+        }
+      }
+      this.spawnFloatingText(
+        center.x,
+        center.y - 68,
+        `⚔️ 影狱千刃阵! 定身 4.5s (${stunnedCount}目标)`,
+        '#e879f9',
+        1.28,
+        true,
+        false
+      );
+      this.showToast(`⚔️ 【影狱千刃阵】展开！6道紫金残影瞬斩并定身 4.5s！`);
+    } else if (state.heroId === 'gambler') {
+      // ② 秘奥赌徒 · 卡斯特: [Z] 黑桃皇权结界 (CD 40s)
+      const center = this.findUltimateTargetCluster();
+      this.gamblerSpadeMatrix = {
+        active: true,
+        x: center.x,
+        y: center.y,
+        radius: 240,
+        life: 0,
+        maxLife: 5.0,
+        tickTimer: 0,
+        swordDropped: false,
+        swordLife: 0,
+      };
+      sfx.playEvolution();
+      this.triggerScreenShake(5.5, 0.25);
+      this.spawnShockwave(center.x, center.y, 240, '#facc15');
+      this.spawnFloatingText(
+        center.x,
+        center.y - 72,
+        `♠️ 黑桃皇权结界! 减速55% · 易伤+60%`,
+        '#fef08a',
+        1.28,
+        true,
+        false
+      );
+      this.showToast(`♠️ 【黑桃皇权结界】展开 5s！阵内敌军易伤 +60%，终结天降黑桃裁决重剑！`);
+    } else if (state.heroId === 'berserker') {
+      // ③ 血锤狂猎 · 格罗姆: [Z] 黄金断头台 (CD 42s)
+      const center = this.findUltimateTargetCluster();
+      this.berserkerGuillotine = {
+        active: true,
+        x: center.x,
+        y: center.y,
+        radius: 210,
+        life: 0,
+        impactTime: 0.4,
+        impacted: false,
+        craterLife: 0,
+        maxCraterLife: 5.0,
+      };
+      thief.ultimateHiddenTimer = 0.42;
+      sfx.playBossHorn();
+      this.spawnShockwave(thief.x, thief.y, 90, '#fb923c');
+      this.spawnFloatingText(
+        center.x,
+        center.y - 74,
+        `🪓 黄金断头台锁定!`,
+        '#fdba74',
+        1.32,
+        true,
+        false
+      );
+      this.showToast(`🔥 格罗姆燃焰腾空！施放【黄金断头台】碎盾 50% + 眩晕 5s + 3倍悬赏！`);
+    } else {
+      // ④ 冥渊死灵 · 莫甘娜: [Z] 冥河百鬼夜行 (CD 45s)
+      const gatePt = getPointAtTrackProgress(0.985);
+      this.necroBoneDragon = {
+        active: true,
+        progress: 0.99,
+        x: gatePt.x,
+        y: gatePt.y,
+        angle: Math.PI,
+        life: 0,
+        maxLife: 2.4,
+        hitIds: [],
+      };
+      sfx.playBossHorn();
+      sfx.playWaveProc('int');
+      this.triggerScreenShake(7.5, 0.45);
+      this.spawnShockwave(gatePt.x, gatePt.y, 170, '#10b981');
+      this.spawnBurstParticles(gatePt.x, gatePt.y, '#34d399', 26);
+      this.spawnFloatingText(
+        gatePt.x - 120,
+        gatePt.y - 68,
+        `🐉 冥河百鬼夜行 · 幽冥骨龙逆袭!`,
+        '#6ee7b7',
+        1.34,
+        true,
+        false
+      );
+      // Also raise 2 immediate Golden Skeleton Knights at the rear to reinforce!
+      this.spawnGoldenSkeleton(0.86);
+      this.spawnGoldenSkeleton(0.62);
+      this.showToast(`🐉 【冥河百鬼夜行】开启！幽冥骨龙从圣殿大门全程逆向冲刷跑道收税！`);
+    }
+
+    void derived;
+    this.notify();
+    return true;
+  }
+
+  // ============================================================
+  // 4-Hero Combat Impact & Passive Implementations
+  // ============================================================
+  private onMotherCoinImpact(firstTarget: Enemy, baseDmg: number, isCrit: boolean) {
+    const { state, derived } = this;
+    const hitSet = new Set<number>();
+    const points: Array<{ x: number; y: number }> = [{ x: state.thief.x, y: state.thief.y - 10 }];
+    let current: Enemy | null = firstTarget;
+    const finalDmg = baseDmg * (isCrit ? derived.physCritMult : 1);
+    const bleedDps = (derived.totalAtk * 0.9 + derived.totalAgi * 6) * derived.physDmgMult;
+
+    for (let hop = 0; hop < 6 && current; hop++) {
+      hitSet.add(current.id);
+      points.push({ x: current.x, y: current.y - 6 });
+      // Steal 150% Gold & Wood per bounce!
+      const isPig = current.kind === 'gold_pig';
+      const stolen = Math.max(
+        1,
+        Math.round((isPig ? derived.goldStealPig : derived.goldStealCreep * current.goldStealMult) * 1.5)
+      );
+      state.gold += stolen;
+      state.thief.totalGoldStolen += stolen;
+      if (derived.woodPerHit > 0) {
+        state.wood += derived.woodPerHit * (1 + derived.woodBonusPct) * 1.5;
+      }
+      this.spawnFlyingCoin(current.x, current.y - 8, hop === 0);
+      this.spawnCoinSparks(current.x, current.y, 5);
+      this.spawnSlashArc(current.x, current.y, Math.random() * Math.PI * 2, '#e879f9');
+      if (hop < 3) {
+        this.spawnFloatingText(
+          current.x,
+          current.y - 28,
+          `⚙+${formatNumber(stolen)}`,
+          '#f0abfc',
+          1.0,
+          hop === 0,
+          true
+        );
+      }
+      if (!current.invulnerable) {
+        current.bleedTimer = Math.max(current.bleedTimer, 4.0);
+        current.bleedDps = Math.max(current.bleedDps, bleedDps);
+        this.applyDamageToEnemy(current, finalDmg, true, isCrit, '#e879f9', 'phys', 1.2, true);
+      }
+
+      // Bounce to nearest unhit enemy within 255px
+      let nearest: Enemy | null = null;
+      let bestDist = 255;
+      for (let i = 0; i < this.enemies.length; i++) {
+        const cand = this.enemies[i];
+        if (!cand.active || hitSet.has(cand.id)) continue;
+        const d = Math.hypot(cand.x - current.x, cand.y - current.y);
+        if (d < bestDist) {
+          bestDist = d;
+          nearest = cand;
+        }
+      }
+      current = nearest;
+    }
+
+    this.spawnLightningChain(points, '#facc15');
+    this.spawnLightningChain(points, '#c084fc');
+    sfx.playCoin(true);
+    sfx.playWaveProc('agi');
+  }
+
+  private onTarotCardImpact(
+    target: Enemy,
+    kind: 'tarot_gold' | 'tarot_blue' | 'tarot_red',
+    rawWhiteDmg: number,
+    stealScale: number
+  ) {
+    const { state, derived } = this;
+    // Always trigger standard gold/wood steal + TianShu proc via onThiefHitEnemy
+    this.onThiefHitEnemy(target, rawWhiteDmg, false, stealScale);
+
+    if (kind === 'tarot_gold') {
+      // Gold Card (50%): extra golden coin burst sparkle
+      this.spawnCoinSparks(target.x, target.y - 6, 8);
+      this.spawnFlyingCoin(target.x, target.y - 12, true);
+    } else if (kind === 'tarot_blue') {
+      // Blue Card (30%): pierces nearby creeps along impact dealing armor-ignoring INT+Atk spell dmg + 25% slow (2s)
+      const spellDmg = (derived.totalAtk * 1.15 + derived.totalInt * 7.5) * derived.magicDmgMult;
+      this.spawnShockwave(target.x, target.y, 76, '#38bdf8');
+      this.spawnBurstParticles(target.x, target.y, '#7dd3fc', 8);
+      let pierced = 0;
+      for (let i = 0; i < this.enemies.length && pierced < 4; i++) {
+        const e = this.enemies[i];
+        if (!e.active) continue;
+        if (Math.hypot(e.x - target.x, e.y - target.y) <= 84 + e.radius) {
+          this.applySlowToEnemy(e, 2.0, 0.25);
+          if (!e.invulnerable) {
+            this.applyDamageToEnemy(e, spellDmg, true, false, '#38bdf8', 'magic', 1.0, true);
+          }
+          pierced++;
+        }
+      }
+    } else {
+      // Red Ace (20%): Guaranteed 300% Arcane Crit explosion + grants +2 TianShu Crystals!
+      const redDmg = (derived.totalAtk * 1.8 + derived.totalInt * 10) * derived.magicDmgMult * 3.0;
+      state.crystals += Math.max(2, Math.round(2 * derived.crystalGainMult));
+      this.spawnShockwave(target.x, target.y, 92, '#fb7185');
+      this.spawnBurstParticles(target.x, target.y, '#fda4af', 12);
+      this.spawnFloatingText(target.x, target.y - 34, `♦红A必暴 +2水晶!`, '#fda4af', 1.04, true, false);
+      for (let i = 0; i < this.enemies.length; i++) {
+        const e = this.enemies[i];
+        if (!e.active || e.invulnerable) continue;
+        if (Math.hypot(e.x - target.x, e.y - target.y) <= 88 + e.radius) {
+          this.applyDamageToEnemy(e, redDmg, true, true, '#fb7185', 'magic', 1.25, true);
+        }
+      }
+      sfx.playWaveProc('int');
+    }
+  }
+
+  private triggerGamblerFateWheel(hand: TarotSuit[]) {
+    const { state, derived } = this;
+    const { thief } = state;
+    const counts: Record<TarotSuit, number> = { gold: 0, blue: 0, red: 0 };
+    for (const s of hand) counts[s]++;
+    const maxSame = Math.max(counts.gold, counts.blue, counts.red);
+
+    const isJackpot = maxSame === 5 || Math.random() < 0.25;
+    const isFlush = !isJackpot && maxSame >= 3;
+    const mult = isJackpot ? 7 : isFlush ? 4 : 2;
+    const label = isJackpot ? '🎰 777 JACKPOT ×7!' : isFlush ? '🃏 皇家同花 ×4!' : '🃏 命运顺彩 ×2!';
+
+    this.gamblerWheelVfx = {
+      active: true,
+      x: thief.x,
+      y: thief.y - 72,
+      label,
+      mult,
+      isJackpot,
+      life: 0,
+      maxLife: isJackpot ? 2.0 : 1.35,
+    };
+
+    const bonusGold = Math.max(120, Math.round(derived.goldStealCreep * (isJackpot ? 12 : isFlush ? 6 : 3)));
+    state.gold += bonusGold;
+    state.thief.totalGoldStolen += bonusGold;
+    if (derived.woodPerHit > 0) {
+      state.wood += derived.woodPerHit * (1 + derived.woodBonusPct) * (isJackpot ? 6 : isFlush ? 3 : 1.5);
+    }
+    this.spawnFloatingText(
+      thief.x,
+      thief.y - 96,
+      `${label} +${formatNumber(bonusGold)}金`,
+      isJackpot ? '#fef08a' : isFlush ? '#7dd3fc' : '#fde68a',
+      isJackpot ? 1.32 : 1.12,
+      true,
+      true
+    );
+
+    if (isJackpot) {
+      thief.gamblerJackpots++;
+      sfx.playBossVictory();
+      this.triggerScreenShake(6.0, 0.3);
+      const meteorDmg = (derived.totalAtk * 5.5 + derived.totalInt * 24) * derived.magicDmgMult;
+      let struck = 0;
+      for (let i = 0; i < this.enemies.length; i++) {
+        const e = this.enemies[i];
+        if (!e.active || e.invulnerable || e.kind === 'gold_pig') continue;
+        struck++;
+        if (struck <= 10) {
+          this.spawnLightPillar(e.x, e.y, 44, '#facc15', 'meteor');
+          this.spawnFlyingCoin(e.x, e.y - 10, true);
+        }
+        this.spawnBurstParticles(e.x, e.y, '#fde047', 6);
+        this.applyDamageToEnemy(e, meteorDmg, true, true, '#fef08a', 'magic', 1.5, true);
+      }
+      for (let k = 0; k < 8; k++) {
+        this.spawnFlyingCoin(thief.x + (Math.random() - 0.5) * 90, thief.y - 30, true);
+      }
+    } else if (isFlush) {
+      sfx.playPigSpawn();
+      const flushDmg = (derived.totalAtk * 2.8 + derived.totalInt * 14) * derived.magicDmgMult;
+      let hits = 0;
+      for (let i = 0; i < this.enemies.length && hits < 6; i++) {
+        const e = this.enemies[i];
+        if (!e.active || e.invulnerable || e.kind === 'gold_pig') continue;
+        hits++;
+        this.spawnShockwave(e.x, e.y, 64, '#38bdf8');
+        this.applyDamageToEnemy(e, flushDmg, true, true, '#7dd3fc', 'magic', 1.2, true);
+      }
+    } else {
+      sfx.playCoin(true);
+      this.spawnCoinSparks(thief.x, thief.y - 20, 10);
+    }
+  }
+
+  private onLavaAxeImpact(target: Enemy, rawWhiteDmg: number, stealScale: number) {
+    const { state } = this;
+    // Primary 250% steal gold & wood!
+    this.onThiefHitEnemy(target, rawWhiteDmg, false, stealScale);
+
+    // Fiery 115px Magma AoE Splash (+35% radius while Boss/Elite active!) + 20% armor shred for 3s!
+    const splashR = state.thief.berserkerFrenzyActive ? 155 : 115;
+    this.spawnShockwave(target.x, target.y, splashR, '#f97316');
+    this.spawnBurstParticles(target.x, target.y, '#fb923c', 10);
+    const splashDmg = rawWhiteDmg * 0.85;
     for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
       if (!e.active) continue;
-      if (Math.hypot(e.x - thief.x, e.y - thief.y) <= THIEF_STOMP_RADIUS + e.radius) {
-        if (this.applyStunToEnemy(e, THIEF_STOMP_STUN, true)) {
-          hitCount++;
+      if (Math.hypot(e.x - target.x, e.y - target.y) <= splashR + e.radius) {
+        e.berserkerShredTimer = Math.max(e.berserkerShredTimer, 3.0);
+        if (e.id !== target.id && !e.invulnerable) {
+          this.applyDamageToEnemy(e, splashDmg, false, false, '#fb923c', 'phys', 1.5, false);
+        }
+      }
+    }
+  }
+
+  private triggerBerserkerGroundCleave(angle: number) {
+    const { state, derived } = this;
+    const { thief } = state;
+    const radius = thief.berserkerFrenzyActive ? 255 : 210;
+    this.berserkerCleave = {
+      active: true,
+      x: thief.x,
+      y: thief.y,
+      angle,
+      radius,
+      life: 0,
+      maxLife: 0.55,
+    };
+    sfx.playStomp();
+    this.triggerScreenShake(5.0, 0.22);
+    this.spawnShockwave(thief.x, thief.y, radius, '#ef4444');
+    this.spawnFloatingText(thief.x, thief.y - 54, '🔥 熔岩裂地重劈 (破盾×4)!', '#fb923c', 1.18, true, false);
+
+    const cleaveDmg = (derived.totalAtk * 5.0 + derived.totalStr * 9.0) * derived.physDmgMult;
+    let extraGold = 0;
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      if (!e.active) continue;
+      if (Math.hypot(e.x - thief.x, e.y - thief.y) <= radius + e.radius) {
+        e.berserkerShredTimer = Math.max(e.berserkerShredTimer, 4.0);
+        this.applyStunToEnemy(e, 0.6);
+        if (!e.invulnerable) {
+          this.applyDamageToEnemy(e, cleaveDmg, true, true, '#fb923c', 'phys', 4.0, true);
+        }
+        extraGold += Math.round(derived.goldStealCreep * 0.6);
+      }
+    }
+    if (extraGold > 0) {
+      state.gold += extraGold;
+      state.thief.totalGoldStolen += extraGold;
+      this.spawnFlyingCoin(thief.x, thief.y - 14, true);
+    }
+  }
+
+  private onSoulOrbImpact(target: Enemy, rawWhiteDmg: number, stealScale: number) {
+    // Standard hit steal + damage
+    this.onThiefHitEnemy(target, rawWhiteDmg, false, stealScale);
+    // Apply 【贪婪魂咒】 (6s, up to 3 stacks)
+    target.soulCurseTimer = 6.0;
+    target.soulCurseStacks = Math.min(3, target.soulCurseStacks + 1);
+    if (target.soulCurseTickTimer <= 0 || target.soulCurseTickTimer > 1.0) {
+      target.soulCurseTickTimer = 0.85;
+    }
+    this.spawnBurstParticles(target.x, target.y, '#34d399', 6);
+  }
+
+  private spawnGoldenSkeleton(spawnProgress?: number) {
+    // Max 6 active Golden Skeleton Knights on track (replace oldest if full)
+    let slot: GoldenSkeletonSummon | null = null;
+    for (let i = 0; i < this.goldenSkeletons.length; i++) {
+      if (!this.goldenSkeletons[i].active) {
+        slot = this.goldenSkeletons[i];
+        break;
+      }
+    }
+    if (!slot) {
+      slot = this.goldenSkeletons.reduce((oldest, cur) => (cur.life > oldest.life ? cur : oldest));
+    }
+
+    let prog = spawnProgress;
+    if (prog === undefined) {
+      // Spawn just ahead of the furthest active hostile enemy, or middle road 0.56
+      let furthest = 0.56;
+      for (let i = 0; i < this.enemies.length; i++) {
+        const e = this.enemies[i];
+        if (e.active && e.kind !== 'gold_pig' && e.trackProgress > furthest) {
+          furthest = Math.min(0.92, e.trackProgress + 0.03);
+        }
+      }
+      prog = furthest;
+    }
+    const clampedProg = Math.max(0.12, Math.min(0.95, prog));
+    const pt = getPointAtTrackProgress(clampedProg);
+
+    slot.id = this.nextSkeletonId++;
+    slot.active = true;
+    slot.progress = clampedProg;
+    slot.x = pt.x;
+    slot.y = pt.y;
+    slot.life = 0;
+    slot.maxLife = 16.0;
+    slot.attackCooldown = 0.2;
+    slot.attackAnimTimer = 0;
+    slot.facing = -1;
+
+    this.spawnShockwave(pt.x, pt.y, 44, '#10b981');
+    this.spawnBurstParticles(pt.x, pt.y, '#34d399', 10);
+    this.spawnFloatingText(pt.x, pt.y - 32, '💀 召唤黄金骸骨死骑!', '#6ee7b7', 0.96, false, false);
+    sfx.playUpgrade();
+  }
+
+  private updateHeroUltimatesAndSummons(dt: number) {
+    const { state, derived } = this;
+
+    // 1. Gambler Brass Fate Wheel VFX timer
+    if (this.gamblerWheelVfx.active) {
+      this.gamblerWheelVfx.life += dt;
+      this.gamblerWheelVfx.x = state.thief.x;
+      this.gamblerWheelVfx.y = state.thief.y - 76;
+      if (this.gamblerWheelVfx.life >= this.gamblerWheelVfx.maxLife) {
+        this.gamblerWheelVfx.active = false;
+      }
+    }
+
+    // 2. Berserker Ground Cleave Wave VFX timer
+    if (this.berserkerCleave.active) {
+      this.berserkerCleave.life += dt;
+      if (this.berserkerCleave.life >= this.berserkerCleave.maxLife) {
+        this.berserkerCleave.active = false;
+      }
+    }
+
+    // 3. Rogue Ultimate: [Z] 影狱千刃阵 (1.8s shadow dance + final golden sword-pillar & 15 coin fountains!)
+    if (this.rogueShadowArray.active) {
+      const arr = this.rogueShadowArray;
+      arr.life += dt;
+      arr.slashTimer -= dt;
+
+      if (arr.life < 1.8 && arr.slashTimer <= 0) {
+        arr.slashTimer = 0.14;
+        // Rapid violet-gold crescent slices across the hexagram seal!
+        const a = Math.random() * Math.PI * 2;
+        const r = Math.random() * arr.radius * 0.72;
+        const sx = arr.x + Math.cos(a) * r;
+        const sy = arr.y + Math.sin(a) * r;
+        this.spawnSlashArc(sx, sy, Math.random() * Math.PI * 2, Math.random() < 0.5 ? '#c084fc' : '#facc15');
+        this.spawnBurstParticles(sx, sy, '#e879f9', 4);
+        const tickDmg = (derived.totalAtk * 1.4 + derived.totalAgi * 6.5) * derived.physDmgMult;
+        for (let i = 0; i < this.enemies.length; i++) {
+          const e = this.enemies[i];
+          if (!e.active) continue;
+          if (Math.hypot(e.x - arr.x, e.y - arr.y) <= arr.radius + e.radius) {
+            this.applyStunToEnemy(e, 0.5);
+            if (!e.invulnerable) {
+              this.applyDamageToEnemy(e, tickDmg, true, Math.random() < derived.physCritChance, '#e879f9', 'phys', 1.2, true);
+            }
+          }
+        }
+        sfx.playSlash();
+      }
+
+      if (!arr.burstDone && arr.life >= 1.8) {
+        arr.burstDone = true;
+        sfx.playBossVictory();
+        this.triggerScreenShake(8.0, 0.35);
+        this.spawnLightPillar(arr.x, arr.y, 110, '#facc15', 'saint');
+        this.spawnShockwave(arr.x, arr.y, arr.radius * 1.15, '#facc15');
+        this.spawnBurstParticles(arr.x, arr.y, '#fef08a', 26);
+        const burstDmg = (derived.totalAtk * 14 + derived.totalAgi * 45) * derived.physDmgMult;
+        for (let i = 0; i < this.enemies.length; i++) {
+          const e = this.enemies[i];
+          if (!e.active || e.invulnerable) continue;
+          if (Math.hypot(e.x - arr.x, e.y - arr.y) <= arr.radius + e.radius) {
+            this.applyDamageToEnemy(e, burstDmg, true, true, '#fef08a', 'phys', 2.0, true);
+          }
+        }
+        // Burst 15 bonus gold coin fountains!
+        const totalBonusGold = Math.max(500, Math.round(derived.goldStealCreep * 18));
+        state.gold += totalBonusGold;
+        state.thief.totalGoldStolen += totalBonusGold;
+        for (let k = 0; k < 15; k++) {
+          const ang = (k / 15) * Math.PI * 2;
+          const dist = 25 + (k % 3) * 35;
+          this.spawnFlyingCoin(arr.x + Math.cos(ang) * dist, arr.y + Math.sin(ang) * dist, k % 2 === 0);
+        }
+        this.spawnFloatingText(
+          arr.x,
+          arr.y - 60,
+          `⚔️ 破甲收刀 +${formatNumber(totalBonusGold)}金!`,
+          '#fef08a',
+          1.34,
+          true,
+          true
+        );
+      }
+
+      if (arr.life >= arr.maxLife) {
+        arr.active = false;
+      }
+    }
+
+    // 4. Gambler Ultimate: [Z] 黑桃皇权结界 (5.0s slow 55% + vuln +60%, then colossal Spade Greatsword plunge!)
+    if (this.gamblerSpadeMatrix.active) {
+      const m = this.gamblerSpadeMatrix;
+      m.life += dt;
+      if (!m.swordDropped) {
+        for (let i = 0; i < this.enemies.length; i++) {
+          const e = this.enemies[i];
+          if (!e.active) continue;
+          if (Math.hypot(e.x - m.x, e.y - m.y) <= m.radius + e.radius) {
+            this.applySlowToEnemy(e, 0.35, 0.55);
+            e.gamblerVulnTimer = Math.max(e.gamblerVulnTimer, 0.45);
+          }
+        }
+        if (m.life >= m.maxLife) {
+          m.swordDropped = true;
+          m.swordLife = 0;
+          sfx.playGateAegis();
+          this.triggerScreenShake(9.0, 0.42);
+          this.spawnLightPillar(m.x, m.y, 124, '#facc15', 'saint');
+          this.spawnShockwave(m.x, m.y, m.radius * 1.15, '#c084fc');
+          this.spawnShockwave(m.x, m.y, m.radius * 0.78, '#facc15');
+          this.spawnBurstParticles(m.x, m.y, '#fef08a', 28);
+          const swordDmg = (derived.totalAtk * 16 + derived.totalInt * 55) * derived.magicDmgMult;
+          let bonusGold = Math.round(derived.goldStealCreep * 10);
+          for (let i = 0; i < this.enemies.length; i++) {
+            const e = this.enemies[i];
+            if (!e.active || e.invulnerable) continue;
+            if (Math.hypot(e.x - m.x, e.y - m.y) <= m.radius + e.radius) {
+              e.gamblerVulnTimer = Math.max(e.gamblerVulnTimer, 2.0);
+              this.applyDamageToEnemy(e, swordDmg, true, true, '#fef08a', 'magic', 2.2, true);
+              bonusGold += Math.round(derived.goldStealCreep * 1.5);
+            }
+          }
+          state.gold += bonusGold;
+          state.thief.totalGoldStolen += bonusGold;
+          for (let k = 0; k < 10; k++) {
+            this.spawnFlyingCoin(m.x + (Math.random() - 0.5) * 140, m.y + (Math.random() - 0.5) * 80, true);
+          }
+          this.spawnFloatingText(
+            m.x,
+            m.y - 74,
+            `♠️ 黑桃裁决圣剑! +${formatNumber(bonusGold)}金`,
+            '#fef08a',
+            1.36,
+            true,
+            true
+          );
+        }
+      } else {
+        m.swordLife += dt;
+        if (m.swordLife >= 0.95) {
+          m.active = false;
         }
       }
     }
 
-    this.spawnFloatingText(
-      thief.x,
-      thief.y - 42,
-      `震地眩晕 5s (${hitCount}目标)`,
-      '#fde047',
-      1.15,
-      true,
-      false
-    );
-    this.notify();
-    return true;
+    // 5. Berserker Ultimate: [Z] 黄金断头台 (0.4s leap -> heavy slam 5s stun + shatter 50% shield + 5s burning crater!)
+    if (this.berserkerGuillotine.active) {
+      const g = this.berserkerGuillotine;
+      g.life += dt;
+      if (!g.impacted && g.life >= g.impactTime) {
+        g.impacted = true;
+        g.craterLife = 0;
+        sfx.playGateAegis();
+        sfx.playShieldShatter();
+        this.triggerScreenShake(11.0, 0.48);
+        this.spawnLightPillar(g.x, g.y, 118, '#ef4444', 'meteor');
+        this.spawnShockwave(g.x, g.y, g.radius * 1.12, '#fb923c');
+        this.spawnShockwave(g.x, g.y, g.radius * 0.65, '#facc15');
+        this.spawnBurstParticles(g.x, g.y, '#fb923c', 30);
+
+        const slamDmg = (derived.totalAtk * 18 + derived.totalStr * 36) * derived.physDmgMult;
+        let hitCount = 0;
+        for (let i = 0; i < this.enemies.length; i++) {
+          const e = this.enemies[i];
+          if (!e.active) continue;
+          if (Math.hypot(e.x - g.x, e.y - g.y) <= g.radius + e.radius) {
+            hitCount++;
+            this.applyStunToEnemy(e, 5.0, true);
+            e.bountyMarkTimer = Math.max(e.bountyMarkTimer, 5.5);
+            e.berserkerShredTimer = Math.max(e.berserkerShredTimer, 5.0);
+            // Instantly shatter 50% of current Shield HP!
+            if (e.barrierHp > 0 && e.phaseBarrierTimer <= 0) {
+              e.barrierHp = Math.floor(e.barrierHp * 0.5);
+              this.spawnFloatingText(e.x, e.y - 44, '💥 碎盾50%!', '#fdba74', 1.18, true, false);
+            }
+            if (!e.invulnerable) {
+              this.applyDamageToEnemy(e, slamDmg, true, true, '#fb923c', 'phys', 3.0, true);
+            }
+          }
+        }
+        this.spawnFloatingText(
+          g.x,
+          g.y - 68,
+          `🔥 黄金断头台重砸! 晕5s · 悬赏×3 (${hitCount}目标)`,
+          '#fef08a',
+          1.34,
+          true,
+          false
+        );
+      } else if (g.impacted) {
+        g.craterLife += dt;
+        // Enemies inside burning magma crater stay bounty-marked & take fire DoT!
+        const burnDps = (derived.totalAtk * 1.8 + derived.totalStr * 4.5) * derived.physDmgMult;
+        for (let i = 0; i < this.enemies.length; i++) {
+          const e = this.enemies[i];
+          if (!e.active) continue;
+          if (Math.hypot(e.x - g.x, e.y - g.y) <= g.radius + e.radius) {
+            e.bountyMarkTimer = Math.max(e.bountyMarkTimer, 1.5);
+            if (!e.invulnerable) {
+              this.applyDamageToEnemy(e, burnDps * dt, true, false, '#fb923c', 'phys', 1.5, true);
+            }
+          }
+        }
+        if (g.craterLife >= g.maxCraterLife) {
+          g.active = false;
+        }
+      }
+    }
+
+    // 6. Necromancer Ultimate: [Z] 冥河百鬼夜行 (Colossal Bone Dragon surging backward 1.0 -> 0.0 over 2.4s!)
+    if (this.necroBoneDragon.active) {
+      const d = this.necroBoneDragon;
+      d.life += dt;
+      const t = Math.min(1, d.life / d.maxLife);
+      const nextProg = Math.max(0.01, 0.99 - t * 0.98);
+      const prevPt = { x: d.x, y: d.y };
+      const curPt = getPointAtTrackProgress(nextProg);
+      d.progress = nextProg;
+      d.x = curPt.x;
+      d.y = curPt.y;
+      if (Math.hypot(curPt.x - prevPt.x, curPt.y - prevPt.y) > 0.5) {
+        d.angle = Math.atan2(curPt.y - prevPt.y, curPt.x - prevPt.x);
+      }
+
+      if (Math.random() < 0.65) {
+        this.spawnBurstParticles(d.x + (Math.random() - 0.5) * 40, d.y + (Math.random() - 0.5) * 30, '#34d399', 2);
+      }
+
+      const dragonDmg = (derived.totalAtk * 14 + derived.totalInt * 48) * derived.magicDmgMult;
+      for (let i = 0; i < this.enemies.length; i++) {
+        const e = this.enemies[i];
+        if (!e.active || d.hitIds.includes(e.id)) continue;
+        if (Math.hypot(e.x - d.x, e.y - d.y) <= 102 + e.radius) {
+          d.hitIds.push(e.id);
+          // 60% slow (5s), max 3-stack soul curse, slight pushback (-0.06), true dmg + soul-tax Gold & Wood!
+          this.applySlowToEnemy(e, 5.0, 0.6);
+          e.soulCurseTimer = 6.0;
+          e.soulCurseStacks = 3;
+          if (e.tenacity < 1 && !e.abyssEnraged && !e.isDoomReaper && e.phaseBarrierTimer <= 0 && !e.invulnerable) {
+            const pushedProg = Math.max(0.02, e.trackProgress - 0.06 * (1 - e.tenacity));
+            const pushedPt = getPointAtTrackProgress(pushedProg);
+            e.x = pushedPt.x;
+            e.y = pushedPt.y;
+            e.waypointIndex = pushedPt.waypointIndex;
+            e.trackProgress = pushedProg;
+          }
+          const taxGold = Math.max(20, Math.round(derived.goldStealCreep * 2.5));
+          state.gold += taxGold;
+          state.thief.totalGoldStolen += taxGold;
+          if (derived.woodPerHit > 0) {
+            state.wood += derived.woodPerHit * (1 + derived.woodBonusPct) * 2.5;
+          }
+          this.spawnFlyingCoin(e.x, e.y - 10, true);
+          this.spawnBurstParticles(e.x, e.y, '#6ee7b7', 7);
+          if (!e.invulnerable) {
+            this.applyDamageToEnemy(e, dragonDmg, true, true, '#34d399', 'magic', 2.0, true);
+          }
+        }
+      }
+
+      if (d.life >= d.maxLife) {
+        d.active = false;
+      }
+    }
+
+    // 7. Necromancer Passive Summons: Armored Golden Skeleton Knights walking BACKWARD along ROAD_WAYPOINTS!
+    let activeSkeletons = 0;
+    for (let s = 0; s < this.goldenSkeletons.length; s++) {
+      const sk = this.goldenSkeletons[s];
+      if (!sk.active) continue;
+      sk.life += dt;
+      if (sk.life >= sk.maxLife) {
+        sk.active = false;
+        this.spawnBurstParticles(sk.x, sk.y, '#34d399', 8);
+        continue;
+      }
+      activeSkeletons++;
+      if (sk.attackCooldown > 0) sk.attackCooldown = Math.max(0, sk.attackCooldown - dt);
+      if (sk.attackAnimTimer > 0) sk.attackAnimTimer = Math.max(0, sk.attackAnimTimer - dt);
+
+      // Check for nearby enemies within 64px to engage in melee & slow by 65%!
+      let engagedTarget: Enemy | null = null;
+      let bestDist = 68;
+      for (let i = 0; i < this.enemies.length; i++) {
+        const e = this.enemies[i];
+        if (!e.active || e.kind === 'gold_pig') continue;
+        const dist = Math.hypot(e.x - sk.x, e.y - sk.y);
+        if (dist <= bestDist + e.radius) {
+          bestDist = dist;
+          engagedTarget = e;
+        }
+      }
+
+      if (engagedTarget) {
+        sk.facing = engagedTarget.x >= sk.x ? 1 : -1;
+        this.applySlowToEnemy(engagedTarget, 0.35, 0.65);
+
+        if (sk.attackCooldown <= 0) {
+          sk.attackCooldown = 0.9;
+          sk.attackAnimTimer = 0.22;
+          const cleaveDmg = (derived.totalAtk + derived.totalInt * 6) * derived.magicDmgMult;
+          const ang = Math.atan2(engagedTarget.y - sk.y, engagedTarget.x - sk.x);
+          this.spawnSlashArc(sk.x + Math.cos(ang) * 18, sk.y + Math.sin(ang) * 18, ang, '#facc15');
+
+          let cleaved = 0;
+          for (let i = 0; i < this.enemies.length; i++) {
+            const e = this.enemies[i];
+            if (!e.active || e.kind === 'gold_pig') continue;
+            if (Math.hypot(e.x - sk.x, e.y - sk.y) <= 74 + e.radius) {
+              cleaved++;
+              this.applySlowToEnemy(e, 0.75, 0.65);
+              if (!e.invulnerable) {
+                this.applyDamageToEnemy(e, cleaveDmg, true, false, '#facc15', 'magic', 1.2, true);
+              }
+            }
+          }
+          // Trigger 45% of Morgana's Gold & Wood steal per swing!
+          if (cleaved > 0) {
+            const stolen = Math.max(1, Math.round(derived.goldStealCreep * 0.45));
+            state.gold += stolen;
+            state.thief.totalGoldStolen += stolen;
+            if (derived.woodPerHit > 0) {
+              state.wood += derived.woodPerHit * (1 + derived.woodBonusPct) * 0.45;
+            }
+            if (Math.random() < 0.55) {
+              this.spawnFlyingCoin(sk.x, sk.y - 12, false);
+              this.spawnFloatingText(sk.x, sk.y - 26, `⚔️+${formatNumber(stolen)}`, '#fde047', 0.84, false, true);
+            }
+          }
+        }
+      } else if (sk.progress > 0.08) {
+        // March BACKWARD along ROAD_WAYPOINTS toward spawn portal (progress -> 0.08)
+        const prevX = sk.x;
+        sk.progress = Math.max(0.08, sk.progress - 0.042 * dt);
+        const pt = getPointAtTrackProgress(sk.progress);
+        sk.x = pt.x;
+        sk.y = pt.y;
+        if (Math.abs(sk.x - prevX) > 0.2) {
+          sk.facing = sk.x >= prevX ? 1 : -1;
+        }
+      }
+    }
+    state.thief.activeSkeletonCount = activeSkeletons;
   }
 
   public gambleAffix(branch: 'agi' | 'int'): boolean {
@@ -6538,11 +7786,12 @@ export class GameEngine {
 
   public getLeaderboardSubmitPayload(playerName: string): LeaderboardSubmitPayload {
     const { state, derived } = this;
-    const appearance = getEvoAppearance(state.thief.evoLevel);
+    const heroDef = getHeroDef(state.heroId);
+    const formName = getHeroFormName(state.heroId, state.thief.evoLevel);
     const heroForm =
       state.thief.godhoodLevel > 0
-        ? `神格${state.thief.godhoodLevel}重·${appearance.formName}`
-        : `${state.thief.evoLevel}阶·${appearance.formName}`;
+        ? `[${heroDef.shortClass}] 神格${state.thief.godhoodLevel}重·${formName}`
+        : `[${heroDef.shortClass}] ${state.thief.evoLevel}阶·${formName}`;
     const synNames = state.roguelike.bossPerks
       .map((id) => BOSS_PERK_POOL.find((p) => p.id === id)?.name ?? id)
       .slice(0, 6)

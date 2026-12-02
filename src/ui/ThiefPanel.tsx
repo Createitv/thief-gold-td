@@ -11,6 +11,7 @@ import type { GameEngine } from '../core/engine';
 import { getEvoAppearance } from '../core/evoAppearance';
 import { formatExactCost, formatNumber, formatRate, formatTime } from '../core/format';
 import { getAuraUpgradeCost, getEvoCost, getGodhoodCost } from '../core/formulas';
+import { getHeroDef, getHeroFormName } from '../core/heroCatalog';
 import { BOSS_PERK_POOL } from '../core/stage2Data';
 import { GameIcon } from './GameIcon';
 import { ThiefEvoPortrait } from './ThiefEvoPortrait';
@@ -21,11 +22,14 @@ interface Props {
 
 export const ThiefPanel: React.FC<Props> = ({ engine }) => {
   const { state, derived } = engine;
-  const { thief } = state;
+  const { thief, heroId } = state;
+  const heroDef = getHeroDef(heroId);
   const titleTier = getEvoTitle(thief.evoLevel);
   const appearance = getEvoAppearance(thief.evoLevel);
+  const heroFormName = getHeroFormName(heroId, thief.evoLevel);
   const isMaxEvo = thief.evoLevel >= THIEF_MAX_EVO;
   const nextAppearance = !isMaxEvo ? getEvoAppearance(thief.evoLevel + 1) : null;
+  const nextHeroFormName = !isMaxEvo ? getHeroFormName(heroId, thief.evoLevel + 1) : null;
   const nextEvo = getEvoCost(thief.evoLevel + 1);
   const nextGodhood = getGodhoodCost(thief.godhoodLevel + 1);
   const canEvolve = !isMaxEvo && state.wood >= nextEvo.wood && state.gold >= nextEvo.gold;
@@ -49,10 +53,12 @@ export const ThiefPanel: React.FC<Props> = ({ engine }) => {
   return (
     <div className="panel-stack">
       {/* Hero Identity + Core Combat Metrics */}
-      <div className="df-card" style={{ borderColor: `${appearance.palette.glowColor}88` }}>
+      <div className="df-card" style={{ borderColor: `${heroDef.borderColor}aa` }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <ThiefEvoPortrait
+            heroId={heroId}
             evoLevel={thief.evoLevel}
+            godhoodLevel={thief.godhoodLevel}
             equipMaskSkin={state.archiveHook.activeMaskSkin}
             size={68}
           />
@@ -60,18 +66,18 @@ export const ThiefPanel: React.FC<Props> = ({ engine }) => {
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 'var(--fs-lg)', fontWeight: 900, color: appearance.palette.nameColor }}>
-                  {appearance.formName}
+                <span style={{ fontSize: 'var(--fs-lg)', fontWeight: 900, color: '#fef08a' }}>
+                  {heroDef.emoji} {heroFormName}
                 </span>
                 <span
                   className="badge-mini"
                   style={{
                     background: `${appearance.palette.armorDark}cc`,
-                    color: appearance.palette.nameColor,
-                    border: `1px solid ${appearance.palette.glowColor}`,
+                    color: heroDef.accentColor,
+                    border: `1px solid ${heroDef.borderColor}`,
                   }}
                 >
-                  {thief.evoLevel}/{THIEF_MAX_EVO}阶 · {titleTier.title}
+                  {heroDef.shortClass} · {thief.evoLevel}/{THIEF_MAX_EVO}阶 · {titleTier.title}
                 </span>
               </div>
               <span style={{ fontSize: 'var(--fs-md)', fontWeight: 900, color: '#fdba74' }}>
@@ -110,6 +116,46 @@ export const ThiefPanel: React.FC<Props> = ({ engine }) => {
               {derived.woodPerHit > 0 && (
                 <span style={{ color: '#4ade80', marginLeft: 8 }}>
                   · 窃木 <b style={{ color: '#bbf7d0' }}>+{Math.round(derived.woodPerHit * (1 + derived.woodBonusPct))}/击</b>
+                </span>
+              )}
+            </div>
+
+            {/* Active Hero Class Passive Live Telemetry Strip */}
+            <div
+              style={{
+                marginTop: 4,
+                fontSize: 'var(--fs-xs)',
+                color: heroDef.accentColor,
+                fontWeight: 800,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                flexWrap: 'wrap',
+              }}
+            >
+              <span>被动 {heroDef.passiveName}:</span>
+              {heroId === 'rogue' && (
+                <span style={{ color: '#e9d5ff' }}>
+                  母钱轮充能 {thief.basicAttackCounter % 5}/5 (6目标150%雷链偷金)
+                </span>
+              )}
+              {heroId === 'gambler' && (
+                <span style={{ color: '#fef08a' }}>
+                  手牌 {thief.gamblerHand.length}/5
+                  {thief.gamblerHand.length > 0
+                    ? ` [${thief.gamblerHand.map((s) => (s === 'gold' ? '★金' : s === 'blue' ? '♠蓝' : '♦红')).join('')}]`
+                    : ''}{' '}
+                  · 777中奖 {thief.gamblerJackpots}次
+                </span>
+              )}
+              {heroId === 'berserker' && (
+                <span style={{ color: '#fdba74' }}>
+                  {thief.berserkerFrenzyActive ? '🔥狂猎燃火(+35%力/溅射)' : '常驻115px熔火溅射'} · 裂地 {thief.basicAttackCounter % 10}/10
+                </span>
+              )}
+              {heroId === 'necromancer' && (
+                <span style={{ color: '#6ee7b7' }}>
+                  黄金骸骨死骑 {thief.activeSkeletonCount}/6 · 唤灵计数 {thief.necroKillCounter}/5
                 </span>
               )}
             </div>
@@ -448,7 +494,7 @@ export const ThiefPanel: React.FC<Props> = ({ engine }) => {
                     }}
                   />
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    下一阶形象预览: {nextAppearance.formName} · {nextAppearance.featureHint.split(' · ')[0]}
+                    下一阶形象预览: {nextHeroFormName ?? nextAppearance.formName}
                   </span>
                 </div>
               )}
@@ -467,13 +513,18 @@ export const ThiefPanel: React.FC<Props> = ({ engine }) => {
         <button
           type="button"
           className={`df-card clickable ${thief.stompCooldown <= 0 ? 'affordable' : 'disabled'}`}
-          onClick={() => engine.castStomp()}
-          style={{ textAlign: 'left' }}
+          onClick={() => engine.castHeroUltimate()}
+          style={{
+            textAlign: 'left',
+            borderColor: thief.stompCooldown <= 0 ? heroDef.borderColor : undefined,
+          }}
         >
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-              <GameIcon name="stomp" size="var(--icon-md)" />
-              <span className="card-title" style={{ color: '#fed7aa' }}>Z · 震地眩晕</span>
+              <span style={{ fontSize: 'var(--fs-lg)' }}>{heroDef.ultIcon}</span>
+              <span className="card-title" style={{ color: '#fef08a' }}>
+                Z · {heroDef.ultName}
+              </span>
             </div>
             <span
               className="badge-mini"
@@ -482,10 +533,10 @@ export const ThiefPanel: React.FC<Props> = ({ engine }) => {
                 color: thief.stompCooldown <= 0 ? '#86efac' : '#e2e8f0',
               }}
             >
-              {thief.stompCooldown <= 0 ? '就绪' : formatTime(thief.stompCooldown)}
+              {thief.stompCooldown <= 0 ? `就绪 (${heroDef.ultCd}s)` : formatTime(thief.stompCooldown)}
             </span>
           </div>
-          <div className="card-desc">眩晕5秒 · 控住无敌金猪与BOSS</div>
+          <div className="card-desc">{heroDef.ultDesc}</div>
         </button>
 
         <button

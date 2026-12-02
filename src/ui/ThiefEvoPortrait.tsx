@@ -1,24 +1,34 @@
 import React, { useEffect, useRef } from 'react';
 import { getEvoAppearance } from '../core/evoAppearance';
+import { getHeroDef, getHeroFormName } from '../core/heroCatalog';
+import type { HeroId } from '../core/types';
 import { drawEvolvedThief } from '../render/drawThiefEvolution';
 
 interface Props {
   evoLevel: number;
+  heroId?: HeroId;
+  godhoodLevel?: number;
   equipMaskSkin?: boolean;
   size?: number;
+  fixedSize?: boolean;
 }
 
 export const ThiefEvoPortrait: React.FC<Props> = ({
   evoLevel,
+  heroId = 'rogue',
+  godhoodLevel = 0,
   equipMaskSkin = false,
   size = 68,
+  fixedSize = false,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const propsRef = useRef({ evoLevel, equipMaskSkin });
-  propsRef.current = { evoLevel, equipMaskSkin };
+  const propsRef = useRef({ evoLevel, heroId, godhoodLevel, equipMaskSkin });
+  propsRef.current = { evoLevel, heroId, godhoodLevel, equipMaskSkin };
 
   const appearance = getEvoAppearance(evoLevel);
-  const pal = appearance.palette;
+  const heroDef = getHeroDef(heroId);
+  const formName = getHeroFormName(heroId, evoLevel);
+  const borderCol = heroId === 'rogue' ? appearance.palette.glowColor : heroDef.glowColor;
 
   useEffect(() => {
     let rafId = 0;
@@ -39,18 +49,20 @@ export const ThiefEvoPortrait: React.FC<Props> = ({
         const ctx = canvas.getContext('2d');
         if (ctx) {
           const t = (now - startTime) / 1000;
-          const curLv = propsRef.current.evoLevel;
-          const curMask = propsRef.current.equipMaskSkin;
+          const { evoLevel: curLv, heroId: curHero, godhoodLevel: curGod, equipMaskSkin: curMask } =
+            propsRef.current;
           const app = getEvoAppearance(curLv);
-          const p = app.palette;
+          const hDef = getHeroDef(curHero);
+          const glow = curHero === 'rogue' ? app.palette.glowColor : hDef.glowColor;
+          const dark = app.palette.armorDark;
 
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           ctx.clearRect(0, 0, cw, ch);
 
-          // Level-themed radiant backdrop inside Hero Card portrait
-          const bg = ctx.createRadialGradient(cw * 0.5, ch * 0.48, 3, cw * 0.5, ch * 0.5, cw * 0.62);
-          bg.addColorStop(0, `${p.glowColor}55`);
-          bg.addColorStop(0.55, `${p.armorDark}cc`);
+          // Class & Level-themed radiant backdrop inside Hero Card portrait
+          const bg = ctx.createRadialGradient(cw * 0.5, ch * 0.48, 3, cw * 0.5, ch * 0.5, cw * 0.64);
+          bg.addColorStop(0, `${glow}58`);
+          bg.addColorStop(0.55, `${dark}cc`);
           bg.addColorStop(1, '#0b0914');
           ctx.fillStyle = bg;
           ctx.fillRect(0, 0, cw, ch);
@@ -60,7 +72,7 @@ export const ThiefEvoPortrait: React.FC<Props> = ({
             ctx.save();
             ctx.translate(cw * 0.5, ch * 0.54);
             ctx.rotate(t * 0.7);
-            ctx.strokeStyle = `${p.trimColor}44`;
+            ctx.strokeStyle = `${hDef.accentColor}55`;
             ctx.lineWidth = 1.2;
             ctx.setLineDash([5, 4]);
             ctx.beginPath();
@@ -73,12 +85,12 @@ export const ThiefEvoPortrait: React.FC<Props> = ({
           // Ground shadow
           ctx.fillStyle = 'rgba(0, 0, 0, 0.46)';
           ctx.beginPath();
-          ctx.ellipse(cw * 0.5, ch * 0.84, cw * 0.28, ch * 0.08, 0, 0, Math.PI * 2);
+          ctx.ellipse(cw * 0.5, ch * 0.85, cw * 0.28, ch * 0.08, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          // Live animated evolved Thief character (100% hand-painted dark-fantasy sprite!)
+          // Live animated evolved Hero character (100% hand-painted dark-fantasy sprite!)
           const bob = Math.sin(t * 3.8) * 1.4;
-          const charBaseSize = cw * (curLv >= 4 ? 0.78 : 0.84);
+          const charBaseSize = cw * (curLv >= 12 ? 0.77 : 0.84);
           const centerY = ch * 0.56 + bob;
 
           drawEvolvedThief({
@@ -87,6 +99,8 @@ export const ThiefEvoPortrait: React.FC<Props> = ({
             y: centerY,
             baseSize: charBaseSize,
             evoLevel: curLv,
+            heroId: curHero,
+            godhoodLevel: curGod,
             equipMaskSkin: curMask,
             facing: 1,
             animClock: t,
@@ -107,21 +121,22 @@ export const ThiefEvoPortrait: React.FC<Props> = ({
   return (
     <div
       style={{
-        width: `clamp(56px, calc(${size}px * var(--ui-scale)), 88px)`,
-        height: `clamp(56px, calc(${size}px * var(--ui-scale)), 88px)`,
+        width: fixedSize ? size : `clamp(56px, calc(${size}px * var(--ui-scale)), 88px)`,
+        height: fixedSize ? size : `clamp(56px, calc(${size}px * var(--ui-scale)), 88px)`,
         borderRadius: 12,
-        border: `2px solid ${pal.glowColor}`,
-        boxShadow: `0 0 12px ${pal.glowColor}55, inset 0 0 10px ${pal.armorDark}`,
+        border: `2px solid ${borderCol}`,
+        boxShadow: `0 0 14px ${borderCol}55, inset 0 0 10px ${appearance.palette.armorDark}`,
         overflow: 'hidden',
         flexShrink: 0,
         position: 'relative',
         background: '#0b0914',
       }}
-      title={`${evoLevel}阶 · ${appearance.formName} (${appearance.featureHint})`}
+      title={`${heroDef.name} · ${evoLevel}阶 · ${formName}`}
     >
       <canvas
         ref={canvasRef}
         data-evo-portrait-level={evoLevel}
+        data-evo-portrait-hero={heroId}
         style={{
           width: '100%',
           height: '100%',
@@ -139,8 +154,8 @@ export const ThiefEvoPortrait: React.FC<Props> = ({
           padding: '1px 4px',
           borderRadius: 5,
           background: 'rgba(9, 8, 15, 0.85)',
-          border: `1px solid ${pal.glowColor}`,
-          color: pal.nameColor,
+          border: `1px solid ${borderCol}`,
+          color: '#fef08a',
           pointerEvents: 'none',
         }}
       >

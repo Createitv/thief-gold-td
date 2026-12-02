@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import type { GameEngine } from '../core/engine';
+import { HERO_CATALOG } from '../core/heroCatalog';
 import { TRIAL_MUTATORS } from '../core/stage2Data';
-import type { GameMode, TierMultiplier, TrialId } from '../core/types';
+import type { GameMode, HeroId, TierMultiplier, TrialId } from '../core/types';
 
 interface Props {
   engine: GameEngine;
@@ -10,6 +11,7 @@ interface Props {
 
 export const SettingsModal: React.FC<Props> = ({ engine, onClose }) => {
   const { state } = engine;
+  const [pickHero, setPickHero] = useState<HeroId | 'ask'>(state.heroId);
   const [pickMode, setPickMode] = useState<GameMode>(state.mode === 'casual' ? 'casual' : 'main');
   const [pickN, setPickN] = useState<number>(state.difficulty);
   const [pickTier, setPickTier] = useState<TierMultiplier>(state.tierMult);
@@ -183,22 +185,66 @@ export const SettingsModal: React.FC<Props> = ({ engine, onClose }) => {
               })}
             </div>
 
-            <button
-              type="button"
-              className="df-btn df-btn-primary"
-              style={{ width: '100%', padding: '10px 14px', fontSize: 'var(--fs-md)', marginTop: 'auto' }}
-              onClick={() => {
-                engine.startNewRun({
-                  mode: pickMode,
-                  difficulty: pickMode === 'casual' ? 1 : pickN,
-                  tierMult: pickMode === 'casual' ? 1 : pickTier,
-                  activeTrials: pickTrials,
-                });
-                onClose();
-              }}
-            >
-              以所选配置开始新对局
-            </button>
+            <div className="section-label">
+              <span>新对局出战传奇英雄</span>
+            </div>
+            <div className="grid-2" style={{ gap: 6 }}>
+              {HERO_CATALOG.map((h) => (
+                <button
+                  key={h.id}
+                  type="button"
+                  className={`df-card clickable ${pickHero === h.id ? 'affordable' : ''}`}
+                  onClick={() => setPickHero(h.id)}
+                  style={{
+                    padding: '6px 8px',
+                    borderColor: pickHero === h.id ? h.borderColor : undefined,
+                  }}
+                >
+                  <div className="card-title" style={{ color: pickHero === h.id ? '#fef08a' : '#ffffff', fontSize: 'var(--fs-sm)' }}>
+                    {h.emoji} {h.shortClass}
+                  </div>
+                  <div className="card-sub">{h.ultIcon} {h.ultName}</div>
+                </button>
+              ))}
+            </div>
+
+            <div className="grid-2" style={{ marginTop: 'auto', gap: 8 }}>
+              <button
+                type="button"
+                className="df-btn df-btn-frost"
+                style={{ width: '100%', padding: '10px 10px', fontSize: 'var(--fs-sm)' }}
+                onClick={() => {
+                  engine.startNewRun({
+                    mode: pickMode,
+                    difficulty: pickMode === 'casual' ? 1 : pickN,
+                    tierMult: pickMode === 'casual' ? 1 : pickTier,
+                    activeTrials: pickTrials,
+                    skipHeroSelect: false,
+                  });
+                  onClose();
+                }}
+              >
+                ⚔️ 新开一局 (重选英雄)
+              </button>
+              <button
+                type="button"
+                className="df-btn df-btn-primary"
+                style={{ width: '100%', padding: '10px 10px', fontSize: 'var(--fs-sm)' }}
+                onClick={() => {
+                  engine.startNewRun({
+                    mode: pickMode,
+                    difficulty: pickMode === 'casual' ? 1 : pickN,
+                    tierMult: pickMode === 'casual' ? 1 : pickTier,
+                    activeTrials: pickTrials,
+                    heroId: pickHero === 'ask' ? state.heroId : pickHero,
+                    skipHeroSelect: pickHero !== 'ask',
+                  });
+                  onClose();
+                }}
+              >
+                立即以所选配置开局
+              </button>
+            </div>
           </div>
         </div>
       </div>
