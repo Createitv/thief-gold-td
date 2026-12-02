@@ -37,6 +37,8 @@ export const ChallengePanel: React.FC<Props> = ({ engine }) => {
     const cd = challenges.cooldowns[key];
     const popFull = key === 'pop' && state.popTotalEarned >= state.maxPop;
     const ready = cd <= 0 && !popFull;
+    const cdMax = Math.max(1, meta.cooldown);
+    const cdPct = popFull ? 100 : ready ? 100 : Math.max(0, Math.min(100, (1 - cd / cdMax) * 100));
     const crystalAmt =
       meta.row === 2
         ? computeEliteCrystalReward(meta.crystalsBase, waveRef, state.difficulty, state.archiveHook.crystalBonus)
@@ -46,86 +48,125 @@ export const ChallengePanel: React.FC<Props> = ({ engine }) => {
       <button
         key={key}
         type="button"
-        className={`df-card clickable ${ready ? 'affordable' : 'disabled'}`}
+        className={`df-card clickable bento-challenge-card ${ready ? 'affordable' : 'disabled'}`}
         onClick={() => engine.triggerChallenge(key)}
         style={{
           alignItems: 'center',
           textAlign: 'center',
           borderColor: ready ? `${entry.themeColor}88` : undefined,
         }}
+        title={`${entry.name} · ${entry.shortDesc}${entry.traitTag ? ` · ${entry.traitTag}` : ''}`}
       >
-        <div
-          style={{
-            width: 44,
-            height: 44,
-            borderRadius: 8,
-            border: `1.5px solid ${entry.themeColor}aa`,
-            background: 'radial-gradient(circle, rgba(35, 32, 58, 0.92), rgba(10, 11, 20, 0.96))',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            overflow: 'hidden',
-          }}
-        >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%' }}>
           <div
             style={{
-              filter: entry.hueShift ? `hue-rotate(${entry.hueShift}deg) saturate(112%)` : undefined,
+              width: 34,
+              height: 34,
+              borderRadius: 7,
+              border: `1.5px solid ${entry.themeColor}aa`,
+              background: 'radial-gradient(circle, rgba(35, 32, 58, 0.92), rgba(10, 11, 20, 0.96))',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
+              flexShrink: 0,
+              overflow: 'hidden',
             }}
           >
-            <GameIcon name={entry.sprite} size={40} />
+            <div
+              style={{
+                filter: entry.hueShift ? `hue-rotate(${entry.hueShift}deg) saturate(112%)` : undefined,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <GameIcon name={entry.sprite} size={30} />
+            </div>
+          </div>
+
+          <div style={{ minWidth: 0, flex: 1, textAlign: 'left' }}>
+            <div
+              className="card-title"
+              style={{
+                color: meta.row === 2 ? entry.accentColor : '#f8fafc',
+                fontSize: 'var(--fs-sm)',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {entry.name}
+            </div>
+            <div
+              className="card-sub"
+              style={{
+                color: meta.row === 2 ? '#e9d5ff' : '#cbd5e1',
+                fontSize: 'calc(10.5px * var(--ui-scale))',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {entry.shortDesc}
+            </div>
           </div>
         </div>
 
-        <div className="card-title" style={{ color: meta.row === 2 ? entry.accentColor : '#f8fafc', fontSize: 'var(--fs-sm)' }}>
-          {entry.name}
+        {/* Trait / Crystal / Abyss Tags */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 3, width: '100%' }}>
+          {entry.traitTag && (
+            <span
+              className="badge-mini"
+              style={{
+                background: 'rgba(88, 28, 135, 0.65)',
+                color: '#f5d0fe',
+                border: `1px solid ${entry.themeColor}88`,
+                fontSize: 'calc(9.5px * var(--ui-scale))',
+                padding: '1px 5px',
+              }}
+            >
+              {entry.traitTag}
+            </span>
+          )}
+          {meta.row === 2 && (
+            <span className="cost-pill bento-pill-xs crystal">
+              +{formatNumber(crystalAmt)}晶{epoch.equipDropChance > 0 ? '+箱' : ''}
+            </span>
+          )}
+          {epoch.abyssScoreBonus > 0 && (
+            <span
+              className="badge-mini"
+              style={{
+                background: 'rgba(136, 19, 55, 0.72)',
+                color: '#fda4af',
+                border: '1px solid #fb7185',
+                fontSize: 'calc(9.5px * var(--ui-scale))',
+                padding: '1px 4px',
+              }}
+            >
+              +深渊分
+            </span>
+          )}
         </div>
-        <div className="card-desc" style={{ color: meta.row === 2 ? '#e9d5ff' : '#cbd5e1', fontSize: 'var(--fs-xs)' }}>
-          {entry.shortDesc}
+
+        {/* Cooldown Status + Progress Bar */}
+        <div style={{ width: '100%', marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 3 }}>
+          <span
+            className={`cost-pill bento-pill-xs ${popFull ? 'cyan' : ready ? 'wood' : 'insufficient'}`}
+            style={{ width: '100%' }}
+          >
+            {popFull ? '已满60' : ready ? '⚡ 可挑战' : `冷却 ${Math.ceil(cd)}s`}
+          </span>
+          <div className="cd-mini-track">
+            <div
+              className="cd-mini-fill"
+              style={{
+                width: `${cdPct}%`,
+                background: popFull ? '#38bdf8' : ready ? '#4ade80' : entry.themeColor,
+              }}
+            />
+          </div>
         </div>
-
-        {entry.traitTag && (
-          <span
-            className="badge-mini"
-            style={{
-              background: 'rgba(88, 28, 135, 0.65)',
-              color: '#f5d0fe',
-              border: `1px solid ${entry.themeColor}88`,
-              fontSize: 10,
-            }}
-          >
-            {entry.traitTag}
-          </span>
-        )}
-
-        {meta.row === 2 && (
-          <span className="cost-pill crystal">
-            +{formatNumber(crystalAmt)}水晶{epoch.equipDropChance > 0 ? ' · 装备箱' : ''}
-          </span>
-        )}
-
-        {epoch.abyssScoreBonus > 0 && (
-          <span
-            className="badge-mini"
-            style={{
-              background: 'rgba(136, 19, 55, 0.72)',
-              color: '#fda4af',
-              border: '1px solid #fb7185',
-              fontSize: 10,
-            }}
-          >
-            +深渊积分
-          </span>
-        )}
-
-        <span
-          className={`cost-pill ${popFull ? 'cyan' : ready ? 'wood' : 'insufficient'}`}
-          style={{ marginTop: 'auto' }}
-        >
-          {popFull ? '已满60' : ready ? '可挑战' : `${Math.ceil(cd)}s`}
-        </span>
       </button>
     );
   };
@@ -133,86 +174,83 @@ export const ChallengePanel: React.FC<Props> = ({ engine }) => {
   const pigReady = challenges.pigCharges > 0;
 
   return (
-    <div className="panel-stack">
-      {/* 🔥 Wave-Driven 5-Epoch Challenge Evolution Header Card */}
+    <div className="panel-stack bento-tight">
+      {/* Compact 1-Row Epoch Header Strip */}
       <div
-        className="df-card"
+        className="df-card bento-epoch-bar"
         style={{
           borderColor: epoch.borderColor,
           background: epoch.bgGradient,
-          padding: '8px 10px',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            <span
-              className="badge-mini"
-              style={{
-                background: 'rgba(10, 10, 22, 0.88)',
-                color: epoch.themeColor,
-                border: `1.5px solid ${epoch.themeColor}`,
-                fontWeight: 900,
-              }}
-            >
-              纪元 {epoch.roman}
-            </span>
-            <span style={{ fontSize: 'var(--fs-md)', fontWeight: 900, color: epoch.themeColor }}>
-              {epoch.title}（{epoch.waveRangeText}）
-            </span>
-          </div>
-
-          <span
-            className="badge-mini"
-            style={{
-              background: 'rgba(15, 23, 42, 0.85)',
-              color: nextEpochInfo ? '#bae6fd' : '#fda4af',
-              border: `1px solid ${nextEpochInfo ? '#38bdf8' : '#fb7185'}`,
-            }}
-          >
-            {nextEpochInfo
-              ? `距下一纪元【${nextEpochInfo.next.title}】还差 ${nextEpochInfo.wavesLeft} 波`
-              : '🌌 已达终极深渊纪元'}
-          </span>
-        </div>
-
-        <div className="card-desc" style={{ color: '#f1f5f9', marginTop: 4 }}>
-          当前纪元加成：<b style={{ color: epoch.themeColor }}>{epoch.summaryTag}</b>
-        </div>
+        <span
+          className="badge-mini"
+          style={{
+            background: 'rgba(10, 10, 22, 0.88)',
+            color: epoch.themeColor,
+            border: `1.5px solid ${epoch.themeColor}`,
+            fontWeight: 900,
+          }}
+        >
+          纪元 {epoch.roman}
+        </span>
+        <span style={{ fontSize: 'var(--fs-sm)', fontWeight: 900, color: epoch.themeColor, whiteSpace: 'nowrap' }}>
+          {epoch.title}({epoch.waveRangeText})
+        </span>
+        <span
+          style={{
+            fontSize: 'var(--fs-xs)',
+            color: '#f1f5f9',
+            fontWeight: 700,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+            flex: 1,
+          }}
+          title={epoch.summaryTag}
+        >
+          {epoch.summaryTag}
+        </span>
+        <span
+          className="badge-mini"
+          style={{
+            background: 'rgba(15, 23, 42, 0.85)',
+            color: nextEpochInfo ? '#bae6fd' : '#fda4af',
+            border: `1px solid ${nextEpochInfo ? '#38bdf8' : '#fb7185'}`,
+          }}
+        >
+          {nextEpochInfo ? `下纪元还差${nextEpochInfo.wavesLeft}波` : '🌌 终极深渊'}
+        </span>
       </div>
 
-      {/* Central Archive Plaza: Phantom Beast Summon Bar (unlocked after Wave 40!) */}
+      {/* Central Archive Plaza: Compact Phantom Beast Bar (only after Wave 40!) */}
       {state.phase === 'plaza' && (
         <div
-          className="df-card"
+          className="df-card bento-card-compact"
           style={{
             borderColor: '#38bdf8',
-            borderWidth: 2,
             background: 'linear-gradient(180deg, rgba(12,74,110,0.52) 0%, #14172b 100%)',
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6, flexWrap: 'wrap' }}>
-            <span className="card-title" style={{ color: '#7dd3fc' }}>
-              🏛 中央存档广场 · 幻兽BOSS挑战 (每日上限8次)
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+            <span style={{ fontSize: 'var(--fs-xs)', fontWeight: 900, color: '#7dd3fc' }}>
+              🏛 中央广场 · 幻兽BOSS (每日8次)
             </span>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 5 }}>
               <button
                 type="button"
-                className="df-btn df-btn-primary"
+                className="df-btn df-btn-primary bento-btn-xs"
                 onClick={() => engine.enterInfiniteAbyssFromPlaza()}
                 style={{ borderColor: '#e879f9', background: 'linear-gradient(135deg, #7e22ce, #db2777)' }}
               >
-                🌌 踏入无穷深渊 (第41波→∞!)
+                🌌 踏入无穷深渊(W41→∞)
               </button>
-              <button
-                type="button"
-                className="df-btn"
-                onClick={() => engine.restart(state.difficulty)}
-              >
+              <button type="button" className="df-btn bento-btn-xs" onClick={() => engine.restart(state.difficulty)}>
                 开新局
               </button>
             </div>
           </div>
-          <div className="grid-5">
+          <div className="grid-5" style={{ gap: 5 }}>
             {PHANTOM_BEASTS.map((b) => {
               const rec = metaStore.data.beasts[b.id];
               const capped = rec.todayKills >= b.dailyCap;
@@ -220,14 +258,14 @@ export const ChallengePanel: React.FC<Props> = ({ engine }) => {
                 <button
                   key={b.id}
                   type="button"
-                  className={`df-card clickable ${capped ? 'disabled' : 'affordable'}`}
+                  className={`df-card clickable bento-card-compact ${capped ? 'disabled' : 'affordable'}`}
                   onClick={() => engine.summonPhantomBeast(b.id)}
-                  style={{ alignItems: 'center', textAlign: 'center' }}
+                  style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, padding: '4px 5px' }}
                   title={b.bonusDesc}
                 >
-                  <GameIcon name={b.sprite} size="var(--icon-md)" />
-                  <div className="card-title">{b.name.slice(0, 4)}</div>
-                  <span className={`cost-pill ${capped ? 'insufficient' : 'wood'}`}>
+                  <GameIcon name={b.sprite} size="20px" />
+                  <span style={{ fontSize: 'calc(11px * var(--ui-scale))', fontWeight: 800 }}>{b.name.slice(0, 3)}</span>
+                  <span style={{ fontSize: 'calc(10px * var(--ui-scale))', color: capped ? '#fca5a5' : '#86efac', fontWeight: 900 }}>
                     {rec.todayKills}/{b.dailyCap}
                   </span>
                 </button>
@@ -237,41 +275,45 @@ export const ChallengePanel: React.FC<Props> = ({ engine }) => {
         </div>
       )}
 
-      {/* Row 1: Basic Resource Challenges (Dynamic per Epoch!) */}
-      <div className="section-label">
+      {/* Row 1 (4 Columns): Gold / Wood / Kill / Pop Challenges */}
+      <div className="section-label bento-label">
         <span>第1排 · 纪元{epoch.roman}基础悬赏（自动挑战1）</span>
-        <span style={{ color: '#93c5fd' }}>
-          已获人口 {state.popTotalEarned}/{state.maxPop} · 金木×{epoch.row1ResMult}
+        <span style={{ color: '#93c5fd', fontSize: 'var(--fs-xs)' }}>
+          人口 {state.popTotalEarned}/{state.maxPop} · 金木×{epoch.row1ResMult}
         </span>
       </div>
-      <div className="grid-4">{ROW1_CHALLENGES.map(renderChallengeCard)}</div>
+      <div className="grid-4" style={{ gap: 6 }}>{ROW1_CHALLENGES.map(renderChallengeCard)}</div>
 
-      {/* Row 2: Elite Challenges (Dynamic per Epoch!) */}
-      <div className="section-label">
-        <span>第2排 · 纪元{epoch.roman}精英领主（稳定掉天书水晶）</span>
-        <span style={{ color: '#e9d5ff' }}>
+      {/* Row 2 (4 Columns): Elite Lords 1..4 */}
+      <div className="section-label bento-label">
+        <span>第2排 · 纪元{epoch.roman}精英领主（稳定掉水晶）</span>
+        <span style={{ color: '#e9d5ff', fontSize: 'var(--fs-xs)' }}>
           {epoch.equipDropChance > 0
-            ? `✨ ${Math.round(epoch.equipDropChance * 100)}%掉高阶装备箱!`
+            ? `✨ ${Math.round(epoch.equipDropChance * 100)}%掉高阶装备箱`
             : state.archiveHook.hasCrystalWand
             ? '✦水晶法杖+35'
             : '随波进化形态与爆率'}
         </span>
       </div>
-      <div className="grid-4">{ROW2_CHALLENGES.map(renderChallengeCard)}</div>
+      <div className="grid-4" style={{ gap: 6 }}>{ROW2_CHALLENGES.map(renderChallengeCard)}</div>
 
-      {/* Row 3: Evolved Golden Pig (Z) + Auto 1 + Auto 2 + Info */}
-      <div className="section-label">
-        <span>第3排 · 进化金猪爆发与自动化开关</span>
-        <span style={{ color: pigEvo.badgeColor }}>当前形态：{pigEvo.name} ({derived.pigStealMult}×)</span>
+      {/* Row 3 (3 Columns): Wide Golden Pig (Z) | Auto 1 Toggle | Auto 2 Toggle */}
+      <div className="section-label bento-label">
+        <span>第3排 · 进化金猪爆发 & 自动挑战开关</span>
+        <span style={{ color: pigEvo.badgeColor, fontSize: 'var(--fs-xs)' }}>
+          {pigEvo.name} ({derived.pigStealMult}×) {pigEvo.nextHint ? `· ${pigEvo.nextHint}` : '· 终极天猪皇!'}
+        </span>
       </div>
-      <div className="grid-4">
+      <div className="bento-challenge-row3">
         <button
           type="button"
-          className={`df-card clickable pig-card ${pigReady ? '' : 'disabled'}`}
+          className={`df-card clickable pig-card bento-card-compact ${pigReady ? '' : 'disabled'}`}
           onClick={() => engine.triggerGoldPig()}
           style={{
+            flexDirection: 'row',
             alignItems: 'center',
-            textAlign: 'center',
+            gap: 10,
+            textAlign: 'left',
             borderColor: pigReady ? pigEvo.haloColor : undefined,
           }}
         >
@@ -285,103 +327,82 @@ export const ChallengePanel: React.FC<Props> = ({ engine }) => {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
+              flexShrink: 0,
             }}
           >
-            <GameIcon name={pigEvo.sprite} size={44} />
+            <GameIcon name={pigEvo.sprite} size={42} />
           </div>
-          <div className="card-title" style={{ color: pigEvo.badgeColor, fontSize: 'var(--fs-sm)' }}>
-            {pigEvo.name} (Z)
-          </div>
-          <div className="card-desc" style={{ color: '#fde68a', fontSize: 'var(--fs-xs)' }}>
-            {derived.pigStealMult}倍金 · {pigEvo.bonusDropTag}
-          </div>
-          <span
-            className="badge-mini"
-            style={{
-              background: pigReady ? '#ca8a04' : '#334155',
-              color: '#fffbeb',
-            }}
-          >
-            次数 {challenges.pigCharges}/{GOLD_PIG_MAX_CHARGES}
-          </span>
-          <div className="card-sub" style={{ color: '#fcd34d', fontWeight: 700, fontSize: 10 }}>
-            {challenges.pigCharges >= GOLD_PIG_MAX_CHARGES
-              ? '已存满3次'
-              : `充能 ${formatTime(challenges.pigRechargeTimer)}`}
+          <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 5 }}>
+              <span className="card-title" style={{ color: pigEvo.badgeColor, fontSize: 'var(--fs-md)' }}>
+                🐷 {pigEvo.name} (Z)
+              </span>
+              <span
+                className="badge-mini"
+                style={{
+                  background: pigReady ? '#ca8a04' : '#334155',
+                  color: '#fffbeb',
+                }}
+              >
+                {challenges.pigCharges}/{GOLD_PIG_MAX_CHARGES}次
+              </span>
+            </div>
+            <div className="card-sub" style={{ color: '#fde68a', fontWeight: 800 }}>
+              {derived.pigStealMult}倍暴富偷金 · {pigEvo.bonusDropTag}
+            </div>
+            <div style={{ fontSize: 'calc(10.5px * var(--ui-scale))', color: '#fcd34d', fontWeight: 700 }}>
+              {challenges.pigCharges >= GOLD_PIG_MAX_CHARGES
+                ? '✨ 已存满3次 · 点击立即召唤！'
+                : `充能中 ${formatTime(challenges.pigRechargeTimer)} · 受击爆木/水晶`}
+            </div>
           </div>
         </button>
 
         <button
           type="button"
-          className={`df-card clickable ${challenges.autoChallenge1 ? 'active-toggle' : ''}`}
+          className={`df-card clickable bento-card-compact ${challenges.autoChallenge1 ? 'active-toggle' : ''}`}
           onClick={() => engine.toggleAutoChallenge(1)}
-          style={{ alignItems: 'center', textAlign: 'center' }}
+          style={{ alignItems: 'center', justifyContent: 'center', textAlign: 'center' }}
         >
-          <GameIcon name="auto" size="var(--icon-lg)" />
-          <div className="card-title">自动挑战 1</div>
-          <div className="card-desc">自动循环第1排</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+            <GameIcon name="auto" size="20px" />
+            <span className="card-title" style={{ fontSize: 'var(--fs-sm)' }}>自动挑战 1</span>
+          </div>
+          <div className="card-sub">循环第1排(X)</div>
           <span
-            className={`cost-pill ${challenges.autoChallenge1 ? 'wood' : ''}`}
+            className={`cost-pill bento-pill-xs ${challenges.autoChallenge1 ? 'wood' : ''}`}
             style={{
-              marginTop: 'auto',
               background: challenges.autoChallenge1 ? '#15803d' : '#334155',
               borderColor: challenges.autoChallenge1 ? '#4ade80' : '#64748b',
               color: '#ffffff',
             }}
           >
-            {challenges.autoChallenge1 ? '已开启' : '已关闭'}
+            {challenges.autoChallenge1 ? '✓ 已开启' : '已关闭'}
           </span>
         </button>
 
         <button
           type="button"
-          className={`df-card clickable ${challenges.autoChallenge2 ? 'active-toggle' : ''}`}
+          className={`df-card clickable bento-card-compact ${challenges.autoChallenge2 ? 'active-toggle' : ''}`}
           onClick={() => engine.toggleAutoChallenge(2)}
-          style={{ alignItems: 'center', textAlign: 'center' }}
+          style={{ alignItems: 'center', justifyContent: 'center', textAlign: 'center' }}
         >
-          <GameIcon name="auto" size="var(--icon-lg)" />
-          <div className="card-title">自动挑战 2</div>
-          <div className="card-desc">自动循环精英排</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+            <GameIcon name="auto" size="20px" />
+            <span className="card-title" style={{ fontSize: 'var(--fs-sm)' }}>自动挑战 2</span>
+          </div>
+          <div className="card-sub">循环精英排</div>
           <span
-            className={`cost-pill ${challenges.autoChallenge2 ? 'wood' : ''}`}
+            className={`cost-pill bento-pill-xs ${challenges.autoChallenge2 ? 'wood' : ''}`}
             style={{
-              marginTop: 'auto',
               background: challenges.autoChallenge2 ? '#15803d' : '#334155',
               borderColor: challenges.autoChallenge2 ? '#4ade80' : '#64748b',
               color: '#ffffff',
             }}
           >
-            {challenges.autoChallenge2 ? '已开启' : '已关闭'}
+            {challenges.autoChallenge2 ? '✓ 已开启' : '已关闭'}
           </span>
         </button>
-
-        <div
-          className="df-card"
-          style={{
-            alignItems: 'center',
-            justifyContent: 'center',
-            textAlign: 'center',
-            background: 'rgba(20, 26, 48, 0.72)',
-          }}
-        >
-          <GameIcon name="stomp" size="var(--icon-md)" />
-          <div className="card-title" style={{ color: '#fde047' }}>金猪进化</div>
-          <div className="card-desc" style={{ fontSize: 'var(--fs-xs)' }}>
-            {pigEvo.nextHint ? (
-              <>
-                {pigEvo.nextHint}
-                <br />
-                <span style={{ color: '#93c5fd' }}>高阶金猪受击额外爆木/水晶!</span>
-              </>
-            ) : (
-              <>
-                已觉醒终极天猪皇!
-                <br />
-                120×偷金+爆木+水晶+深渊分!
-              </>
-            )}
-          </div>
-        </div>
       </div>
     </div>
   );

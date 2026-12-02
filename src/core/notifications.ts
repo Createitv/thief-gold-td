@@ -46,6 +46,7 @@ export interface DockBadgeCounts {
   tabs: Record<BottomTab, number>;
   techAttr: number;
   techRes: number;
+  techAmp: number;
   f4Count: number;
   hasBagMerge: boolean;
 }
@@ -182,12 +183,8 @@ export function computeDockBadges(engine: GameEngine): DockBadgeCounts {
   const kShop = getHighShopKillCost(highShop.killPerSecLv + 1);
   if (state.gold >= kShop.gold && state.pop >= kShop.pop) techRes++;
 
-  // 5. TianShu tab: crystal comprehend/upgrade + amp tech affordable
-  let tianshuCount = 0;
-  for (const slot of tianshuSlots) {
-    const cost = slot.skillId ? getTianShuUpgradeCost(slot.level) : TIANSHU_COMPREHEND_COST;
-    if (state.crystals >= cost) tianshuCount++;
-  }
+  // 4c. Tech tab — Amp specialization (7 independent damage multipliers)
+  let techAmp = 0;
   const ampLvMap = {
     physDmg: ampTech.physDmgLv,
     physCritDmg: ampTech.physCritDmgLv,
@@ -198,7 +195,14 @@ export function computeDockBadges(engine: GameEngine): DockBadgeCounts {
     basicAtkDmg: ampTech.basicAtkDmgLv,
   };
   for (const cfg of AMP_TECH_CONFIGS) {
-    if (state.gold >= getAmpTechCost(cfg.key, ampLvMap[cfg.key] + 1)) tianshuCount++;
+    if (state.gold >= getAmpTechCost(cfg.key, ampLvMap[cfg.key] + 1)) techAmp++;
+  }
+
+  // 5. TianShu tab: crystal comprehend/upgrade (4 Monk Arcane slots)
+  let tianshuCount = 0;
+  for (const slot of tianshuSlots) {
+    const cost = slot.skillId ? getTianShuUpgradeCost(slot.level) : TIANSHU_COMPREHEND_COST;
+    if (state.crystals >= cost) tianshuCount++;
   }
 
   // 6. Gamble / Roguelike tab: pending boss synergy draft, unpicked talent, lucky points, treasure/reroll, or ready 3:00 investment
@@ -269,7 +273,7 @@ export function computeDockBadges(engine: GameEngine): DockBadgeCounts {
       thief: thiefCount,
       equip: equipCount,
       challenge: challengeCount,
-      tech: techAttr + techRes,
+      tech: techAttr + techRes + techAmp,
       tianshu: tianshuCount,
       gamble: gambleCount,
       defense: defenseCount,
@@ -277,6 +281,7 @@ export function computeDockBadges(engine: GameEngine): DockBadgeCounts {
     },
     techAttr,
     techRes,
+    techAmp,
     f4Count,
     hasBagMerge,
   };

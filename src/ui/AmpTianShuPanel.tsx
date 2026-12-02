@@ -2,43 +2,89 @@ import React from 'react';
 import type { GameEngine } from '../core/engine';
 import { formatExactCost, formatNumber } from '../core/format';
 import {
-  AMP_TECH_CONFIGS,
   TIANSHU_COMPREHEND_COST,
   TIANSHU_SKILLS,
-  getAmpTechCost,
   getTianShuUpgradeCost,
 } from '../core/stage2Data';
 import { GameIcon } from './GameIcon';
 
 interface Props {
   engine: GameEngine;
+  onJumpAmpTech?: () => void;
 }
 
-export const AmpTianShuPanel: React.FC<Props> = ({ engine }) => {
+export const AmpTianShuPanel: React.FC<Props> = ({ engine, onJumpAmpTech }) => {
   const { state, derived } = engine;
-  const { ampTech, tianshuSlots } = state;
+  const { tianshuSlots } = state;
 
-  const lvMap = {
-    physDmg: ampTech.physDmgLv,
-    physCritDmg: ampTech.physCritDmgLv,
-    agiWaveDmg: ampTech.agiWaveDmgLv,
-    magicDmg: ampTech.magicDmgLv,
-    magicCritDmg: ampTech.magicCritDmgLv,
-    intWaveDmg: ampTech.intWaveDmgLv,
-    basicAtkDmg: ampTech.basicAtkDmgLv,
-  };
+  const firstEmptySlot = tianshuSlots.find((s) => !s.skillId);
+  const canComprehend =
+    firstEmptySlot !== undefined && state.crystals >= TIANSHU_COMPREHEND_COST;
 
   return (
-    <div className="panel-stack">
-      {/* Section 1: 天书修士 (4 Yellow-Cross Crystal Skill Slots) */}
-      <div className="section-label">
-        <span style={{ color: '#e9d5ff' }}>
-          ✦ 天书修士 (4槽 · 触发率 {Math.round(derived.tianshuProcChance * 100)}%)
-        </span>
-        <span style={{ color: '#d8b4fe' }}>当前水晶: {formatNumber(state.crystals)}</span>
+    <div className="panel-stack bento-tight">
+      {/* Top Bar: Crystal Balance + Quick Comprehend Button + Shortcut to Amp Tech */}
+      <div
+        className="df-card bento-card-compact"
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 8,
+          borderColor: 'rgba(192, 132, 252, 0.65)',
+          background: 'linear-gradient(135deg, rgba(88, 28, 135, 0.36) 0%, rgba(19, 15, 34, 0.96) 100%)',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+            <GameIcon name="crystal" size="22px" />
+            <span style={{ fontSize: 'var(--fs-md)', fontWeight: 900, color: '#e9d5ff' }}>
+              💎 {formatNumber(state.crystals)} 水晶
+            </span>
+          </div>
+          <span
+            className="badge-mini"
+            style={{ background: 'rgba(59, 7, 100, 0.72)', color: '#f5d0fe', border: '1px solid #c084fc' }}
+          >
+            触发率 {Math.round(derived.tianshuProcChance * 100)}%
+          </span>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <button
+            type="button"
+            className={`df-btn bento-btn-sm ${canComprehend ? 'df-btn-primary' : ''}`}
+            disabled={!canComprehend}
+            onClick={() => {
+              if (firstEmptySlot) engine.interactTianShuSlot(firstEmptySlot.slotIndex);
+            }}
+            title="消耗100天书水晶随机领悟一门未拥有的修士天书法术"
+          >
+            {firstEmptySlot
+              ? `✦ 领悟新天书 (${TIANSHU_COMPREHEND_COST}晶)`
+              : '✓ 4槽已全部领悟'}
+          </button>
+
+          {onJumpAmpTech && (
+            <button
+              type="button"
+              className="df-btn df-btn-frost bento-btn-sm"
+              onClick={onJumpAmpTech}
+              title="前往【科技 → 增幅专精】强化物理/法术/普攻独立乘区"
+            >
+              💥 增幅专精 →
+            </button>
+          )}
+        </div>
       </div>
 
-      <div className="grid-2">
+      {/* 2x2 Monk Arcane Grid */}
+      <div className="section-label bento-label">
+        <span style={{ color: '#e9d5ff' }}>📖 天书修士 · 4槽水晶被动法术（攻击自动触发全屏秘术）</span>
+        <span className="card-sub">点击槽位直接领悟或升级</span>
+      </div>
+
+      <div className="grid-2" style={{ gap: 8 }}>
         {tianshuSlots.map((slot) => {
           const skill = slot.skillId ? TIANSHU_SKILLS.find((s) => s.id === slot.skillId) : null;
           const cost = skill ? getTianShuUpgradeCost(slot.level) : TIANSHU_COMPREHEND_COST;
@@ -59,22 +105,22 @@ export const AmpTianShuPanel: React.FC<Props> = ({ engine }) => {
             <button
               key={slot.slotIndex}
               type="button"
-              className={`df-card clickable ${canAfford ? 'affordable' : 'disabled'}`}
+              className={`df-card clickable bento-tianshu-card ${canAfford ? 'affordable' : 'disabled'}`}
               onClick={() => engine.interactTianShuSlot(slot.slotIndex)}
               style={{
                 textAlign: 'left',
                 borderColor: skill ? `${skill.color}bb` : 'rgba(250, 204, 21, 0.55)',
                 background: skill
                   ? 'linear-gradient(180deg, rgba(58,20,92,0.68) 0%, #17122a 100%)'
-                  : 'linear-gradient(180deg, rgba(84,52,10,0.42) 0%, #171326 100%)',
+                  : 'linear-gradient(180deg, rgba(84,52,10,0.38) 0%, #171326 100%)',
               }}
             >
               {!skill ? (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, height: '100%' }}>
                   <div
                     style={{
-                      width: 'var(--icon-lg)',
-                      height: 'var(--icon-lg)',
+                      width: 44,
+                      height: 44,
                       borderRadius: 10,
                       border: '2px dashed #facc15',
                       display: 'flex',
@@ -88,13 +134,15 @@ export const AmpTianShuPanel: React.FC<Props> = ({ engine }) => {
                   >
                     ✚
                   </div>
-                  <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
+                  <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
                     <div className="card-title" style={{ color: '#fef08a' }}>
-                      槽位 {slot.slotIndex + 1} · 领悟天书
+                      天书槽位 {slot.slotIndex + 1} · 领悟新法术
                     </div>
-                    <div className="card-desc">随机习得未拥有修士法术</div>
-                    <span className={`cost-pill ${canAfford ? 'crystal' : 'insufficient'}`} style={{ width: 'fit-content' }}>
-                      💎 {cost} 水晶
+                    <div className="card-sub" style={{ color: '#e2e8f0' }}>
+                      随机习得未拥有的强力修士被动天书
+                    </div>
+                    <span className={`cost-pill bento-pill-sm ${canAfford ? 'crystal' : 'insufficient'}`} style={{ width: 'fit-content' }}>
+                      💎 {cost} 水晶领悟
                     </span>
                   </div>
                 </div>
@@ -102,25 +150,32 @@ export const AmpTianShuPanel: React.FC<Props> = ({ engine }) => {
                 <>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                      <GameIcon name={skill.iconKey} size="var(--icon-md)" />
-                      <span className="card-title" style={{ color: skill.color }}>
-                        {skill.name}
-                      </span>
+                      <GameIcon name={skill.iconKey} size="28px" />
+                      <div>
+                        <div className="card-title" style={{ color: skill.color }}>
+                          {skill.name}
+                        </div>
+                        <div style={{ fontSize: 'calc(10.5px * var(--ui-scale))', color: '#cbd5e1', fontWeight: 700 }}>
+                          {skill.damageType === 'phys' ? '⚔ 物理 · 敏捷系数' : '✨ 法术 · 智力系数'} ×{(skill.coeff * slot.level).toFixed(1)}
+                        </div>
+                      </div>
                     </div>
                     <span
                       className="badge-mini"
-                      style={{ background: 'rgba(168,85,247,0.4)', color: '#f3e8ff' }}
+                      style={{ background: 'rgba(168,85,247,0.45)', color: '#f3e8ff', border: '1px solid #c084fc' }}
                     >
                       Lv.{slot.level}
                     </span>
                   </div>
-                  <div className="card-desc">{skill.desc}</div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginTop: 'auto', paddingTop: 2 }}>
-                    <span style={{ fontSize: 'var(--fs-xs)', color: '#fde047', fontWeight: 800 }}>
-                      预计伤害 {formatNumber(estDmg)}
+
+                  <div className="card-desc" style={{ color: '#f1f5f9' }}>{skill.desc}</div>
+
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginTop: 'auto', paddingTop: 4 }}>
+                    <span style={{ fontSize: 'var(--fs-xs)', color: '#fde047', fontWeight: 900 }}>
+                      预计伤害 {formatNumber(estDmg)} · 触发 {Math.round(derived.tianshuProcChance * 100)}%
                     </span>
-                    <span className={`cost-pill ${canAfford ? 'crystal' : 'insufficient'}`}>
-                      💎 {formatExactCost(cost)}
+                    <span className={`cost-pill bento-pill-sm ${canAfford ? 'crystal' : 'insufficient'}`}>
+                      💎 {formatExactCost(cost)} 升级
                     </span>
                   </div>
                 </>
@@ -130,53 +185,21 @@ export const AmpTianShuPanel: React.FC<Props> = ({ engine }) => {
         })}
       </div>
 
-      {/* Section 2: 增幅科技 (Independent Damage Multipliers) */}
-      <div className="section-label">
-        <span>【增幅科技】独立乘区 (主敏点物理 · 主智点法术)</span>
-        <span style={{ color: '#fde047' }}>×{state.bulkMode} 升级</span>
-      </div>
-
-      <div className="grid-2">
-        {AMP_TECH_CONFIGS.map((cfg) => {
-          const lv = lvMap[cfg.key];
-          const cost = getAmpTechCost(cfg.key, lv + 1);
-          const canAfford = state.gold >= cost;
-          const totalPct = Math.round(lv * cfg.perLvPct * 100);
-          const accent =
-            cfg.branch === 'phys' ? '#fda4af' : cfg.branch === 'magic' ? '#7dd3fc' : '#fdba74';
-
-          return (
-            <button
-              key={cfg.key}
-              type="button"
-              className={`df-card clickable ${canAfford ? 'affordable' : 'disabled'}`}
-              onClick={() => engine.upgradeAmpTech(cfg.key)}
-              style={{
-                textAlign: 'left',
-                gridColumn: cfg.branch === 'common' ? 'span 2' : undefined,
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                  <GameIcon name={cfg.iconKey} size="var(--icon-md)" />
-                  <span className="card-title" style={{ color: accent }}>{cfg.name}</span>
-                </div>
-                <span className="badge-mini" style={{ background: 'rgba(15,23,42,0.9)', color: '#fef08a' }}>
-                  Lv.{lv} (+{totalPct}%)
-                </span>
-              </div>
-              <div className="card-desc">{cfg.desc}</div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginTop: 'auto', paddingTop: 2 }}>
-                <span style={{ fontSize: 'var(--fs-xs)', color: cfg.branch === 'common' ? '#fdba74' : '#cbd5e1', fontWeight: 700 }}>
-                  {cfg.branch === 'common' ? '⚠️ 不增加偷金' : '独立乘区放大'}
-                </span>
-                <span className={`cost-pill ${canAfford ? '' : 'insufficient'}`}>
-                  {formatExactCost(cost)} 金
-                </span>
-              </div>
-            </button>
-          );
-        })}
+      {/* Helpful Crystal Source Tip Strip */}
+      <div
+        className="df-card bento-card-compact"
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          background: 'rgba(20, 16, 36, 0.78)',
+          borderColor: 'rgba(192, 132, 252, 0.35)',
+          fontSize: 'var(--fs-xs)',
+          color: '#d8b4fe',
+          padding: '6px 10px',
+        }}
+      >
+        <span>💎 水晶来源：挑战中心第2排【精英领主】稳定掉落 · 每5波首领BOSS · 进化金猪受击溅射 · 水晶法杖存档加成</span>
       </div>
     </div>
   );

@@ -27,8 +27,13 @@ import { SettingsModal } from './ui/SettingsModal';
 import { TechHubPanel, type TechSubTab } from './ui/TechHubPanel';
 import { ThiefPanel } from './ui/ThiefPanel';
 import { TopHud, type UiFontSizeMode } from './ui/TopHud';
+import { ZeroScrollFitBox } from './ui/ZeroScrollFitBox';
 
 const FONT_MODE_STORAGE_KEY = 'thief_gold_td_font_mode_v1';
+const BASE_DESIGN_H = 780;
+const MIN_DESIGN_W = 1280;
+const MAX_DESIGN_W = 1760;
+const MAX_DESIGN_H = 960;
 
 function readInitialFontMode(): UiFontSizeMode {
   try {
@@ -44,17 +49,45 @@ const TAB_TITLES: Record<BottomTab, string> = {
   thief: '小偷面板 · 常驻光环 / 进化 / 词条',
   equip: '装备商店 · 11阶黄砖3合1 · 点圣吞噬',
   challenge: '挑战中心 · 12格精英与无敌金猪',
-  tech: '科技中心 · 属性 / 资源 / 高级商店',
-  tianshu: '天书修士 · 4槽水晶法术 & 独立增幅',
+  tech: '科技中心 · 属性 / 资源商店 / 增幅专精',
+  tianshu: '天书修士 · 4槽水晶被动法术',
   gamble: '肉鸽博弈 · 天赋 / 投资 / 梭哈 / 幸运',
   defense: '城防设施 · 3系战术专精塔 & 基地守门圣盾',
   quests: '任务中心 · 引导 / 签到 / 日常 / 通行证',
 };
 
 function readViewportSize() {
+  const vv = window.visualViewport;
   return {
-    w: window.innerWidth,
-    h: window.innerHeight,
+    w: Math.max(1, Math.round(vv?.width ?? window.innerWidth)),
+    h: Math.max(1, Math.round(vv?.height ?? window.innerHeight)),
+  };
+}
+
+function computeStageMetrics(vpW: number, vpH: number) {
+  const isAutoRotated = vpW < vpH;
+  const availW = Math.max(1, isAutoRotated ? vpH : vpW);
+  const availH = Math.max(1, isAutoRotated ? vpW : vpH);
+  const aspect = availW / availH;
+
+  let designW: number;
+  let designH: number;
+  if (aspect >= MIN_DESIGN_W / BASE_DESIGN_H) {
+    designH = BASE_DESIGN_H;
+    designW = Math.min(MAX_DESIGN_W, Math.max(MIN_DESIGN_W, Math.round(BASE_DESIGN_H * aspect)));
+  } else {
+    designW = MIN_DESIGN_W;
+    designH = Math.min(MAX_DESIGN_H, Math.max(BASE_DESIGN_H, Math.round(MIN_DESIGN_W / Math.max(0.5, aspect))));
+  }
+
+  const stageScale = Math.min(availW / designW, availH / designH);
+  return {
+    isAutoRotated,
+    availW,
+    availH,
+    designW,
+    designH,
+    stageScale,
   };
 }
 
@@ -75,9 +108,12 @@ export const App: React.FC = () => {
   const orientationLockTriedRef = useRef(false);
 
   const [viewport, setViewport] = useState(readViewportSize);
-  const isAutoRotated = viewport.w < viewport.h;
+  const stageMetrics = computeStageMetrics(viewport.w, viewport.h);
+  const { isAutoRotated, designW, designH, stageScale } = stageMetrics;
   const isAutoRotatedRef = useRef(isAutoRotated);
   isAutoRotatedRef.current = isAutoRotated;
+  const stageScaleRef = useRef(stageScale);
+  stageScaleRef.current = stageScale;
 
   const [fontSizeMode, setFontSizeMode] = useState<UiFontSizeMode>(readInitialFontMode);
   const cycleFontSize = () => {
@@ -93,21 +129,11 @@ export const App: React.FC = () => {
     });
   };
 
-  const stageW = isAutoRotated ? viewport.h : viewport.w;
-  const stageH = isAutoRotated ? viewport.w : viewport.h;
-  const isDesktopStage = stageW >= 1100 && stageH >= 540;
-  const vpBaseScale = isDesktopStage
-    ? Math.min(1.42, Math.max(1.18, 1.12 + ((stageW - 1100) / 1460) * 0.3))
-    : 1.0;
-  const fontPrefMult =
-    fontSizeMode === 'normal'
-      ? isDesktopStage
-        ? 0.88
-        : 0.96
-      : fontSizeMode === 'xlarge'
-      ? 1.14
-      : 1.0;
-  const uiScale = Number((vpBaseScale * fontPrefMult).toFixed(3));
+  // Virtual Landscape Stage always provides a full desktop-width canvas (>=1280x780),
+  // scaled uniformly to fill 100% of any viewport with 0px scroll.
+  const isDesktopStage = true;
+  const uiScale =
+    fontSizeMode === 'normal' ? 0.92 : fontSizeMode === 'xlarge' ? 1.1 : 1.0;
 
   const [activeTab, setActiveTab] = useState<BottomTab>('thief');
   const [techSubTab, setTechSubTab] = useState<TechSubTab>('attr');
@@ -169,9 +195,13 @@ export const App: React.FC = () => {
         const cw = canvas.clientWidth;
         const ch = canvas.clientHeight;
         if (cw > 0 && ch > 0) {
-          const dpr = Math.min(window.devicePixelRatio || 1, 2);
-          const targetW = Math.max(1, Math.round(cw * dpr));
-          const targetH = Math.max(1, Math.round(ch * dpr));
+          // Account for virtual stageScale so 1920x1080 / 2560x1440 stay razor-sharp!
+          const effectiveDpr = Math.min(
+            2.5,
+            (window.devicePixelRatio || 1) * Math.max(1, stageScaleRef.current)
+          );
+          const targetW = Math.max(1, Math.round(cw * effectiveDpr));
+          const targetH = Math.max(1, Math.round(ch * effectiveDpr));
           if (canvas.width !== targetW || canvas.height !== targetH) {
             canvas.width = targetW;
             canvas.height = targetH;
@@ -187,9 +217,9 @@ export const App: React.FC = () => {
             const offsetX = (targetW - WORLD_WIDTH * scale) * 0.5;
             const offsetY = (targetH - WORLD_HEIGHT * scale) * 0.5;
             canvasTransformRef.current = {
-              scale: scale / dpr,
-              offsetX: offsetX / dpr,
-              offsetY: offsetY / dpr,
+              scale: scale / effectiveDpr,
+              offsetX: offsetX / effectiveDpr,
+              offsetY: offsetY / effectiveDpr,
             };
 
             ctx.setTransform(scale, 0, 0, scale, offsetX, offsetY);
@@ -331,13 +361,26 @@ export const App: React.FC = () => {
   const renderTabBadge = (count: number) =>
     count > 0 ? <span className="tab-badge">{count > 9 ? '9+' : count}</span> : null;
 
+  const stageTransform = isAutoRotated
+    ? `translate(-50%, -50%) rotate(90deg) scale(${stageScale.toFixed(5)})`
+    : `translate(-50%, -50%) scale(${stageScale.toFixed(5)})`;
+
   return (
     <div className="app-viewport" onPointerDown={tryLockLandscape}>
       <div
         className={`app-landscape-stage ${isAutoRotated ? 'auto-rotated' : ''}`}
         data-landscape-rotated={isAutoRotated ? 'true' : 'false'}
-        data-stage-size={isDesktopStage ? 'desktop' : 'mobile'}
-        style={{ '--ui-scale': uiScale } as React.CSSProperties}
+        data-stage-size="desktop"
+        data-stage-scale={stageScale.toFixed(4)}
+        data-font-mode={fontSizeMode}
+        style={
+          {
+            '--ui-scale': uiScale,
+            width: `${designW}px`,
+            height: `${designH}px`,
+            transform: stageTransform,
+          } as React.CSSProperties
+        }
       >
         {/* Top Single-Row Landscape HUD */}
         <TopHud
@@ -625,7 +668,7 @@ export const App: React.FC = () => {
               </button>
             </div>
 
-            <div className="drawer-scroll">
+            <ZeroScrollFitBox resetKey={`${activeTab}-${techSubTab}-${fontSizeMode}-${designW}x${designH}`}>
               {activeTab === 'thief' && (
                 <ThiefPanel
                   engine={engine}
@@ -644,7 +687,15 @@ export const App: React.FC = () => {
                   onChangeSub={setTechSubTab}
                 />
               )}
-              {activeTab === 'tianshu' && <AmpTianShuPanel engine={engine} />}
+              {activeTab === 'tianshu' && (
+                <AmpTianShuPanel
+                  engine={engine}
+                  onJumpAmpTech={() => {
+                    setTechSubTab('amp');
+                    setActiveTab('tech');
+                  }}
+                />
+              )}
               {activeTab === 'gamble' && <RoguelikePanel engine={engine} />}
               {activeTab === 'defense' && (
                 <DefensePanel
@@ -656,7 +707,7 @@ export const App: React.FC = () => {
                 />
               )}
               {activeTab === 'quests' && <QuestsPanel engine={engine} />}
-            </div>
+            </ZeroScrollFitBox>
           </aside>
         </div>
 

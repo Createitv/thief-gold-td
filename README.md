@@ -17,6 +17,11 @@
 
 ## 📸 实机画面展示
 
+| **🖥️ 单屏自适应 · 小偷双栏战令台（1520×855 零下滑）** | **🏰 单屏自适应 · 2×2 城防指挥矩阵（1520×855 零下滑）** |
+| :---: | :---: |
+| ![单屏自适应小偷双栏与四大光环零下滑](docs/screenshots/zero-scroll-1520x855-thief.png) | ![单屏自适应2x2城防指挥矩阵零下滑](docs/screenshots/zero-scroll-1520x855-defense.png) |
+| **⚔️ 挑战殿堂 4×3 悬赏矩阵（1520×855 零下滑）** | **💻 笔记本窄高屏 1366×640 完美单屏（科技三子页签零下滑）** |
+| ![单屏自适应挑战殿堂4x3悬赏矩阵零下滑](docs/screenshots/zero-scroll-1520x855-challenge.png) | ![1366x640窄高屏科技中心三子页签零下滑](docs/screenshots/zero-scroll-1366x640-tech.png) |
 | **🏰 三系防御塔 10 级三阶外观进化（二阶冰冠塔 + 三阶龙首重炮）** | **⚡ Lv.10 满阶神塔觉醒（极寒冰凰神枢 + 天穹雷神神坛）** |
 | :---: | :---: |
 | ![三系防御塔二阶三阶外观蜕变与金矿圣盾进化](docs/screenshots/tower-evolution-defense-panel.png) | ![满级Lv10三阶神塔极寒冰凰神枢与天穹雷神神坛](docs/screenshots/tower-evolution-lv10-divine.png) |

@@ -61,14 +61,14 @@ export const AttrTechPanel: React.FC<Props> = ({ engine }) => {
   const multiCost = getMultishotTechCost(multiNext);
 
   return (
-    <div className="panel-stack">
-      {/* Row 1: 4-Tier White Attack Tech with Exact 4x Cliff at Lv.31+ & Live Cost/ATK Badge */}
-      <div className="section-label">
+    <div className="panel-stack bento-tight">
+      {/* Row 1: 4-Tier White Attack Tech (4x1) */}
+      <div className="section-label bento-label">
         <span>四档白字攻击（第31级起价格断崖 ×4）</span>
-        <span style={{ color: '#4ade80' }}>绿标 = 当前最高性价比</span>
+        <span style={{ color: '#4ade80', fontSize: 'var(--fs-xs)' }}>绿标 = 当前最高性价比</span>
       </div>
 
-      <div className="grid-4">
+      <div className="grid-4" style={{ gap: 6 }}>
         {ATTACK_TECH_CONFIGS.map((cfg) => {
           const lv = attrTech[cfg.stateKey];
           const nextLv = lv + 1;
@@ -82,28 +82,21 @@ export const AttrTechPanel: React.FC<Props> = ({ engine }) => {
             <button
               key={cfg.tier}
               type="button"
-              className={`df-card clickable ${canAfford ? 'affordable' : 'disabled'} ${
+              className={`df-card clickable bento-card-compact ${canAfford ? 'affordable' : 'disabled'} ${
                 isCliff ? 'cliff-warn' : ''
               }`}
               onClick={() => engine.upgradeAttackTech(cfg.tier)}
               style={{ alignItems: 'center', textAlign: 'center' }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%' }}>
-                <GameIcon name={cfg.iconKey} size="var(--icon-lg)" />
-                <span
-                  className="badge-mini"
-                  style={{
-                    background: '#0f172a',
-                    color: '#ffffff',
-                    border: '1px solid #64748b',
-                  }}
-                >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4, width: '100%' }}>
+                <GameIcon name={cfg.iconKey} size="24px" />
+                <span className="badge-mini" style={{ background: '#0f172a', color: '#ffffff', border: '1px solid #64748b' }}>
                   Lv.{lv}
                 </span>
               </div>
 
-              <div className="card-title">{cfg.name}</div>
-              <div style={{ fontSize: 'var(--fs-md)', color: '#fde047', fontWeight: 800 }}>
+              <div className="card-title" style={{ fontSize: 'var(--fs-sm)' }}>{cfg.name}</div>
+              <div style={{ fontSize: 'var(--fs-sm)', color: '#fde047', fontWeight: 900 }}>
                 +{formatNumber(cfg.gain)}攻
               </div>
 
@@ -116,15 +109,13 @@ export const AttrTechPanel: React.FC<Props> = ({ engine }) => {
                     ? 'rgba(21, 128, 61, 0.68)'
                     : 'rgba(30, 41, 59, 0.9)',
                   color: isCliff ? '#fecaca' : isBest ? '#86efac' : '#cbd5e1',
+                  fontSize: 'calc(10px * var(--ui-scale))',
                 }}
               >
                 {isCliff ? '×4断崖' : `${Math.round(cpa)}金/攻`}
               </span>
 
-              <span
-                className={`cost-pill ${canAfford ? '' : 'insufficient'}`}
-                style={{ marginTop: 'auto' }}
-              >
+              <span className={`cost-pill bento-pill-sm ${canAfford ? '' : 'insufficient'}`} style={{ marginTop: 'auto', width: '100%' }}>
                 {formatExactCost(cost)}
               </span>
             </button>
@@ -132,86 +123,86 @@ export const AttrTechPanel: React.FC<Props> = ({ engine }) => {
         })}
       </div>
 
-      {/* Row 2: Attack Speed (Lv.21 800w Cliff!), Range (max 40), Multishot (max 10) */}
-      <div className="section-label">
+      {/* Row 2: Attack Speed / Range / Multishot (3x1) */}
+      <div className="section-label bento-label">
         <span>核心战斗科技（攻速Lv.21起断崖 800万/级）</span>
       </div>
 
-      <div className="grid-3">
-        {/* Attack Speed */}
+      <div className="grid-3-always" style={{ gap: 6 }}>
         <button
           type="button"
-          className={`df-card clickable ${
+          className={`df-card clickable bento-card-compact ${
             !aspdMax && state.gold >= aspdCost ? 'affordable' : 'disabled'
           } ${aspdCliff ? 'cliff-warn' : ''}`}
           onClick={() => engine.upgradeCombatUtility('attackSpeed')}
           style={{ textAlign: 'left' }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-            <GameIcon name="gloves" size="var(--icon-md)" />
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 5 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+              <GameIcon name="gloves" size="22px" />
+              <span className="card-title" style={{ fontSize: 'var(--fs-sm)' }}>攻速科技(A)</span>
+            </div>
             <span className="badge-mini" style={{ background: '#1e293b', color: '#fde047' }}>
               {attrTech.attackSpeed}/{MAX_ASPD_LV}
             </span>
           </div>
-          <div className="card-title">攻速科技 (A)</div>
-          <div className="card-desc">每级 +10% 攻击速度</div>
-          {aspdCliff && (
-            <span className="badge-mini" style={{ background: 'rgba(185,28,28,0.72)', color: '#fecaca', width: 'fit-content' }}>
-              Lv.21 800万断崖!
-            </span>
-          )}
+          <div className="card-sub">
+            每级 +10% 攻速 {aspdCliff ? '· ⚠️800万断崖' : ''}
+          </div>
           <span
-            className={`cost-pill ${aspdMax ? 'maxed' : state.gold >= aspdCost ? '' : 'insufficient'}`}
+            className={`cost-pill bento-pill-sm ${aspdMax ? 'maxed' : state.gold >= aspdCost ? '' : 'insufficient'}`}
             style={{ width: 'fit-content', marginTop: 'auto' }}
           >
             {aspdMax ? '已满级' : `${formatExactCost(aspdCost)} 金`}
           </span>
         </button>
 
-        {/* Attack Range */}
         <button
           type="button"
-          className={`df-card clickable ${
+          className={`df-card clickable bento-card-compact ${
             !rangeMax && state.gold >= rangeCost ? 'affordable' : 'disabled'
           }`}
           onClick={() => engine.upgradeCombatUtility('attackRange')}
           style={{ textAlign: 'left' }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-            <GameIcon name="bow" size="var(--icon-md)" />
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 5 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+              <GameIcon name="bow" size="22px" />
+              <span className="card-title" style={{ fontSize: 'var(--fs-sm)' }}>攻击距离</span>
+            </div>
             <span className="badge-mini" style={{ background: '#1e293b', color: '#6ee7b7' }}>
               {attrTech.attackRange}/{MAX_RANGE_LV}
             </span>
           </div>
-          <div className="card-title">攻击距离</div>
-          <div className="card-desc">每级 +35 攻击射程</div>
+          <div className="card-sub">每级 +35 攻击射程</div>
           <span
-            className={`cost-pill ${rangeMax ? 'maxed' : state.gold >= rangeCost ? '' : 'insufficient'}`}
+            className={`cost-pill bento-pill-sm ${rangeMax ? 'maxed' : state.gold >= rangeCost ? '' : 'insufficient'}`}
             style={{ width: 'fit-content', marginTop: 'auto' }}
           >
             {rangeMax ? '已满级' : `${formatExactCost(rangeCost)} 金`}
           </span>
         </button>
 
-        {/* Multishot */}
         <button
           type="button"
-          className={`df-card clickable ${
+          className={`df-card clickable bento-card-compact ${
             !multiMax && state.gold >= multiCost ? 'affordable' : 'disabled'
           }`}
           onClick={() => engine.upgradeCombatUtility('multishot')}
           style={{ textAlign: 'left' }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-            <GameIcon name="claws" size="var(--icon-md)" />
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 5 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+              <GameIcon name="claws" size="22px" />
+              <span className="card-title" style={{ fontSize: 'var(--fs-sm)' }}>多重攻击</span>
+            </div>
             <span className="badge-mini" style={{ background: '#1e293b', color: '#fda4af' }}>
               {attrTech.multishot}/{MAX_MULTISHOT_LV}
             </span>
           </div>
-          <div className="card-title">多重攻击</div>
-          <div className="card-desc">每级 +1 偷金目标</div>
+          <div className="card-sub">每级 +1 偷金目标</div>
           <span
-            className={`cost-pill ${multiMax ? 'maxed' : state.gold >= multiCost ? '' : 'insufficient'}`}
+            className={`cost-pill bento-pill-sm ${multiMax ? 'maxed' : state.gold >= multiCost ? '' : 'insufficient'}`}
             style={{ width: 'fit-content', marginTop: 'auto' }}
           >
             {multiMax ? '已满级' : `${formatExactCost(multiCost)} 金`}
@@ -219,11 +210,11 @@ export const AttrTechPanel: React.FC<Props> = ({ engine }) => {
         </button>
       </div>
 
-      {/* Row 3: 6 Growth Stats (Per-Sec & Per-Kill STR / AGI / INT) */}
-      <div className="section-label">
-        <span>三维成长科技（8万平滑起步 · 解锁无视护甲敏捷/智力波！）</span>
+      {/* Row 3: 6 Growth Stats (3x2 Compact Grid) */}
+      <div className="section-label bento-label">
+        <span>三维成长科技（8万平滑起步 · 解锁无视护甲敏捷/智力波）</span>
       </div>
-      <div className="grid-3">
+      <div className="grid-3-always" style={{ gap: 6 }}>
         {GROWTH_ITEMS.map((item) => {
           const lv = attrTech[item.key];
           const cost = getGrowthTechCost(lv + 1);
@@ -232,22 +223,22 @@ export const AttrTechPanel: React.FC<Props> = ({ engine }) => {
             <button
               key={item.key}
               type="button"
-              className={`df-card clickable ${canAfford ? 'affordable' : 'disabled'}`}
+              className={`df-card clickable bento-card-compact ${canAfford ? 'affordable' : 'disabled'}`}
               onClick={() => engine.upgradeGrowthStat(item.key)}
               style={{ textAlign: 'left' }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 5 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <GameIcon name={item.icon} size="var(--icon-md)" />
-                  <span className="card-title" style={{ color: item.color }}>{item.name}</span>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                  <GameIcon name={item.icon} size="20px" />
+                  <span className="card-title" style={{ color: item.color, fontSize: 'var(--fs-sm)' }}>{item.name}</span>
                 </div>
                 <span className="badge-mini" style={{ background: '#1e293b', color: '#f1f5f9' }}>
                   Lv.{lv}
                 </span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginTop: 'auto' }}>
-                <span className="card-desc">{item.sub}</span>
-                <span className={`cost-pill ${canAfford ? '' : 'insufficient'}`}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4, marginTop: 'auto' }}>
+                <span className="card-sub">{item.sub}</span>
+                <span className={`cost-pill bento-pill-xs ${canAfford ? '' : 'insufficient'}`}>
                   {formatExactCost(cost)}
                 </span>
               </div>

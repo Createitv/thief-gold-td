@@ -46,85 +46,15 @@ export const DefensePanel: React.FC<Props> = ({ engine, onQuickJump }) => {
     gateAegis.level < MAX_GATE_AEGIS_LV ? getGateAegisAppearance(gateAegis.level + 1) : null;
 
   return (
-    <div className="panel-stack">
-      {/* 🏰 Gate Aegis (基地守门圣盾 · Lv.1..5 外观进化) */}
-      <div
-        className="df-card"
-        style={{
-          borderColor: state.gateDangerActive
-            ? '#ef4444'
-            : aegisReady
-            ? 'rgba(250, 204, 21, 0.78)'
-            : 'rgba(56, 189, 248, 0.5)',
-          background: state.gateDangerActive
-            ? 'linear-gradient(135deg, rgba(127, 29, 29, 0.55) 0%, rgba(20, 15, 34, 0.96) 100%)'
-            : undefined,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-          <span style={{ fontSize: 'var(--fs-lg)', fontWeight: 900, color: '#fef08a' }}>
-            🏰 Lv.{gateAegis.level}/{MAX_GATE_AEGIS_LV} {gateApp.stageName}
-          </span>
-          <span
-            className="badge-mini"
-            style={{
-              background: aegisReady ? '#14532d' : '#1e293b',
-              color: aegisReady ? '#86efac' : '#7dd3fc',
-              border: `1px solid ${aegisReady ? '#4ade80' : '#38bdf8'}`,
-            }}
-          >
-            {aegisReady ? '⚡ 圣盾就绪' : `充能中 ${Math.ceil(gateAegis.cooldown)}s / ${gateAegis.maxCooldown}s`}
-          </span>
-        </div>
-
-        <div className="card-desc">
-          将大门前敌军<b style={{ color: '#fef08a' }}>击退回推 15% 路程</b>并眩晕{' '}
-          <b style={{ color: '#7dd3fc' }}>{aegisStun}s</b> + 2.5× 破盾圣光伤害！
-          {nextGateApp && (
-            <span style={{ color: '#fde68a', marginLeft: 6 }}>
-              · 下一级外观：<b>Lv.{nextGateApp.level} {nextGateApp.stageName}</b>
-            </span>
-          )}
-        </div>
-
-        <div className="grid-3" style={{ marginTop: 4 }}>
-          <button
-            type="button"
-            className={`df-btn ${aegisReady ? 'df-btn-primary' : ''}`}
-            disabled={!aegisReady}
-            onClick={() => engine.castGateAegis(false)}
-          >
-            {aegisReady ? '🏰 立即击退救场' : `冷却 ${Math.ceil(gateAegis.cooldown)}s`}
-          </button>
-
-          <button
-            type="button"
-            className={`df-btn ${gateAegis.autoTrigger ? 'df-btn-frost' : ''}`}
-            onClick={() => engine.toggleGateAegisAuto()}
-          >
-            {gateAegis.autoTrigger ? '✓ 防漏自动救场' : '手动触发模式'}
-          </button>
-
-          <button
-            type="button"
-            className={`df-btn ${canUpgradeAegis ? 'df-btn-primary' : ''}`}
-            disabled={!canUpgradeAegis}
-            onClick={() => engine.upgradeGateAegis()}
-          >
-            {nextAegisCost !== null
-              ? `升级Lv.${gateAegis.level + 1} · ${formatExactCost(nextAegisCost)}`
-              : '已满级 Lv.5'}
-          </button>
-        </div>
+    <div className="panel-stack bento-tight">
+      {/* Header Row */}
+      <div className="section-label bento-label">
+        <span>🏰 2×2 城防指挥矩阵 · 10级三阶神塔外观蜕变</span>
+        <span style={{ color: '#fde047', fontSize: 'var(--fs-xs)' }}>Lv.1-3哨塔 → Lv.4-6宗师 → Lv.7-10神塔</span>
       </div>
 
-      {/* 2 Guard Towers with 3 Tactical Specializations & Lv.1..10 Visual Evolution */}
-      <div className="section-label">
-        <span>2 座战术神塔 · 10级三阶外观蜕变</span>
-        <span style={{ color: '#fde047' }}>Lv.1-3哨塔 → Lv.4-6宗师 → Lv.7-10神塔</span>
-      </div>
-
-      <div className="grid-2">
+      {/* TOP ROW (2 Columns): North Wing Tower | South Wing Tower */}
+      <div className="grid-2" style={{ gap: 8 }}>
         {towers.map((tower) => {
           const curSpec =
             TOWER_SPEC_CONFIGS.find((s) => s.id === tower.spec) ?? TOWER_SPEC_CONFIGS[0];
@@ -146,7 +76,7 @@ export const DefensePanel: React.FC<Props> = ({ engine, onQuickJump }) => {
           return (
             <div
               key={tower.id}
-              className="df-card"
+              className="df-card bento-card-compact"
               style={{
                 borderColor: app.tier === 3 ? '#facc15cc' : `${curSpec.borderColor}99`,
                 background:
@@ -155,21 +85,20 @@ export const DefensePanel: React.FC<Props> = ({ engine, onQuickJump }) => {
                     : undefined,
               }}
             >
-              {/* Live Illustrated Tower Portrait + Stage Nameplate */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              {/* Live Evolved Tower Sprite + Stage Nameplate */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <div
                   style={{
-                    width: 60,
-                    height: 60,
-                    borderRadius: 10,
+                    width: 48,
+                    height: 48,
+                    borderRadius: 9,
                     border: `2px solid ${app.tier === 3 ? '#facc15' : app.primaryColor}`,
                     background: 'radial-gradient(circle at 50% 45%, rgba(45, 52, 82, 0.92), rgba(10, 12, 22, 0.96))',
-                    boxShadow: `0 0 ${app.tier >= 3 ? 14 : 8}px ${app.glowColor}55`,
+                    boxShadow: `0 0 ${app.tier >= 3 ? 12 : 7}px ${app.glowColor}55`,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                     flexShrink: 0,
-                    position: 'relative',
                     overflow: 'hidden',
                   }}
                 >
@@ -184,66 +113,72 @@ export const DefensePanel: React.FC<Props> = ({ engine, onQuickJump }) => {
                       justifyContent: 'center',
                     }}
                   >
-                    <GameIcon name={app.spriteKey} size={54} />
+                    <GameIcon name={app.spriteKey} size={42} />
                   </div>
                 </div>
 
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-                    <span className="card-title" style={{ color: app.tier === 3 ? '#fef08a' : curSpec.color }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
+                    <span
+                      className="card-title"
+                      style={{
+                        color: app.tier === 3 ? '#fef08a' : curSpec.color,
+                        fontSize: 'var(--fs-sm)',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                    >
                       {tower.name} · {app.stageName}
                     </span>
                     <span className="badge-mini" style={tierBadgeStyle}>
                       {app.tierLabel}
                     </span>
                   </div>
-                  <div className="card-sub" style={{ marginTop: 2 }}>
-                    Lv.{tower.level}/{MAX_TOWER_LV} · 射程 {Math.min(240, tower.range + (tower.level - 1) * 4)} · 底座{app.orbitCount}浮星
+                  <div className="card-sub">
+                    Lv.{tower.level}/{MAX_TOWER_LV} · 程{Math.min(240, tower.range + (tower.level - 1) * 4)} · {app.orbitCount}浮星
                   </div>
-                  {nextApp ? (
-                    <div
-                      style={{
-                        fontSize: 'var(--fs-xs)',
-                        color: isTierBreakNext ? '#fef08a' : '#93c5fd',
-                        fontWeight: isTierBreakNext ? 800 : 600,
-                        marginTop: 2,
-                      }}
-                    >
-                      {isTierBreakNext
-                        ? `✨ 下一级蜕变：Lv.${nextApp.level} ${nextApp.stageName}（${nextApp.tierLabel}新模型!）`
-                        : `下一级外观：Lv.${nextApp.level} ${nextApp.stageName}`}
-                    </div>
-                  ) : (
-                    <div style={{ fontSize: 'var(--fs-xs)', color: '#fef08a', fontWeight: 800, marginTop: 2 }}>
-                      👑 已觉醒终极满阶神塔外观！
-                    </div>
-                  )}
+                  <div
+                    style={{
+                      fontSize: 'calc(10.5px * var(--ui-scale))',
+                      color: nextApp ? (isTierBreakNext ? '#fef08a' : '#93c5fd') : '#fef08a',
+                      fontWeight: 700,
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}
+                    title={curSpec.desc}
+                  >
+                    {nextApp
+                      ? isTierBreakNext
+                        ? `✨下级蜕变: Lv.${nextApp.level} ${nextApp.stageName}(新模型!)`
+                        : `下级: Lv.${nextApp.level} ${nextApp.stageName}`
+                      : '👑 已觉醒终极满阶神塔外观!'}
+                  </div>
                 </div>
               </div>
 
-              <div className="card-desc" style={{ color: '#e2e8f0', minHeight: 30 }}>
+              <div className="card-sub" style={{ color: '#e2e8f0', lineHeight: 1.3 }}>
                 {curSpec.desc}
               </div>
 
               {/* 3-Branch Tactical Specialization Selector */}
-              <div className="grid-3">
+              <div className="grid-3-always" style={{ gap: 4 }}>
                 {TOWER_SPEC_CONFIGS.map((sp) => {
                   const active = tower.spec === sp.id;
                   return (
                     <button
                       key={sp.id}
                       type="button"
-                      className={`df-btn ${active ? 'df-btn-primary' : ''}`}
+                      className={`df-btn bento-btn-xs ${active ? 'df-btn-primary' : ''}`}
                       style={{
-                        padding: '5px 4px',
-                        fontSize: 'var(--fs-xs)',
                         borderColor: active ? sp.color : 'rgba(148,163,184,0.35)',
                         background: active ? `${sp.borderColor}44` : undefined,
                         color: active ? '#ffffff' : '#cbd5e1',
                       }}
                       onClick={() => engine.setTowerSpec(tower.id, sp.id)}
                     >
-                      {sp.emoji} {sp.shortName}
+                      {sp.emoji}{sp.shortName}
                     </button>
                   );
                 })}
@@ -252,7 +187,7 @@ export const DefensePanel: React.FC<Props> = ({ engine, onQuickJump }) => {
               {/* Tower Power & Appearance Upgrade Lv.1 -> Lv.10 */}
               <button
                 type="button"
-                className={`df-btn ${canLvUp ? 'df-btn-primary' : ''}`}
+                className={`df-btn bento-btn-sm ${canLvUp ? 'df-btn-primary' : ''}`}
                 disabled={!canLvUp}
                 onClick={() => engine.upgradeTowerLevel(tower.id)}
                 style={{
@@ -263,29 +198,27 @@ export const DefensePanel: React.FC<Props> = ({ engine, onQuickJump }) => {
                 {nextLvCost !== null
                   ? isTierBreakNext
                     ? `✨ 突破${nextApp?.tierLabel} Lv.${tower.level + 1} · ${formatExactCost(nextLvCost)}`
-                    : `⬆ 强化塔身 Lv.${tower.level + 1} (+35%伤/+8%速) · ${formatExactCost(nextLvCost)}`
+                    : `⬆ 强化塔身 Lv.${tower.level + 1} · ${formatExactCost(nextLvCost)}`
                   : '👑 塔身已满级 Lv.10'}
               </button>
 
-              {/* Classic Late-Game Master Skills */}
-              <div className="grid-2">
+              {/* Master Skills Mini-Row */}
+              <div className="grid-2" style={{ gap: 4 }}>
                 <button
                   type="button"
-                  className={`df-btn ${tower.hasFrostAura ? '' : canFrost ? 'df-btn-frost' : ''}`}
+                  className={`df-btn bento-btn-xs ${tower.hasFrostAura ? '' : canFrost ? 'df-btn-frost' : ''}`}
                   disabled={tower.hasFrostAura || !canFrost}
                   onClick={() => engine.buyTowerSkill(tower.id, 'frost')}
-                  style={{ fontSize: 'var(--fs-xs)', padding: '5px 6px' }}
                 >
-                  {tower.hasFrostAura ? '❄减速环已激活' : '❄减速环·200万'}
+                  {tower.hasFrostAura ? '❄减速环✓' : '❄减速环·200万'}
                 </button>
                 <button
                   type="button"
-                  className={`df-btn ${tower.hasStormBolt ? '' : canStorm ? 'df-btn-primary' : ''}`}
+                  className={`df-btn bento-btn-xs ${tower.hasStormBolt ? '' : canStorm ? 'df-btn-primary' : ''}`}
                   disabled={tower.hasStormBolt || !canStorm}
                   onClick={() => engine.buyTowerSkill(tower.id, 'storm')}
-                  style={{ fontSize: 'var(--fs-xs)', padding: '5px 6px' }}
                 >
-                  {tower.hasStormBolt ? '⚡风暴锤已环绕' : '⚡风暴锤·200万'}
+                  {tower.hasStormBolt ? '⚡风暴锤✓' : '⚡风暴锤·200万'}
                 </button>
               </div>
             </div>
@@ -293,63 +226,136 @@ export const DefensePanel: React.FC<Props> = ({ engine, onQuickJump }) => {
         })}
       </div>
 
-      {/* Upgradable Gold Mine (Lv.1..5 Visual Evolution) */}
-      <div className="df-card" style={{ borderColor: 'rgba(250, 204, 21, 0.55)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div
-            style={{
-              width: 56,
-              height: 56,
-              borderRadius: 10,
-              border: `2px solid ${mine.level >= 4 ? '#fef08a' : '#eab308'}`,
-              background: 'radial-gradient(circle, rgba(120, 53, 15, 0.5), rgba(14, 12, 22, 0.95))',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-            }}
-          >
-            <GameIcon name="gold_mine" size={48} />
+      {/* BOTTOM ROW (2 Columns): Gate Aegis (Lv.1..5) | Gold Spirit Mine (Lv.1..5) */}
+      <div className="grid-2" style={{ gap: 8 }}>
+        {/* Left Card: 🏰 Gate Aegis */}
+        <div
+          className="df-card bento-card-compact"
+          style={{
+            borderColor: state.gateDangerActive
+              ? '#ef4444'
+              : aegisReady
+              ? 'rgba(250, 204, 21, 0.78)'
+              : 'rgba(56, 189, 248, 0.5)',
+            background: state.gateDangerActive
+              ? 'linear-gradient(135deg, rgba(127, 29, 29, 0.55) 0%, rgba(20, 15, 34, 0.96) 100%)'
+              : undefined,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 5 }}>
+            <span className="card-title" style={{ color: '#fef08a', fontSize: 'var(--fs-sm)' }}>
+              🏰 Lv.{gateAegis.level}/{MAX_GATE_AEGIS_LV} {gateApp.stageName}
+            </span>
+            <span
+              className="badge-mini"
+              style={{
+                background: aegisReady ? '#14532d' : '#1e293b',
+                color: aegisReady ? '#86efac' : '#7dd3fc',
+                border: `1px solid ${aegisReady ? '#4ade80' : '#38bdf8'}`,
+              }}
+            >
+              {aegisReady ? '⚡就绪' : `${Math.ceil(gateAegis.cooldown)}s/${gateAegis.maxCooldown}s`}
+            </span>
           </div>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 'var(--fs-lg)', fontWeight: 900, color: '#fef08a' }}>
-                ⛏ Lv.{mine.level}/5 {mineApp.stageName}
+
+          <div className="card-sub" style={{ color: '#e2e8f0', lineHeight: 1.35 }}>
+            击退门前敌军<b style={{ color: '#fef08a' }}>15%路程</b> + 眩晕<b style={{ color: '#7dd3fc' }}>{aegisStun}s</b> + 2.5×破盾圣光！
+            {nextGateApp && (
+              <span style={{ color: '#fde68a', display: 'block', marginTop: 1 }}>
+                下级外观：Lv.{nextGateApp.level} {nextGateApp.stageName}
               </span>
-              <span className="badge-mini" style={{ background: '#422006', color: '#fde047', border: '1px solid #eab308' }}>
-                偷金率 {curMine.label}
-              </span>
+            )}
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4, marginTop: 'auto' }}>
+            <button
+              type="button"
+              className={`df-btn bento-btn-xs ${aegisReady ? 'df-btn-primary' : ''}`}
+              disabled={!aegisReady}
+              onClick={() => engine.castGateAegis(false)}
+            >
+              {aegisReady ? '🏰 立即击退' : `冷却 ${Math.ceil(gateAegis.cooldown)}s`}
+            </button>
+
+            <button
+              type="button"
+              className={`df-btn bento-btn-xs ${gateAegis.autoTrigger ? 'df-btn-frost' : ''}`}
+              onClick={() => engine.toggleGateAegisAuto()}
+            >
+              {gateAegis.autoTrigger ? '✓ 自动救场' : '手动救场'}
+            </button>
+          </div>
+
+          <button
+            type="button"
+            className={`df-btn bento-btn-sm ${canUpgradeAegis ? 'df-btn-primary' : ''}`}
+            disabled={!canUpgradeAegis}
+            onClick={() => engine.upgradeGateAegis()}
+            style={{ width: '100%' }}
+          >
+            {nextAegisCost !== null
+              ? `⬆ 升级圣盾 Lv.${gateAegis.level + 1} · ${formatExactCost(nextAegisCost)}`
+              : '👑 圣盾已满级 Lv.5'}
+          </button>
+        </div>
+
+        {/* Right Card: ⛏ Gold & Spirit Wood Mine */}
+        <div className="df-card bento-card-compact" style={{ borderColor: 'rgba(250, 204, 21, 0.55)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div
+              style={{
+                width: 46,
+                height: 46,
+                borderRadius: 9,
+                border: `2px solid ${mine.level >= 4 ? '#fef08a' : '#eab308'}`,
+                background: 'radial-gradient(circle, rgba(120, 53, 15, 0.5), rgba(14, 12, 22, 0.95))',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <GameIcon name="gold_mine" size={38} />
             </div>
-            <div className="card-desc" style={{ marginTop: 3 }}>
-              单刀矿金 <b style={{ color: '#fde047' }}>{formatNumber(derived.goldStealMine)}</b> · 兼产灵木{' '}
-              <b style={{ color: '#4ade80' }}>+{formatNumber(derived.mineWoodPerSec)}/秒</b>（打矿金木双偷！）
-              {nextMineApp && (
-                <span style={{ color: '#93c5fd', marginLeft: 6 }}>
-                  · 下一级外观：<b>Lv.{nextMineApp.level} {nextMineApp.stageName}</b>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
+                <span className="card-title" style={{ color: '#fef08a', fontSize: 'var(--fs-sm)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  ⛏ Lv.{mine.level}/5 {mineApp.stageName}
                 </span>
+                <span className="badge-mini" style={{ background: '#422006', color: '#fde047', border: '1px solid #eab308' }}>
+                  {curMine.label}
+                </span>
+              </div>
+              <div className="card-sub" style={{ color: '#e2e8f0', marginTop: 2 }}>
+                单刀矿金 <b style={{ color: '#fde047' }}>{formatNumber(derived.goldStealMine)}</b> · 灵木 <b style={{ color: '#4ade80' }}>+{formatNumber(derived.mineWoodPerSec)}/秒</b>
+              </div>
+              {nextMineApp && (
+                <div className="card-sub" style={{ color: '#93c5fd', fontSize: 'calc(10.5px * var(--ui-scale))' }}>
+                  下级: Lv.{nextMineApp.level} {nextMineApp.stageName}
+                </div>
               )}
             </div>
           </div>
-        </div>
 
-        <button
-          type="button"
-          className={`df-btn ${canUpgradeMine ? 'df-btn-primary' : ''}`}
-          disabled={!canUpgradeMine}
-          onClick={() => engine.upgradeGoldMine()}
-          style={{ marginTop: 4, width: '100%' }}
-        >
-          {nextMine
-            ? `⬆ 升级至 Lv.${nextMine.level} ${nextMineApp?.stageName ?? ''} (${nextMine.label}) · ${formatExactCost(nextMine.cost)}`
-            : '👑 金矿已满级 Lv.5 黄金圣域宝库 (150%)'}
-        </button>
+          <button
+            type="button"
+            className={`df-btn bento-btn-sm ${canUpgradeMine ? 'df-btn-primary' : ''}`}
+            disabled={!canUpgradeMine}
+            onClick={() => engine.upgradeGoldMine()}
+            style={{ width: '100%', marginTop: 'auto' }}
+          >
+            {nextMine
+              ? `⬆ 升级 Lv.${nextMine.level} (${nextMine.label}) · ${formatExactCost(nextMine.cost)}`
+              : '👑 金矿已满级 Lv.5 (150%)'}
+          </button>
+        </div>
       </div>
 
-      {/* Quick-Jump Shortcuts to Core Base Buildings */}
-      <div className="grid-3">
+      {/* Compact Bottom Quick-Jump Shortcuts */}
+      <div className="grid-3-always" style={{ gap: 6 }}>
         {(
           [
-            { name: '增幅科技', desc: '物法暴伤乘区', icon: 'judgement_cannon', tab: 'tianshu' as BottomTab, sub: undefined },
+            { name: '增幅专精', desc: '物法暴伤乘区', icon: 'judgement_cannon', tab: 'tech' as BottomTab, sub: 'amp' as TechSubTab },
             { name: '天书修士', desc: '水晶被动法术', icon: 'crystal', tab: 'tianshu' as BottomTab, sub: undefined },
             { name: '装备商店', desc: '11阶点圣吞噬', icon: 'orb_temper', tab: 'equip' as BottomTab, sub: undefined },
           ] as const
@@ -357,16 +363,15 @@ export const DefensePanel: React.FC<Props> = ({ engine, onQuickJump }) => {
           <button
             key={b.name}
             type="button"
-            className="df-card clickable affordable"
+            className="df-card clickable affordable bento-card-compact"
             onClick={() => onQuickJump?.(b.tab, b.sub)}
-            style={{
-              alignItems: 'center',
-              textAlign: 'center',
-            }}
+            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '6px 8px' }}
           >
-            <GameIcon name={b.icon} size="var(--icon-md)" />
-            <div className="card-title" style={{ color: '#fef08a' }}>{b.name}</div>
-            <div className="card-sub">{b.desc}</div>
+            <GameIcon name={b.icon} size="20px" />
+            <div style={{ textAlign: 'left' }}>
+              <div style={{ fontSize: 'var(--fs-xs)', fontWeight: 900, color: '#fef08a' }}>{b.name}</div>
+              <div style={{ fontSize: 'calc(10px * var(--ui-scale))', color: '#cbd5e1' }}>{b.desc}</div>
+            </div>
           </button>
         ))}
       </div>
