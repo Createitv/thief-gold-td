@@ -12,6 +12,7 @@ import {
 import type { GameEngine } from '../core/engine';
 import { formatExactCost, formatNumber, formatTime } from '../core/format';
 import { metaStore } from '../core/metaStore';
+import { getAbyssRankInfo } from '../core/waveCatalog';
 import { GameIcon } from './GameIcon';
 
 interface Props {
@@ -95,24 +96,58 @@ export const BattlefieldOverlay: React.FC<Props> = ({
           </div>
         )}
 
-        {/* Active Abyssal Calamity & Blood-Pact Status Pill (W41+) */}
-        {state.phase === 'playing' && (activeCalamity || state.abyss.bloodPactStacks > 0) && (
+        {/* Active Abyssal Threat, Calamity, Tenacity, 35s Enrage Timer & Collapse Status Pill (W41+) */}
+        {state.phase === 'playing' && state.abyss.active && state.wave >= 41 && (
           <div
             className="bf-pill"
             style={{
-              background: 'rgba(28, 10, 34, 0.94)',
-              border: `1.5px solid ${activeCalamity ? activeCalamity.color : '#f43f5e'}`,
+              background: state.abyss.waveEnraged || state.abyss.doomReaperActive
+                ? 'rgba(88, 12, 24, 0.96)'
+                : 'rgba(28, 10, 34, 0.94)',
+              border: `1.5px solid ${
+                state.abyss.waveEnraged || state.abyss.doomReaperActive
+                  ? '#ef4444'
+                  : activeCalamity
+                  ? activeCalamity.color
+                  : '#a855f7'
+              }`,
               color: '#ffffff',
               gap: 8,
+              flexWrap: 'wrap',
+              justifyContent: 'center',
             }}
           >
-            {activeCalamity && (
-              <span style={{ color: activeCalamity.color, fontWeight: 900 }}>
-                🌌 深渊灾变 {activeCalamity.name}
+            <span style={{ color: getAbyssRankInfo(state.wave).color, fontWeight: 900 }}>
+              ⚔️ {getAbyssRankInfo(state.wave).label}
+            </span>
+            <span style={{ color: state.abyss.tenacityPct >= 100 ? '#f87171' : '#cbd5e1', fontWeight: 800 }}>
+              {state.abyss.tenacityPct >= 100
+                ? '⚡ 100%霸体免疫'
+                : `🛡️ 韧性${state.abyss.tenacityPct}%`}
+            </span>
+            <span
+              style={{
+                color: state.abyss.waveEnraged
+                  ? '#fecaca'
+                  : state.abyss.waveAge >= 25
+                  ? '#fbbf24'
+                  : '#94a3b8',
+                fontWeight: 900,
+              }}
+            >
+              {state.abyss.waveEnraged
+                ? '☠️ 灭世狂暴(3×速·触门秒杀!)'
+                : `⏳ 狂暴:${Math.max(0, Math.ceil(35 - state.abyss.waveAge))}s`}
+            </span>
+            {state.abyss.collapseActive && (
+              <span style={{ color: '#fb7185', fontWeight: 900 }}>
+                ☠️ 终焉崩塌Lv.{state.abyss.collapseLevel}
               </span>
             )}
             {activeCalamity && (
-              <span style={{ color: '#e2e8f0', fontSize: 'var(--fs-xs)' }}>{activeCalamity.tag}</span>
+              <span style={{ color: activeCalamity.color, fontWeight: 900 }}>
+                🌌 {activeCalamity.name}({activeCalamity.tag})
+              </span>
             )}
             {state.abyss.bloodPactStacks > 0 && (
               <span style={{ color: '#fda4af', fontWeight: 900 }}>
@@ -127,9 +162,11 @@ export const BattlefieldOverlay: React.FC<Props> = ({
           <div className={`raid-boss-hud ${boss.enraged ? 'enraged' : ''}`}>
             <div className="raid-boss-header">
               <div className="raid-boss-title">
-                <span>💀</span>
+                <span>{boss.isDoomReaper ? '☠️' : '💀'}</span>
                 <span>{boss.name}</span>
-                {boss.phaseBarrierActive ? (
+                {boss.isDoomReaper ? (
+                  <span className="raid-tag-enrage">⚡ 终焉霸体·加速裁决</span>
+                ) : boss.phaseBarrierActive ? (
                   <span className="raid-tag-enrage">🛡️ 阶段无敌</span>
                 ) : boss.bossPhase === 2 ? (
                   <span className="raid-tag-enrage">三阶狂暴</span>
@@ -472,7 +509,7 @@ export const BattlefieldOverlay: React.FC<Props> = ({
                   ? '🌌 无穷深渊 · 荣耀结算！'
                   : '🏆 战役通关！'
                 : state.abyss.active
-                ? '💀 深渊征途终结'
+                ? '🏆 终焉落幕 · 荣耀刻榜！'
                 : '💀 防线失守'}
             </div>
             <div className="card-desc" style={{ marginTop: 6 }}>
@@ -482,6 +519,11 @@ export const BattlefieldOverlay: React.FC<Props> = ({
                 : `第 ${state.wave}/${state.maxWaves} 波`}{' '}
               · 用时 {formatTime(state.elapsedTime)}
             </div>
+            {state.phase === 'defeat' && state.abyss.active && state.abyss.terminationReason && (
+              <div style={{ fontSize: 'var(--fs-sm)', color: '#fda4af', fontWeight: 900, marginTop: 5 }}>
+                {state.abyss.terminationReason} · 最终成绩已自动刻入 SQLite 官方排行榜！
+              </div>
+            )}
 
             {state.phase === 'victory' && state.activeTrials.length > 0 && (
               <div style={{ fontSize: 'var(--fs-md)', color: '#4ade80', fontWeight: 800, marginTop: 6 }}>
@@ -571,7 +613,7 @@ export const BattlefieldOverlay: React.FC<Props> = ({
               onClick={() => engine.restart(state.difficulty)}
               style={{ width: '100%', marginTop: 9, padding: '10px 14px', fontSize: 'var(--fs-md)' }}
             >
-              再来一局 ({state.mode === 'endless' ? `无穷深渊 N${state.difficulty}` : `N${state.difficulty}`})
+              再来一局 ({state.mode === 'casual' ? '休闲模式' : `主线 N${state.difficulty}`})
             </button>
           </div>
         </div>

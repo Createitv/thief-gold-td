@@ -218,10 +218,30 @@ export function getWaveDamageMitigation(wave: number): number {
   if (wave < 10) return 0;
   const t = Math.min(1, (wave - 10) / 30);
   // Smooth Abyssal Toughness ramp against armor-ignoring Waves/TianShu/Perks:
-  // W10: 36% -> W15: 53% -> W20: 66% -> W30: 78% -> W40: 84% (Endless caps at 90%)
+  // W10: 36% -> W15: 53% -> W20: 66% -> W30: 78% -> W40: 84% (100% preserved for W1..W40!)
   const base = 0.36 + (1 - Math.pow(1 - t, 1.7)) * 0.48;
-  const endlessExtra = wave > 40 ? Math.min(0.06, (wave - 40) * 0.0012) : 0;
-  return Math.min(0.9, base + endlessExtra);
+  if (wave <= 40) return base;
+  // W41+ Brutal Infinite Mitigation: rapidly hardens against waves/skills/perks toward 99.4%
+  const d = wave - 40;
+  const passThrough = 0.16 / (1 + 0.065 * d + 0.0085 * d * d);
+  return Math.min(0.994, 1 - passThrough);
+}
+
+/** W41+ Progressive Unstoppable Tenacity: +3% CC/Slow/Stun/Knockback resist per wave, 100% at W74! */
+export function getAbyssTenacity(wave: number): number {
+  if (wave <= 40) return 0;
+  return Math.min(1, (wave - 40) * 0.03);
+}
+
+/** W41+ Super-Exponential Monster HP Multiplier: compounding (1.36 + 0.01 * depth) per wave! */
+export function getAbyssHpMultiplier(wave: number): number {
+  if (wave <= 40) return 1;
+  const depth = Math.floor(wave - 40);
+  let mult = 1;
+  for (let k = 1; k <= depth; k++) {
+    mult *= 1.36 + 0.01 * k;
+  }
+  return mult;
 }
 
 // ============================================================

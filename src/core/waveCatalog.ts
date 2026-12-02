@@ -261,17 +261,33 @@ export const WAVE_CATALOG: ReadonlyArray<WaveDefinition> = WAVE_SEEDS.map((seed,
   buff: SPECIES_BUFFS[seed.species],
 }));
 
+export interface AbyssRankInfo {
+  tier: 0 | 1 | 2 | 3 | 4;
+  prefix: string;
+  label: string;
+  color: string;
+}
+
+export function getAbyssRankInfo(wave: number): AbyssRankInfo {
+  if (wave <= 40) return { tier: 0, prefix: '', label: '', color: '#94a3b8' };
+  if (wave <= 49) return { tier: 1, prefix: '深渊I阶·', label: '深渊I阶', color: '#c084fc' };
+  if (wave <= 59) return { tier: 2, prefix: '魔化II阶·', label: '魔化II阶', color: '#f43f5e' };
+  if (wave <= 69) return { tier: 3, prefix: '混沌III阶·', label: '混沌III阶', color: '#fb923c' };
+  return { tier: 4, prefix: '终焉不朽·', label: '终焉不朽', color: '#ef4444' };
+}
+
 export function getWaveDefinition(wave: number): WaveDefinition {
   const safeWave = Math.max(1, Math.floor(wave));
   if (safeWave <= WAVE_CATALOG.length) {
     return WAVE_CATALOG[safeWave - 1];
   }
   const base = WAVE_CATALOG[(safeWave - 1) % WAVE_CATALOG.length];
-  const cycle = Math.floor((safeWave - 1) / WAVE_CATALOG.length) + 1;
+  const rank = getAbyssRankInfo(safeWave);
   return {
     ...base,
     wave: safeWave,
-    name: `无尽${cycle}·${base.name}`,
-    bossName: base.bossName ? `无尽${cycle}·${base.bossName}` : `[无尽首领] ${base.name}`,
+    scale: Number((base.scale * (1 + rank.tier * 0.05)).toFixed(2)),
+    name: `${rank.prefix}${base.name}`,
+    bossName: base.bossName ? `${rank.prefix}${base.bossName}` : `${rank.prefix}[深渊首领] ${base.name}`,
   };
 }

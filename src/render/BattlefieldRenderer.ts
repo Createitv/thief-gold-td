@@ -1508,14 +1508,44 @@ export class BattlefieldRenderer {
       ctx.beginPath();
       ctx.arc(e.x, e.y, pulse, 0, Math.PI * 2);
       ctx.fill();
+    } else if (e.isDoomReaper) {
+      // ☠️ 终焉裁决死神: Rotating crimson-violet Doom Reaper Aura + Orbiting Death Scythes!
+      const g = ctx.createRadialGradient(e.x, e.y + 8, 8, e.x, e.y + 8, 72);
+      g.addColorStop(0, 'rgba(220, 38, 38, 0.72)');
+      g.addColorStop(0.55, 'rgba(126, 34, 206, 0.44)');
+      g.addColorStop(1, 'rgba(15, 5, 25, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y + 8, 72, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(248, 113, 113, 0.92)';
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([12, 6]);
+      ctx.beginPath();
+      ctx.arc(e.x, e.y + 8, 46, this.animClock * 3.8, this.animClock * 3.8 + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
     } else if (isBoss) {
       const g = ctx.createRadialGradient(e.x, e.y + 8, 6, e.x, e.y + 8, 56);
-      g.addColorStop(0, e.bossEnraged ? 'rgba(250, 204, 21, 0.56)' : e.themeColor ? `${e.themeColor}66` : 'rgba(239, 68, 68, 0.44)');
+      g.addColorStop(0, e.abyssEnraged ? 'rgba(239, 68, 68, 0.72)' : e.bossEnraged ? 'rgba(250, 204, 21, 0.56)' : e.themeColor ? `${e.themeColor}66` : 'rgba(239, 68, 68, 0.44)');
       g.addColorStop(1, 'rgba(239, 68, 68, 0)');
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.arc(e.x, e.y + 8, 56, 0, Math.PI * 2);
       ctx.fill();
+    } else if (e.abyssEnraged || e.abyssRankTier > 0) {
+      // W41+ Monster Rank Tier Aura Ring (深渊I阶紫 / 魔化II阶绯红 / 混沌III阶烈焰 / 终焉不朽血红)
+      const rankColors = ['', 'rgba(192,132,252,0.52)', 'rgba(244,63,94,0.56)', 'rgba(251,146,60,0.6)', 'rgba(239,68,68,0.72)'];
+      ctx.save();
+      ctx.strokeStyle = e.abyssEnraged ? 'rgba(239, 68, 68, 0.95)' : rankColors[e.abyssRankTier];
+      ctx.lineWidth = e.abyssEnraged ? 2.4 : 1.6;
+      ctx.beginPath();
+      ctx.ellipse(e.x, e.y + 12, e.radius + 4, Math.max(7, (e.radius + 4) * 0.46), 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     }
 
     // Hit Squash
@@ -1697,11 +1727,18 @@ export class BattlefieldRenderer {
         ctx.textAlign = 'center';
         ctx.fillText(callout, e.x, barY - 12 + bounce);
       } else if (isBoss) {
-        ctx.fillStyle = e.bossEnraged ? '#fef08a' : '#fecaca';
+        ctx.fillStyle = e.isDoomReaper ? '#f87171' : e.abyssEnraged ? '#fca5a5' : e.bossEnraged ? '#fef08a' : '#fecaca';
         ctx.font = 'bold 11px sans-serif';
         ctx.textAlign = 'center';
+        const statusSuffix = e.isDoomReaper
+          ? ' [终焉霸体]'
+          : e.abyssEnraged
+          ? ' [灭世狂暴×3速]'
+          : e.bossEnraged
+          ? ' [狂暴]'
+          : '';
         ctx.fillText(
-          `${e.name}${e.bossEnraged ? ' [狂暴]' : ''} · 甲${e.armor}`,
+          `${e.name}${statusSuffix} · 甲${e.armor}`,
           e.x,
           barY - (e.barrierHp > 0 ? 8 : 5)
         );

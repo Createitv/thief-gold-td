@@ -10,7 +10,7 @@ interface Props {
 
 export const SettingsModal: React.FC<Props> = ({ engine, onClose }) => {
   const { state } = engine;
-  const [pickMode, setPickMode] = useState<GameMode>(state.mode);
+  const [pickMode, setPickMode] = useState<GameMode>(state.mode === 'casual' ? 'casual' : 'main');
   const [pickN, setPickN] = useState<number>(state.difficulty);
   const [pickTier, setPickTier] = useState<TierMultiplier>(state.tierMult);
   const [pickTrials, setPickTrials] = useState<TrialId[]>([...state.activeTrials]);
@@ -75,12 +75,11 @@ export const SettingsModal: React.FC<Props> = ({ engine, onClose }) => {
             <div className="section-label">
               <span>玩法模式选择</span>
             </div>
-            <div className="grid-3">
+            <div className="grid-2">
               {(
                 [
-                  ['casual', '休闲挂机', '48血·舒缓'],
-                  ['main', '主线战役', 'N1~N41×T1~4'],
-                  ['endless', '🌌 无穷深渊', 'W41→∞·51阶直通榜'],
+                  ['casual', '休闲挂机', '48血·舒缓成长'],
+                  ['main', '标准主线', 'N1~N41×T1~4 · 40波通关解锁无穷深渊'],
                 ] as const
               ).map(([m, name, sub]) => (
                 <button
@@ -96,6 +95,18 @@ export const SettingsModal: React.FC<Props> = ({ engine, onClose }) => {
                   <div className="card-sub">{sub}</div>
                 </button>
               ))}
+            </div>
+            <div
+              className="df-card"
+              style={{
+                borderColor: 'rgba(192, 132, 252, 0.55)',
+                background: 'linear-gradient(135deg, rgba(88, 28, 135, 0.34), rgba(15, 11, 28, 0.94))',
+                padding: '6px 10px',
+              }}
+            >
+              <div style={{ fontSize: 'var(--fs-xs)', color: '#e9d5ff', fontWeight: 800, lineHeight: 1.45 }}>
+                🌌 <b>无穷深渊 (第41波→∞)</b>：仅限在单局中击败<b>第 40 波终极魔王</b>后，携带本局全套神装从中央广场/通关门户踏入冲榜！无捷径直通！
+              </div>
             </div>
 
             {pickMode !== 'casual' && (

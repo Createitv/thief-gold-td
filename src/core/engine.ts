@@ -71,6 +71,8 @@ import {
   computeDerivedStats,
   computeLiveInfiniteScore,
   computeRawPerformanceScore,
+  getAbyssHpMultiplier,
+  getAbyssTenacity,
   getArmorReduction,
   getAttackSpeedCost,
   getAttackTechCost,
@@ -91,7 +93,7 @@ import {
 import { haptics } from './haptics';
 import type { LeaderboardSubmitPayload } from './leaderboardService';
 import { metaStore } from './metaStore';
-import { getWaveDefinition } from './waveCatalog';
+import { getAbyssRankInfo, getWaveDefinition } from './waveCatalog';
 import {
   AMP_TECH_CONFIGS,
   BOSS_PERK_POOL,
@@ -321,6 +323,11 @@ export class GameEngine {
         bossPhase: 0,
         phaseBarrierTimer: 0,
         trackProgress: 0,
+        age: 0,
+        tenacity: 0,
+        abyssRankTier: 0,
+        abyssEnraged: false,
+        isDoomReaper: false,
       });
     }
     for (let i = 0; i < MAX_PROJECTILES; i++) {
@@ -521,43 +528,26 @@ export class GameEngine {
     return [...shuffledUnowned, ...rest].slice(0, 3);
   }
 
-  private createAbyssalVanguardEquipped(): (EquipmentInstance | null)[] {
-    const kinds: EquipKind[] = [
-      'bracelet_agi',
-      'ring_str',
-      'ring_agi',
-      'arcane_wand',
-      'judgement_cannon',
-      'gale_blade',
-      'orb_omni',
-      'magic_blade',
-      'crimson_gem',
-    ];
-    const shuffled = [...kinds].sort(() => Math.random() - 0.5).slice(0, 6);
-    // 6 random SSR (3) / SS (4) / UR (5) equipped items so W41 vanguard feels immediately strong!
-    const tiers = [5, 5, 4, 4, 3, 3];
-    return shuffled.map((kind, idx) => this.createEquip(kind, tiers[idx]));
-  }
-
   private createInitialState(cfg: RunConfig): GameState {
-    const isAbyssDirect = cfg.mode === 'endless';
+    // Owner Option 2: Infinite Abyss (W41->∞) is STRICTLY unlocked ONLY after clearing Wave 40 in that run!
+    const safeMode: GameMode = cfg.mode === 'casual' ? 'casual' : 'main';
     const hasTrial5 = cfg.activeTrials.includes('trial5');
-    const maxHp = cfg.mode === 'casual' ? 48 : hasTrial5 ? 16 : INITIAL_BASE_HP;
-    const maxWaves = isAbyssDirect ? Infinity : TOTAL_WAVES;
+    const maxHp = safeMode === 'casual' ? 48 : hasTrial5 ? 16 : INITIAL_BASE_HP;
+    const maxWaves = TOTAL_WAVES;
     const archive = metaStore.computeBonuses();
 
     return {
-      phase: isAbyssDirect ? 'playing' : 'countdown',
-      mode: cfg.mode,
+      phase: 'countdown',
+      mode: safeMode,
       difficulty: cfg.difficulty,
       tierMult: cfg.tierMult,
       activeTrials: [...cfg.activeTrials],
-      endlessFloor: isAbyssDirect ? 40 : 0,
+      endlessFloor: 0,
       elapsedTime: 0,
-      countdownTimer: isAbyssDirect ? 0 : PRE_GAME_COUNTDOWN,
-      wave: isAbyssDirect ? 40 : 0,
+      countdownTimer: PRE_GAME_COUNTDOWN,
+      wave: 0,
       maxWaves,
-      waveTimer: isAbyssDirect ? 0 : PRE_GAME_COUNTDOWN,
+      waveTimer: PRE_GAME_COUNTDOWN,
       waveCreepsRemaining: 0,
       waveSpawnTimer: 0,
       baseHp: maxHp,
@@ -566,24 +556,24 @@ export class GameEngine {
       paused: false,
       bulkMode: 1,
 
-      gold: isAbyssDirect ? 80_000_000 : cfg.mode === 'casual' ? 20_000 : INITIAL_START_GOLD,
-      wood: isAbyssDirect ? 250_000 : 0,
-      kills: isAbyssDirect ? 8_000 : 0,
+      gold: safeMode === 'casual' ? 20_000 : INITIAL_START_GOLD,
+      wood: 0,
+      kills: 0,
       killsFrac: 0,
-      pop: isAbyssDirect ? 25 : 0,
-      popTotalEarned: isAbyssDirect ? 25 : 0,
+      pop: 0,
+      popTotalEarned: 0,
       maxPop: 60,
-      crystals: isAbyssDirect ? 600 : 0,
+      crystals: 0,
 
       thief: {
         x: GOLDEN_SPOT.x,
         y: GOLDEN_SPOT.y,
         facing: 1,
-        evoLevel: isAbyssDirect ? THIEF_MAX_EVO : 0,
+        evoLevel: 0,
         godhoodLevel: 0,
-        baseStr: isAbyssDirect ? 90_000 : 0,
-        baseAgi: isAbyssDirect ? 145_000 : 0,
-        baseInt: isAbyssDirect ? 145_000 : 0,
+        baseStr: 0,
+        baseAgi: 0,
+        baseInt: 0,
         bonusPerSecAtkAccum: 0,
         attackCooldown: 0,
         blinkPauseTimer: 0,
@@ -603,20 +593,20 @@ export class GameEngine {
         affixes: [],
         auras: {
           active: 'gold',
-          secondary: isAbyssDirect ? 'crit' : null,
+          secondary: null,
           levels: {
-            gold: isAbyssDirect ? 5 : 1,
-            frost: isAbyssDirect ? 5 : 0,
-            haste: isAbyssDirect ? 5 : 0,
-            crit: isAbyssDirect ? 5 : 0,
+            gold: 1,
+            frost: 0,
+            haste: 0,
+            crit: 0,
           },
           omniAuraActive: false,
         },
-        totalGoldStolen: isAbyssDirect ? 80_000_000 : 0,
+        totalGoldStolen: 0,
         totalHits: 0,
       },
       mine: {
-        level: isAbyssDirect ? 4 : 1,
+        level: 1,
         x: GOLD_MINE_POS.x,
         y: GOLD_MINE_POS.y,
         radius: GOLD_MINE_POS.radius,
@@ -630,8 +620,8 @@ export class GameEngine {
           y: TOWER_CONFIG[0].y,
           range: TOWER_CONFIG[0].range,
           spec: TOWER_CONFIG[0].defaultSpec,
-          level: isAbyssDirect ? 5 : 1,
-          hasFrostAura: isAbyssDirect,
+          level: 1,
+          hasFrostAura: false,
           hasStormBolt: false,
           attackCooldown: 0,
           stormBoltCooldown: 0,
@@ -644,18 +634,18 @@ export class GameEngine {
           y: TOWER_CONFIG[1].y,
           range: TOWER_CONFIG[1].range,
           spec: TOWER_CONFIG[1].defaultSpec,
-          level: isAbyssDirect ? 5 : 1,
+          level: 1,
           hasFrostAura: false,
-          hasStormBolt: isAbyssDirect,
+          hasStormBolt: false,
           attackCooldown: 0,
           stormBoltCooldown: 0,
           pulseTimer: 0,
         },
       ],
       gateAegis: {
-        level: isAbyssDirect ? 3 : 1,
+        level: 1,
         cooldown: 0,
-        maxCooldown: isAbyssDirect ? Math.max(25, GATE_AEGIS_BASE_CD - 10) : GATE_AEGIS_BASE_CD,
+        maxCooldown: GATE_AEGIS_BASE_CD,
         autoTrigger: true,
         blastCount: 0,
       },
@@ -714,36 +704,36 @@ export class GameEngine {
           dreadlord: 0,
           ghoul: 0,
         },
-        pigCharges: isAbyssDirect ? 2 : 1,
+        pigCharges: 1,
         pigRechargeTimer: GOLD_PIG_RECHARGE_TIME,
         autoChallenge1: false,
         autoChallenge2: false,
       },
       attrTech: {
-        basicAtk: isAbyssDirect ? 10 : 0,
-        advancedAtk: isAbyssDirect ? 10 : 0,
-        superAtk: isAbyssDirect ? 10 : 0,
-        divineAtk: isAbyssDirect ? 25 : 0,
-        attackSpeed: isAbyssDirect ? 20 : 0,
-        attackRange: isAbyssDirect ? 10 : 0,
-        multishot: isAbyssDirect ? 6 : 0,
-        secStr: isAbyssDirect ? 8 : 0,
-        secAgi: isAbyssDirect ? 10 : 0,
-        secInt: isAbyssDirect ? 10 : 0,
-        killStr: isAbyssDirect ? 6 : 0,
-        killAgi: isAbyssDirect ? 8 : 0,
-        killInt: isAbyssDirect ? 8 : 0,
+        basicAtk: 0,
+        advancedAtk: 0,
+        superAtk: 0,
+        divineAtk: 0,
+        attackSpeed: 0,
+        attackRange: 0,
+        multishot: 0,
+        secStr: 0,
+        secAgi: 0,
+        secInt: 0,
+        killStr: 0,
+        killAgi: 0,
+        killInt: 0,
       },
       resTech: {
-        woodPerSec: isAbyssDirect ? 12 : 0,
-        killEfficiency: isAbyssDirect ? 8 : 0,
-        fixedGoldSteal: isAbyssDirect ? 10 : 0,
-        goldBonus: isAbyssDirect ? 12 : 0,
-        physCrit: isAbyssDirect ? 15 : 0,
-        magicCrit: isAbyssDirect ? 15 : 0,
+        woodPerSec: 0,
+        killEfficiency: 0,
+        fixedGoldSteal: 0,
+        goldBonus: 0,
+        physCrit: 0,
+        magicCrit: 0,
       },
       highShop: {
-        woodPerSecLv: isAbyssDirect ? 5 : 0,
+        woodPerSecLv: 0,
         killPerSecLv: 0,
       },
       settings: {
@@ -757,38 +747,29 @@ export class GameEngine {
         hapticsEnabled: true,
       },
       ampTech: {
-        physDmgLv: isAbyssDirect ? 8 : 0,
-        physCritDmgLv: isAbyssDirect ? 8 : 0,
-        agiWaveDmgLv: isAbyssDirect ? 8 : 0,
-        magicDmgLv: isAbyssDirect ? 8 : 0,
-        magicCritDmgLv: isAbyssDirect ? 8 : 0,
-        intWaveDmgLv: isAbyssDirect ? 8 : 0,
-        basicAtkDmgLv: isAbyssDirect ? 8 : 0,
-        physDmgPct: isAbyssDirect ? 8 * 0.15 : 0,
-        physCritDmgPct: isAbyssDirect ? 8 * 0.25 : 0,
-        agiWaveDmgPct: isAbyssDirect ? 8 * 0.1 : 0,
-        magicDmgPct: isAbyssDirect ? 8 * 0.15 : 0,
-        magicCritDmgPct: isAbyssDirect ? 8 * 0.25 : 0,
-        intWaveDmgPct: isAbyssDirect ? 8 * 0.1 : 0,
-        basicAtkDmgPct: isAbyssDirect ? 8 * 0.2 : 0,
+        physDmgLv: 0,
+        physCritDmgLv: 0,
+        agiWaveDmgLv: 0,
+        magicDmgLv: 0,
+        magicCritDmgLv: 0,
+        intWaveDmgLv: 0,
+        basicAtkDmgLv: 0,
+        physDmgPct: 0,
+        physCritDmgPct: 0,
+        agiWaveDmgPct: 0,
+        magicDmgPct: 0,
+        magicCritDmgPct: 0,
+        intWaveDmgPct: 0,
+        basicAtkDmgPct: 0,
       },
-      tianshuSlots: isAbyssDirect
-        ? [
-            { slotIndex: 0, skillId: 'purple_chain', level: 4 },
-            { slotIndex: 1, skillId: 'arcane_meteor', level: 4 },
-            { slotIndex: 2, skillId: null, level: 0 },
-            { slotIndex: 3, skillId: null, level: 0 },
-          ]
-        : [
-            { slotIndex: 0, skillId: null, level: 0 },
-            { slotIndex: 1, skillId: null, level: 0 },
-            { slotIndex: 2, skillId: null, level: 0 },
-            { slotIndex: 3, skillId: null, level: 0 },
-          ],
+      tianshuSlots: [
+        { slotIndex: 0, skillId: null, level: 0 },
+        { slotIndex: 1, skillId: null, level: 0 },
+        { slotIndex: 2, skillId: null, level: 0 },
+        { slotIndex: 3, skillId: null, level: 0 },
+      ],
       equipment: {
-        equipped: isAbyssDirect
-          ? this.createAbyssalVanguardEquipped()
-          : [null, null, null, null, null, null],
+        equipped: [null, null, null, null, null, null],
         reserve: [null, null, null, null, null, null],
         bag: new Array<EquipmentInstance | null>(24).fill(null),
         devoured: [],
@@ -797,19 +778,19 @@ export class GameEngine {
         selectedItem: null,
       },
       roguelike: {
-        talentId: isAbyssDirect ? 'qiefeng' : null,
+        talentId: null,
         talentChoices: this.rollTalentChoices(),
-        talentModalOpen: !isAbyssDirect,
-        bossPerks: isAbyssDirect ? ['coin_ricochet', 'blade_storm'] : [],
+        talentModalOpen: true,
+        bossPerks: [],
         bossDraftQueue: [],
         bossDraftModalOpen: false,
         investCooldown: 0, // First 3:00 window available immediately, then 180s CD
         activeInvestment: null,
         leapDrawCooldown: 0, // First 3:00 draw available immediately, then 180s CD
         lastLeapDrawItem: null,
-        luckyPoints: isAbyssDirect ? 6 : 1,
+        luckyPoints: 1,
         luckyEarnedFromKills: 0,
-        luckyEarnedFromWaves: isAbyssDirect ? 20 : 0,
+        luckyEarnedFromWaves: 0,
         luckyStats: {
           secKills: 0,
           allResPct: 0,
@@ -817,7 +798,7 @@ export class GameEngine {
           secAllStats: 0,
         },
         nextTreasureTime: FIRST_TREASURE_TIME,
-        treasureWave16Triggered: isAbyssDirect,
+        treasureWave16Triggered: false,
         treasureModalOpen: false,
         treasureChoices: this.rollTreasureChoices(),
         treasureRerolls: 0,
@@ -829,7 +810,7 @@ export class GameEngine {
       archiveHook: archive,
       infiniteScore: 0,
       abyss: {
-        active: isAbyssDirect,
+        active: false,
         calamityId: null,
         calamityWave: 0,
         pendingDualBossTimer: 0,
@@ -864,6 +845,14 @@ export class GameEngine {
         lastSubmittedRank: null,
         lastSubmittedScore: 0,
         autoSubmitPending: false,
+        waveAge: 0,
+        waveEnraged: false,
+        collapseActive: false,
+        collapseLevel: 0,
+        doomReaperSpawnedWave: 0,
+        doomReaperActive: false,
+        tenacityPct: 0,
+        terminationReason: null,
       },
       goldHudPulse: 0,
       screenShakeTimer: 0,
@@ -1437,12 +1426,22 @@ export class GameEngine {
     if (state.wave >= 41) {
       state.abyss.active = true;
       state.endlessFloor = state.wave;
+      state.abyss.waveAge = 0;
+      state.abyss.waveEnraged = false;
+      state.abyss.tenacityPct = Math.round(getAbyssTenacity(state.wave) * 100);
+      state.abyss.collapseActive = state.wave >= 65;
+      state.abyss.collapseLevel = Math.max(0, state.wave - 64);
       // Steady Abyssal Crystal trickle each infinite wave + Blood Moon / Void Warp bonus score
       state.abyss.unbankedCrystals += Math.max(3, Math.round(2 + (state.wave - 40) * 0.45));
       if (state.abyss.calamityId === 'blood_moon') {
         state.abyss.bloodMoonBonusScore += Math.round(4_000 + (state.wave - 40) * 1_600);
       } else if (state.abyss.calamityId === 'void_warp') {
         state.abyss.bloodMoonBonusScore += Math.round(2_800 + (state.wave - 40) * 1_100);
+      }
+      if (state.wave === 65) {
+        this.showToast('☠️ 【终焉崩塌】已降临！守门圣盾被深渊侵蚀、漏怪翻倍、裁决死神即将苏醒！');
+      } else if (state.wave === 74) {
+        this.showToast('⚡ 【霸体绝境】第74波起全军韧性达 100% — 免疫一切减速、眩晕与击退！');
       }
     } else if (state.mode === 'endless') {
       state.endlessFloor = state.wave;
@@ -1536,7 +1535,9 @@ export class GameEngine {
     if (actIndex < actAnchors.length) {
       hp = actAnchors[actIndex] * Math.pow(intraBases[actIndex], inAct);
     } else {
-      hp = actAnchors[actAnchors.length - 1] * Math.pow(1.15, 4) * Math.pow(1.24, w - 40);
+      // W41+ Super-Exponential Monster Upgrade Tiers: compounding (1.36 + 0.01 * depth) per wave!
+      const w40Base = actAnchors[actAnchors.length - 1] * Math.pow(1.15, 4);
+      hp = w40Base * getAbyssHpMultiplier(w);
     }
     return hp * presetHpMult;
   }
@@ -1546,14 +1547,24 @@ export class GameEngine {
     const waveDef = getWaveDefinition(wave);
     const species = waveDef.species;
     const mech = waveDef.buff.mechanic;
+    const abyssDepth = Math.max(0, wave - 40);
+    const rankInfo = getAbyssRankInfo(wave);
+    const enraged = abyssDepth > 0 && this.state.abyss.waveEnraged;
 
     let speedMult = this.state.activeTrials.includes('trial1') ? 1.25 : 1.0;
+    if (abyssDepth > 0) {
+      // +2.2% Move Speed per wave past W40!
+      speedMult *= 1 + 0.022 * abyssDepth;
+    }
     if (this.state.abyss.calamityId === 'blood_moon') {
       speedMult *= 1.25;
     }
     let baseHp = this.computeWaveCreepBaseHp(wave, preset.hpMult);
     let armor = Math.floor(
-      wave * 1.45 + (wave >= 15 ? (wave - 15) * 1.15 : 0) + preset.armorBonus
+      wave * 1.45 +
+        (wave >= 15 ? (wave - 15) * 1.15 : 0) +
+        (abyssDepth > 0 ? abyssDepth * 12 + Math.floor(0.8 * abyssDepth * abyssDepth) : 0) +
+        preset.armorBonus
     );
     const scale = waveDef.scale;
     let goldStealMult = 1.0;
@@ -1581,6 +1592,17 @@ export class GameEngine {
       armor += 3 + Math.floor(wave * 0.3);
     }
 
+    // W65+ Abyssal Collapse escalates gate leak damage (2x -> 4x -> lethal 32!)
+    const collapseLeakDamage = enraged
+      ? this.state.maxBaseHp
+      : wave >= 85
+      ? this.state.maxBaseHp
+      : wave >= 75
+      ? 4
+      : wave >= 65
+      ? 2
+      : 1;
+
     this.allocEnemy({
       kind: 'creep',
       sprite: waveDef.sprite,
@@ -1593,7 +1615,7 @@ export class GameEngine {
       scale,
       invulnerable: false,
       lifetime: 0,
-      leakDamage: 1,
+      leakDamage: collapseLeakDamage,
       rewardGold,
       rewardWood: 0,
       rewardKills: 1,
@@ -1609,6 +1631,9 @@ export class GameEngine {
       buffTag: waveDef.buff.tag,
       barrierHp,
       speciesTimer: species === 'treant' || species === 'necromancer' ? Math.random() * 2.8 : 0,
+      tenacity: enraged ? 1 : getAbyssTenacity(wave),
+      abyssRankTier: rankInfo.tier,
+      abyssEnraged: enraged,
     });
   }
 
@@ -1618,13 +1643,25 @@ export class GameEngine {
     const bossSpecies = waveDef.bossSpecies ?? waveDef.species;
     const mech = waveDef.buff.mechanic;
     const isFinal = Number.isFinite(this.state.maxWaves) && wave === this.state.maxWaves;
+    const abyssDepth = Math.max(0, wave - 40);
+    const rankInfo = getAbyssRankInfo(wave);
+    const enraged = abyssDepth > 0 && this.state.abyss.waveEnraged;
 
-    // True Multi-Phase Raid Boss HP, Speed & Tribute Scaling (W5 -> W40)!
+    // True Multi-Phase Raid Boss HP, Speed & Tribute Scaling (W5 -> W40 + W41+ Brutal Abyss)!
     let speedMult = this.state.activeTrials.includes('trial1') ? 1.2 : 1.0;
+    if (abyssDepth > 0) {
+      speedMult *= 1 + 0.022 * abyssDepth;
+    }
     const stageIdx = Math.max(1, Math.round(wave / 5));
-    const bossHpMult = isFinal ? 10.5 : 8.5 + stageIdx * 0.45;
+    const bossHpMult = isFinal ? 10.5 : 8.5 + stageIdx * 0.45 + (abyssDepth > 0 ? abyssDepth * 0.25 : 0);
     const baseHp = this.computeWaveCreepBaseHp(wave, preset.hpMult) * bossHpMult;
-    const armor = Math.floor(4 + stageIdx * 10 + preset.armorBonus * 1.25 + (isFinal ? 24 : 0));
+    const armor = Math.floor(
+      4 +
+        stageIdx * 10 +
+        (abyssDepth > 0 ? abyssDepth * 16 + Math.floor(1.1 * abyssDepth * abyssDepth) : 0) +
+        preset.armorBonus * 1.25 +
+        (isFinal ? 24 : 0)
+    );
     const goldStealMult = 2.2;
     const barrierHp = bossSpecies === 'mammoth' ? Math.round(baseHp * 0.22) : 0;
 
@@ -1640,6 +1677,13 @@ export class GameEngine {
               Math.pow(1.5, stageIdx - BOSS_WOOD_TRIBUTES.length)
           );
 
+    const bossLeakDamage =
+      isFinal || enraged || wave >= 75
+        ? this.state.maxBaseHp
+        : wave >= 65
+        ? 16
+        : 10;
+
     this.allocEnemy({
       kind: isFinal ? 'final_boss' : 'stage_boss',
       sprite: waveDef.bossSprite ?? (isFinal ? 'beast_mammoth' : 'boss_demon'),
@@ -1649,10 +1693,10 @@ export class GameEngine {
       armor,
       baseSpeed: (isFinal ? 56 : 62 + Math.min(10, stageIdx * 1.4)) * speedMult,
       radius: isFinal ? 32 : 27,
-      scale: isFinal ? 1.55 : 1.38,
+      scale: isFinal ? 1.55 : 1.38 + rankInfo.tier * 0.05,
       invulnerable: false,
       lifetime: 0,
-      leakDamage: isFinal ? this.state.maxBaseHp : 10,
+      leakDamage: bossLeakDamage,
       rewardGold: Math.round(22_000 * Math.pow(1.42, Math.min(stageIdx, 16))),
       rewardWood: woodTribute,
       rewardKills: 22,
@@ -1668,7 +1712,94 @@ export class GameEngine {
       buffTag: waveDef.buff.tag,
       barrierHp,
       speciesTimer: 3.4, // First Red-Circle Slam comes quickly!
+      tenacity: enraged ? 1 : getAbyssTenacity(wave),
+      abyssRankTier: rankInfo.tier,
+      abyssEnraged: enraged,
     });
+  }
+
+  /** Mechanism 4: W65+ Guaranteed Endgame Collapse — Spawn Unstoppable ☠️ 终焉裁决死神! */
+  private spawnDoomReaper(wave: number, suffix = '') {
+    const preset = this.getDifficultyPreset();
+    const collapseLv = Math.max(1, wave - 64);
+    const hp =
+      this.computeWaveCreepBaseHp(wave, preset.hpMult) *
+      (12 + collapseLv * 2.8) *
+      Math.pow(1.18, Math.max(0, collapseLv - 1));
+    const armor = 1800 + collapseLv * 280;
+    const baseSpeed = 88 + collapseLv * 4.5;
+
+    const reaper = this.allocEnemy({
+      kind: 'stage_boss',
+      sprite: 'boss_demon',
+      species: 'necromancer',
+      name: `☠️ 终焉裁决死神${suffix}`,
+      hp,
+      armor,
+      baseSpeed,
+      radius: 34,
+      scale: 1.68,
+      invulnerable: false,
+      lifetime: 0,
+      leakDamage: this.state.maxBaseHp, // Guaranteed 32 lethal gate shatter!
+      rewardGold: Math.round(500_000_000 * collapseLv),
+      rewardWood: Math.round(1_500_000 * collapseLv),
+      rewardKills: 60,
+      rewardKillsIgnoreEff: false,
+      rewardPop: 0,
+      rewardCrystals: 800,
+      isChallenge: false,
+      goldStealMult: 3.0,
+      waveNum: wave,
+      themeColor: '#dc2626',
+      accentColor: '#f43f5e',
+      buffTag: '终焉裁决',
+      barrierHp: Math.round(hp * 0.25),
+      speciesTimer: 4.5,
+      tenacity: 1.0, // 100% Unstoppable CC-Immunity!
+      abyssRankTier: 4,
+      abyssEnraged: false,
+      isDoomReaper: true,
+    });
+
+    if (reaper) {
+      this.state.abyss.doomReaperActive = true;
+      sfx.playBossHorn();
+      this.triggerHaptic('heavy');
+      this.triggerScreenShake(9.5, 0.5);
+      this.spawnLightPillar(reaper.x, reaper.y, 130, '#dc2626', 'saint');
+      this.spawnShockwave(reaper.x, reaper.y, 210, '#f43f5e');
+      this.state.bossWarningText = `☠️ 终焉崩塌 Lv.${collapseLv} · 【终焉裁决死神】降临！霸体加速冲门！`;
+      this.state.bossWarningTimer = 5.5;
+      this.showToast(`☠️ 终焉裁决死神降临第 ${wave} 波！完全霸体免疫、持续狂飙加速、触门即终结！`);
+      this.notify();
+    }
+  }
+
+  /** Mechanism 3: 35-Second Wave / Boss Enrage Doom Timer (☠️ 深渊灭世狂暴)! */
+  private triggerAbyssWaveEnrage() {
+    const { state } = this;
+    state.abyss.waveEnraged = true;
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      if (!e.active || e.isChallenge || e.kind === 'gold_pig' || e.kind === 'treasure_goblin' || e.kind === 'phantom_beast') {
+        continue;
+      }
+      e.abyssEnraged = true;
+      e.tenacity = 1.0;
+      e.stunTimer = 0;
+      e.slowTimer = 0;
+      e.slowFactor = 0;
+      e.leakDamage = state.maxBaseHp; // 32 lethal gate shatter!
+      this.spawnShockwave(e.x, e.y, 64, '#ef4444');
+    }
+    sfx.playBossHorn();
+    this.triggerHaptic('heavy');
+    this.triggerScreenShake(8.5, 0.45);
+    state.bossWarningText = '☠️ 深渊灭世狂暴！敌军 3×移速 · 100%霸体 · 触门秒杀！';
+    state.bossWarningTimer = 5.5;
+    this.showToast('☠️ 本波存活超 35 秒！触发【深渊灭世狂暴】：3倍移速 + 霸体免疫 + 触门秒杀！');
+    this.notify();
   }
 
   public spawnTreasureGoblin() {
@@ -1787,8 +1918,7 @@ export class GameEngine {
         const e = this.enemies[i];
         if (!e.active) continue;
         if (Math.hypot(e.x - thief.x, e.y - thief.y) <= rangePx + e.radius) {
-          e.slowTimer = Math.max(e.slowTimer, 0.35);
-          e.slowFactor = Math.max(e.slowFactor, derived.auraFrostSlow);
+          this.applySlowToEnemy(e, 0.35, derived.auraFrostSlow);
         }
       }
     }
@@ -1921,7 +2051,7 @@ export class GameEngine {
           this.spawnLightPillar(tx, ty, 64, '#a855f7', 'meteor');
           this.spawnShockwave(tx, ty, 92, '#c084fc');
           this.spawnBurstParticles(tx, ty, '#fde047', 12);
-          bestTarget.stunTimer = Math.max(bestTarget.stunTimer, 0.8);
+          this.applyStunToEnemy(bestTarget, 0.8);
           this.spawnFloatingText(tx, ty - 38, '⚡九霄神雷!', '#e9d5ff', 1.1, true, false);
           sfx.playStormBolt();
           this.applyDamageToEnemy(bestTarget, rawThunderDmg, true, isCrit, '#c084fc', 'magic', 3.0, true);
@@ -2289,8 +2419,7 @@ export class GameEngine {
         const e = this.enemies[i];
         if (!e.active) continue;
         if (Math.hypot(e.x - cx, e.y - cy) <= 128 + e.radius) {
-          e.slowTimer = Math.max(e.slowTimer, 1.5);
-          e.slowFactor = Math.max(e.slowFactor, 0.45);
+          this.applySlowToEnemy(e, 1.5, 0.45);
           if (!e.invulnerable) {
             this.applyDamageToEnemy(e, dmg, true, isCrit, '#38bdf8', 'magic', 1.0, true);
           }
@@ -2301,10 +2430,13 @@ export class GameEngine {
   }
 
   private updateTowers(dt: number) {
-    const { towers, gateAegis } = this.state;
+    const { towers, gateAegis, abyss } = this.state;
 
     if (gateAegis.cooldown > 0) {
-      gateAegis.cooldown = Math.max(0, gateAegis.cooldown - dt);
+      // W65+ Abyssal Collapse drains Gate Aegis cooldown recovery, completely sealing it by W75+!
+      const drainRate =
+        abyss.collapseActive ? Math.max(0, 1 - abyss.collapseLevel * 0.1) : 1;
+      gateAegis.cooldown = Math.max(0, gateAegis.cooldown - dt * drainRate);
     }
 
     for (let tIdx = 0; tIdx < towers.length; tIdx++) {
@@ -2321,8 +2453,7 @@ export class GameEngine {
           if (!e.active) continue;
           const d = Math.hypot(e.x - tower.x, e.y - tower.y);
           if (d <= effRange) {
-            e.slowTimer = Math.max(e.slowTimer, 0.35);
-            e.slowFactor = Math.max(e.slowFactor, TOWER_FROST_SLOW);
+            this.applySlowToEnemy(e, 0.35, TOWER_FROST_SLOW);
           }
         }
       }
@@ -2529,8 +2660,7 @@ export class GameEngine {
             const e = this.enemies[j];
             if (!e.active) continue;
             if (Math.hypot(e.x - cx, e.y - cy) <= 74 + e.radius) {
-              e.slowTimer = Math.max(e.slowTimer, 2.5);
-              e.slowFactor = Math.max(e.slowFactor, 0.35);
+              this.applySlowToEnemy(e, 2.5, 0.35);
               if (!e.invulnerable && e.shieldActiveTimer <= 0) {
                 this.applyDamageToEnemy(e, p.damage, true, false, '#38bdf8', 'magic');
               }
@@ -2562,9 +2692,11 @@ export class GameEngine {
           }
         } else if (p.kind === 'storm_bolt') {
           this.grantTowerPlunderGold(target.x, target.y);
-          target.stunTimer = Math.max(target.stunTimer, p.stunDuration);
+          const stunned = this.applyStunToEnemy(target, p.stunDuration, true);
           this.spawnShockwave(target.x, target.y, 48, '#facc15');
-          this.spawnFloatingText(target.x, target.y - 28, '眩晕 2.5s!', '#fde047', 1.0, false, false);
+          if (stunned) {
+            this.spawnFloatingText(target.x, target.y - 28, '眩晕!', '#fde047', 1.0, false, false);
+          }
           if (!target.invulnerable && target.shieldActiveTimer <= 0) {
             this.applyDamageToEnemy(target, p.damage, true, false, '#facc15', 'magic');
           }
@@ -2728,6 +2860,32 @@ export class GameEngine {
     }
   }
 
+  private applySlowToEnemy(e: Enemy, duration: number, factor: number) {
+    if (!e.active || e.invulnerable) return;
+    if (e.tenacity >= 1 || e.abyssEnraged || e.isDoomReaper || e.phaseBarrierTimer > 0) return;
+    const resist = Math.max(0, Math.min(1, e.tenacity));
+    const effFactor = factor * (1 - resist);
+    const effDur = duration * (1 - resist * 0.7);
+    if (effFactor <= 0.01 || effDur <= 0.02) return;
+    e.slowTimer = Math.max(e.slowTimer, effDur);
+    e.slowFactor = Math.max(e.slowFactor, effFactor);
+  }
+
+  private applyStunToEnemy(e: Enemy, duration: number, showImmuneText = false): boolean {
+    if (!e.active || e.invulnerable) return false;
+    if (e.tenacity >= 1 || e.abyssEnraged || e.isDoomReaper || e.phaseBarrierTimer > 0) {
+      if (showImmuneText && Math.random() < 0.45) {
+        this.spawnFloatingText(e.x, e.y - 26, '⚡霸体免疫', '#fca5a5', 0.9, false, false);
+      }
+      return false;
+    }
+    const resist = Math.max(0, Math.min(1, e.tenacity));
+    const effDur = duration * (1 - resist);
+    if (effDur <= 0.04) return false;
+    e.stunTimer = Math.max(e.stunTimer, effDur);
+    return true;
+  }
+
   private applyDamageToEnemy(
     enemy: Enemy,
     damage: number,
@@ -2783,12 +2941,23 @@ export class GameEngine {
     }
 
     // Abyssal Wave Toughness (深渊魔抗/韧性): scales from Wave 10+ against armor-ignoring waves/skills/perks
+    const refWave = enemy.waveNum > 0 ? enemy.waveNum : this.state.wave;
     if (isSkillOrWave) {
-      const refWave = enemy.waveNum > 0 ? enemy.waveNum : this.state.wave;
       const mit = getWaveDamageMitigation(refWave);
       if (mit > 0) {
         dmg *= 1 - mit;
       }
+    }
+    // W41+ Abyssal All-Damage Hardening & Doom Reaper True-Resistance (prevents white/true burst bypass!)
+    if (refWave > 40 && !enemy.isChallenge && enemy.kind !== 'treasure_goblin') {
+      const depth = refWave - 40;
+      const abyssHardening = 1 / (1 + 0.045 * depth + 0.006 * depth * depth);
+      dmg *= abyssHardening;
+    }
+    if (enemy.isDoomReaper) {
+      const collapseLv = Math.max(1, refWave - 64);
+      const reaperMit = Math.min(0.995, 0.88 + collapseLv * 0.008);
+      dmg *= 1 - reaperMit;
     }
 
     // Boss Perk ❄️ 极寒碎裂: +45% all damage against slowed enemies!
@@ -3141,8 +3310,7 @@ export class GameEngine {
         const other = this.enemies[i];
         if (!other.active || other.kind === 'gold_pig') continue;
         if (Math.hypot(other.x - enemy.x, other.y - enemy.y) <= 132 + other.radius) {
-          other.slowTimer = Math.max(other.slowTimer, 2.5);
-          other.slowFactor = Math.max(other.slowFactor, 0.4);
+          this.applySlowToEnemy(other, 2.5, 0.4);
           if (!other.invulnerable) {
             this.applyDamageToEnemy(other, novaDmg, true, false, '#67e8f9', 'magic', 1.0, true);
           }
@@ -3287,6 +3455,7 @@ export class GameEngine {
       const e = this.enemies[i];
       if (!e.active) continue;
 
+      e.age += dt;
       if (e.hitFlashTimer > 0) e.hitFlashTimer = Math.max(0, e.hitFlashTimer - dt);
       if (e.squashTimer > 0) e.squashTimer = Math.max(0, e.squashTimer - dt);
       if (e.slowTimer > 0) {
@@ -3386,29 +3555,43 @@ export class GameEngine {
       } else if (e.kind === 'treasure_goblin') {
         activeGoblinId = e.id;
       } else if (e.kind === 'stage_boss' || e.kind === 'final_boss') {
-        if (!activeBoss || e.kind === 'final_boss' || e.maxHp > activeBoss.maxHp) {
+        if (
+          !activeBoss ||
+          e.isDoomReaper ||
+          (!activeBoss.isDoomReaper && (e.kind === 'final_boss' || e.maxHp > activeBoss.maxHp))
+        ) {
           activeBoss = e;
         }
       }
 
       aliveCount++;
 
-      const unstoppable = e.phaseBarrierTimer > 0;
+      const unstoppable = e.phaseBarrierTimer > 0 || e.tenacity >= 1 || e.abyssEnraged || e.isDoomReaper;
       if (e.stunTimer <= 0 || unstoppable) {
         const frenzyMult = e.frenzied ? (e.species === 'spider' ? 1.45 : 1.35) : 1.0;
         const hasteMult = e.hasteTimer > 0 ? 1.3 : 1.0;
         const overdriveMult = e.overdriveActive ? 1.35 : 1.0;
+        // Mechanism 3 (35s Doom Enrage: 3x speed!) & Mechanism 4 (Doom Reaper relentless acceleration!)
+        const enrageMult = e.abyssEnraged ? 3.0 : 1.0;
+        const reaperAccelMult = e.isDoomReaper ? Math.min(5.0, 1 + 0.12 * e.age) : 1.0;
         // Spawn-Corridor entrance momentum for Raid Bosses so they stride boldly out of the portal!
         const portalStrideMult =
           (e.kind === 'stage_boss' || e.kind === 'final_boss') &&
           e.trackProgress < SPAWN_MOMENTUM_WARD_PROGRESS
             ? 1.2
             : 1.0;
-        // Species 7 (Gargoyle): Airborne 50% slow resistance! Unstoppable Phase Barrier ignores slow!
+        // Species 7 (Gargoyle): Airborne 50% slow resistance! Unstoppable / Tenacity resists slow!
         const rawSlow = unstoppable ? 0 : Math.min(0.7, e.slowFactor);
-        const effSlow = e.species === 'gargoyle' ? rawSlow * 0.5 : rawSlow;
+        const effSlow = (e.species === 'gargoyle' ? rawSlow * 0.5 : rawSlow) * (1 - Math.min(1, e.tenacity));
         const speed =
-          e.baseSpeed * frenzyMult * hasteMult * overdriveMult * portalStrideMult * (1 - effSlow);
+          e.baseSpeed *
+          frenzyMult *
+          hasteMult *
+          overdriveMult *
+          enrageMult *
+          reaperAccelMult *
+          portalStrideMult *
+          (1 - effSlow);
         const wp = ROAD_WAYPOINTS[e.waypointIndex];
         if (wp) {
           const dx = wp.x - e.x;
@@ -3478,6 +3661,8 @@ export class GameEngine {
       hud.phaseBarrierActive = activeBoss.phaseBarrierTimer > 0;
       hud.species = activeBoss.species;
       hud.themeColor = activeBoss.themeColor;
+      hud.isDoomReaper = activeBoss.isDoomReaper;
+      hud.tenacity = activeBoss.tenacity;
 
       if (!state.bossSlam.active && activeBoss.stunTimer <= 0) {
         activeBoss.speciesTimer -= dt;
@@ -3626,6 +3811,50 @@ export class GameEngine {
     const { state, derived } = this;
     const { abyss } = state;
 
+    // 0. W41+ Brutal Infinite Escalation: 35s Enrage Doom Timer & W65+ ☠️ 终焉裁决死神!
+    if (abyss.active && state.phase === 'playing' && state.wave >= 41) {
+      let maxWaveEnemyAge = 0;
+      let anyWaveEnemy = false;
+      let reaperAlive = false;
+      for (let i = 0; i < this.enemies.length; i++) {
+        const e = this.enemies[i];
+        if (!e.active || e.isChallenge || e.kind === 'gold_pig' || e.kind === 'treasure_goblin' || e.kind === 'phantom_beast') {
+          continue;
+        }
+        anyWaveEnemy = true;
+        if (e.age > maxWaveEnemyAge) maxWaveEnemyAge = e.age;
+        if (e.isDoomReaper) reaperAlive = true;
+      }
+      abyss.doomReaperActive = reaperAlive;
+      // Count enrage timer from max living enemy survival age (and post-spawn wave clear clock) so spawning 40 creeps + Dual-Bosses never unfairly enrages before the Boss can physically die!
+      const postSpawnTick = state.waveCreepsRemaining === 0 && abyss.pendingDualBossTimer <= 0 ? dt : 0;
+      abyss.waveAge = Math.max(abyss.waveAge + postSpawnTick, maxWaveEnemyAge);
+      abyss.tenacityPct = Math.round(getAbyssTenacity(state.wave) * 100);
+      abyss.collapseActive = state.wave >= 65;
+      abyss.collapseLevel = Math.max(0, state.wave - 64);
+
+      // Mechanism 3: 35-Second Wave / Boss Enrage Doom Timer (☠️ 深渊灭世狂暴)!
+      if (!abyss.waveEnraged && anyWaveEnemy && abyss.waveAge > 35) {
+        this.triggerAbyssWaveEnrage();
+      }
+
+      // Mechanism 4: W65+ ☠️ 终焉崩塌 · 裁决死神 (W65, W70, W75, and EVERY wave at W80+!)
+      const shouldSpawnReaper =
+        state.wave >= 80 ||
+        (state.wave >= 65 && state.wave % 5 === 0);
+      if (
+        shouldSpawnReaper &&
+        (abyss.waveAge >= 3.0 || state.waveCreepsRemaining <= 32) &&
+        abyss.doomReaperSpawnedWave < state.wave
+      ) {
+        abyss.doomReaperSpawnedWave = state.wave;
+        const count = state.wave >= 90 ? 3 : state.wave >= 85 ? 2 : 1;
+        for (let r = 0; r < count; r++) {
+          this.spawnDoomReaper(state.wave, count > 1 ? `·${r + 1}` : '');
+        }
+      }
+    }
+
     // 1. 【虚空折跃】 Calamity: every 6s active creeps phase-blink +3% track forward!
     if (abyss.calamityId === 'void_warp' && state.phase === 'playing') {
       abyss.voidWarpTimer -= dt;
@@ -3656,18 +3885,18 @@ export class GameEngine {
         abyss.blackholes.splice(i, 1);
         continue;
       }
-      // Pull nearby enemies inward & slow them heavily
+      // Pull nearby enemies inward & slow them heavily (respects W41+ Unstoppable Tenacity!)
       for (let j = 0; j < this.enemies.length; j++) {
         const e = this.enemies[j];
         if (!e.active || e.invulnerable || e.kind === 'gold_pig') continue;
         const d = Math.hypot(e.x - bh.x, e.y - bh.y);
         if (d <= bh.radius + e.radius) {
-          e.slowTimer = Math.max(e.slowTimer, 0.35);
-          e.slowFactor = Math.max(e.slowFactor, 0.55);
-          // Gently pull back slightly if ahead of vortex center
-          if (e.kind === 'creep' && d > 18) {
-            e.x += ((bh.x - e.x) / d) * 34 * dt;
-            e.y += ((bh.y - e.y) / d) * 34 * dt;
+          this.applySlowToEnemy(e, 0.35, 0.55);
+          // Gently pull back slightly if ahead of vortex center (resisted by Tenacity!)
+          const pullScale = Math.max(0, 1 - e.tenacity);
+          if (e.kind === 'creep' && !e.abyssEnraged && !e.isDoomReaper && pullScale > 0 && d > 18) {
+            e.x += ((bh.x - e.x) / d) * 34 * pullScale * dt;
+            e.y += ((bh.y - e.y) / d) * 34 * pullScale * dt;
           }
         }
       }
@@ -3679,8 +3908,14 @@ export class GameEngine {
           const e = this.enemies[j];
           if (!e.active || e.invulnerable || e.kind === 'gold_pig') continue;
           if (Math.hypot(e.x - bh.x, e.y - bh.y) <= bh.radius + e.radius) {
-            const pctDmg = e.maxHp * (e.kind === 'stage_boss' || e.kind === 'final_boss' ? 0.028 : 0.085);
-            this.applyDamageToEnemy(e, Math.max(arcaneBase, pctDmg), true, false, '#e879f9', 'magic', 1.8, false);
+            // Doom Reaper resists %HP cheese; W41+ regular enemies also mitigate via applyDamageToEnemy!
+            const pctRatio = e.isDoomReaper
+              ? 0.0035
+              : e.kind === 'stage_boss' || e.kind === 'final_boss'
+              ? 0.022
+              : 0.07;
+            const pctDmg = e.maxHp * pctRatio;
+            this.applyDamageToEnemy(e, Math.max(arcaneBase, pctDmg), true, false, '#e879f9', 'magic', 1.8, true);
           }
         }
       }
@@ -3741,8 +3976,15 @@ export class GameEngine {
 
     if (state.baseHp <= 0) {
       state.phase = 'defeat';
-      // In Infinite Abyss, only the unbanked bonus pool is halved (50% kept) and score auto-submits to SQLite Leaderboard!
+      // In Infinite Abyss, record epic termination reason, keep 100% locked floor + 50% unbanked bonus & auto-submit to SQLite!
       if (state.abyss.active && !state.abyss.cashedOut) {
+        state.abyss.terminationReason = enemy.isDoomReaper
+          ? '☠️ 终焉裁决死神斩破圣殿大门'
+          : enemy.abyssEnraged
+          ? '☠️ 深渊灭世狂暴冲破防线'
+          : state.abyss.collapseActive
+          ? '☠️ 终焉崩塌深渊狂潮攻破圣殿'
+          : '🌌 深渊魔潮攻破圣殿防线';
         const currentScore = computeLiveInfiniteScore(state, this.derived.totalEquipStars);
         const banked = state.abyss.bankedFloorScore;
         const unbankedBonus = Math.max(0, currentScore - banked);
@@ -3879,6 +4121,10 @@ export class GameEngine {
     startX?: number;
     startY?: number;
     startWaypoint?: number;
+    tenacity?: number;
+    abyssRankTier?: 0 | 1 | 2 | 3 | 4;
+    abyssEnraged?: boolean;
+    isDoomReaper?: boolean;
   }): Enemy | null {
     for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
@@ -3946,6 +4192,11 @@ export class GameEngine {
         e.bossPhase = 0;
         e.phaseBarrierTimer = 0;
         e.trackProgress = getTrackProgress(e.x, e.y, e.waypointIndex);
+        e.age = 0;
+        e.tenacity = cfg.tenacity ?? 0;
+        e.abyssRankTier = cfg.abyssRankTier ?? 0;
+        e.abyssEnraged = cfg.abyssEnraged ?? false;
+        e.isDoomReaper = cfg.isDoomReaper ?? false;
         return e;
       }
     }
@@ -4596,8 +4847,9 @@ export class GameEngine {
       const e = this.enemies[i];
       if (!e.active) continue;
       if (Math.hypot(e.x - thief.x, e.y - thief.y) <= THIEF_STOMP_RADIUS + e.radius) {
-        e.stunTimer = Math.max(e.stunTimer, THIEF_STOMP_STUN);
-        hitCount++;
+        if (this.applyStunToEnemy(e, THIEF_STOMP_STUN, true)) {
+          hitCount++;
+        }
       }
     }
 
@@ -5140,7 +5392,16 @@ export class GameEngine {
 
   public castGateAegis(isAuto = false): boolean {
     if (!isAuto) sfx.unlock();
-    const { gateAegis } = this.state;
+    const { gateAegis, abyss } = this.state;
+    // W75+ Abyssal Collapse completely seals the Sanctuary Gate Aegis!
+    if (abyss.collapseActive && abyss.collapseLevel >= 11) {
+      if (!isAuto) {
+        sfx.playError();
+        this.showToast('☠️ 终焉崩塌压制：第75波起圣殿守门圣盾已被深渊吞噬！');
+        this.notify();
+      }
+      return false;
+    }
     if (gateAegis.cooldown > 0) {
       if (!isAuto) {
         sfx.playError();
@@ -5160,28 +5421,34 @@ export class GameEngine {
       if (!e.active || e.invulnerable || e.leakDamage <= 0) continue;
       const distGate = Math.hypot(e.x - gate.x, e.y - gate.y);
       if (e.trackProgress >= 0.62 || distGate <= 280) {
-        const nextProg = Math.max(0.05, e.trackProgress - GATE_AEGIS_PUSHBACK);
-        const pt = getPointAtTrackProgress(nextProg);
-        e.x = pt.x;
-        e.y = pt.y;
-        e.waypointIndex = pt.waypointIndex;
-        e.trackProgress = nextProg;
-        e.stunTimer = Math.max(e.stunTimer, stunDur);
-        this.applyDamageToEnemy(e, holyDmg, true, false, '#fde047', 'magic', 2.5);
+        // Respect W41+ Unstoppable Tenacity (0 knockback & 0 stun at W74+ / Enraged / Doom Reaper!)
+        const unstoppable = e.tenacity >= 1 || e.abyssEnraged || e.isDoomReaper || e.phaseBarrierTimer > 0;
+        const effPush = unstoppable ? 0 : GATE_AEGIS_PUSHBACK * Math.max(0, 1 - e.tenacity);
+        if (effPush > 0.005) {
+          const nextProg = Math.max(0.05, e.trackProgress - effPush);
+          const pt = getPointAtTrackProgress(nextProg);
+          e.x = pt.x;
+          e.y = pt.y;
+          e.waypointIndex = pt.waypointIndex;
+          e.trackProgress = nextProg;
+        }
+        this.applyStunToEnemy(e, stunDur, true);
+        this.applyDamageToEnemy(e, holyDmg, true, false, '#fde047', 'magic', 2.5, true);
         affected++;
       }
     }
 
     if (affected === 0 && isAuto) return false;
 
-    // Boss Perk 🛡️ 神圣反击: Gate Aegis ALSO blasts ALL active enemies on the battlefield for 15% current HP!
+    // Boss Perk 🛡️ 神圣反击: Gate Aegis ALSO blasts ALL active enemies on the battlefield for 15% current HP (capped vs Doom Reaper)!
     if (this.hasBossPerk('aegis_wrath')) {
       for (let i = 0; i < this.enemies.length; i++) {
         const e = this.enemies[i];
         if (!e.active || e.invulnerable || e.kind === 'gold_pig') continue;
-        const wrathDmg = Math.max(holyDmg * 0.5, e.hp * 0.15);
+        const pctRatio = e.isDoomReaper ? 0.005 : 0.15;
+        const wrathDmg = Math.max(holyDmg * 0.5, e.hp * pctRatio);
         this.spawnLightPillar(e.x, e.y, 38, '#fde047', 'saint');
-        this.applyDamageToEnemy(e, wrathDmg, true, true, '#fef08a', 'magic', 2.5);
+        this.applyDamageToEnemy(e, wrathDmg, true, true, '#fef08a', 'magic', 2.5, true);
       }
     }
 
@@ -6150,11 +6417,12 @@ export class GameEngine {
     return false;
   }
 
-  /** Path A Seamless Portal: Post-Wave-40 Victory / Plaza -> Wave 41 -> ∞ Infinite Abyss keeping 100% build! */
+  /** Sole Authorized Entry (Option 2): ONLY enterable after clearing Wave 40 Final Boss in this run! */
   public enterInfiniteAbyssFromPlaza(): boolean {
     sfx.unlock();
     const { state } = this;
-    if (state.phase !== 'plaza' && state.phase !== 'victory') {
+    if ((state.phase !== 'plaza' && state.phase !== 'victory') || state.wave < TOTAL_WAVES) {
+      this.showToast('🌌 需先在当前对局击败第 40 波终极魔王，方可踏入无穷深渊！');
       return false;
     }
     // Clear any leftover plaza phantom beasts cleanly
@@ -6168,6 +6436,14 @@ export class GameEngine {
     state.abyss.cashedOut = false;
     state.abyss.altarModalOpen = false;
     state.abyss.lastAltarWave = Math.max(40, state.wave);
+    state.abyss.waveAge = 0;
+    state.abyss.waveEnraged = false;
+    state.abyss.collapseActive = false;
+    state.abyss.collapseLevel = 0;
+    state.abyss.doomReaperSpawnedWave = 0;
+    state.abyss.doomReaperActive = false;
+    state.abyss.tenacityPct = 0;
+    state.abyss.terminationReason = null;
     state.wave = Math.max(40, state.wave);
     state.baseHp = Math.max(state.baseHp, state.maxBaseHp);
     state.matchRecorded = false;
@@ -6764,31 +7040,27 @@ export class GameEngine {
     this.clearPools();
     this.summonedPigThisRun = false;
     this.hasBlinkedThisRun = false;
-    this.state = this.createInitialState(cfg);
+    // Enforce Option 2: Infinite Abyss is ONLY enterable after defeating Wave 40 in that run!
+    const normalizedCfg: RunConfig = {
+      ...cfg,
+      mode: cfg.mode === 'casual' ? 'casual' : 'main',
+    };
+    this.state = this.createInitialState(normalizedCfg);
     this.state.settings = prevSettings;
     this.derived = computeDerivedStats(this.state);
-    if (cfg.mode === 'endless') {
-      // Path B Direct Infinite Abyss: immediately launch Wave 41 (无穷 W41 -> ∞) with Vanguard Loadout!
-      this.startNextWave();
-      this.showToast(
-        `🌌 直入【无穷深渊 · 第41波→∞】(N${cfg.difficulty})！已配发51阶先锋套装 + 8000万金 + 25万木 + 600水晶！`
-      );
-      this.notify();
-      return;
-    }
     const modeName =
-      cfg.mode === 'casual'
+      normalizedCfg.mode === 'casual'
         ? '休闲挂机模式'
-        : `主线 N${cfg.difficulty}×T${cfg.tierMult}${
-            cfg.activeTrials.length > 0 ? ` · ${cfg.activeTrials.length}试炼` : ''
+        : `主线 N${normalizedCfg.difficulty}×T${normalizedCfg.tierMult}${
+            normalizedCfg.activeTrials.length > 0 ? ` · ${normalizedCfg.activeTrials.length}试炼` : ''
           }`;
-    this.showToast(`新对局开启 · ${modeName}`);
+    this.showToast(`新对局开启 · ${modeName}（通关第40波可直入无穷深渊！）`);
     this.notify();
   }
 
   public restart(difficulty = this.state.difficulty) {
     this.startNewRun({
-      mode: this.state.mode,
+      mode: this.state.mode === 'casual' ? 'casual' : 'main',
       difficulty,
       tierMult: this.state.tierMult,
       activeTrials: this.state.activeTrials,

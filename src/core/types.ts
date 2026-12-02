@@ -208,6 +208,12 @@ export interface Enemy {
   bossPhase: 0 | 1 | 2; // 0 = >66%, 1 = 66% triggered, 2 = 33% triggered
   phaseBarrierTimer: number; // 1.2s unstoppable phase invulnerability barrier
   trackProgress: number; // 0..1 progress along corridor
+  // Wave 41+ Infinite Abyss Brutal Scaling & Guaranteed Termination fields
+  age: number; // survival seconds for 35s Enrage Doom Timer & Doom Reaper acceleration
+  tenacity: number; // 0..1 CC/slow/stun/knockback resistance (1.0 = Unstoppable at W74+)
+  abyssRankTier: 0 | 1 | 2 | 3 | 4; // 0=normal, 1=深渊I阶, 2=魔化II阶, 3=混沌III阶, 4=终焉不朽
+  abyssEnraged: boolean; // 35s Doom Enrage: 3x speed, Unstoppable, 32 lethal gate dmg
+  isDoomReaper: boolean; // W65+ ☠️ 终焉裁决死神 (guaranteed endgame terminator!)
 }
 
 export type ProjectileKind =
@@ -403,6 +409,8 @@ export interface ActiveRaidBossHud {
   slamProgress: number;
   species?: MonsterSpecies;
   themeColor?: string;
+  isDoomReaper?: boolean;
+  tenacity?: number;
 }
 
 export type ChallengeKey =
@@ -612,6 +620,15 @@ export interface AbyssState {
   lastSubmittedRank: number | null;
   lastSubmittedScore: number;
   autoSubmitPending: boolean;
+  // Brutal Infinite Scaling & Guaranteed Run Termination telemetry
+  waveAge: number; // seconds elapsed in current W41+ wave (>35s triggers ☠️ 深渊灭世狂暴)
+  waveEnraged: boolean;
+  collapseActive: boolean; // W65+ ☠️ 终焉崩塌
+  collapseLevel: number; // max(0, wave - 64)
+  doomReaperSpawnedWave: number;
+  doomReaperActive: boolean;
+  tenacityPct: number; // 0..100 current wave monster CC resistance
+  terminationReason: string | null;
 }
 
 export interface BossDraftEntry {
