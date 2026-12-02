@@ -39,7 +39,7 @@ function getSharedBaseSprite(provided?: HTMLImageElement | null): HTMLImageEleme
       sharedBaseLoaded = true;
       tintedSpriteCache.clear();
     };
-    sharedBaseImg.src = '/assets/sprites/thief_base.png';
+    sharedBaseImg.src = `${import.meta.env.BASE_URL}assets/sprites/thief_base.png`;
   }
   if (sharedBaseImg && (sharedBaseLoaded || (sharedBaseImg.complete && sharedBaseImg.naturalWidth > 0))) {
     return sharedBaseImg;

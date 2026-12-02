@@ -43,23 +43,25 @@ export type GameIconName =
   | 'settings'
   | 'shield';
 
+const BASE = import.meta.env.BASE_URL;
+
 const PNG_ICONS: Record<string, string> = {
-  sword_divine: '/assets/icons/sword_divine.png',
-  gale_blade: '/assets/icons/gale_blade.png',
-  judgement_cannon: '/assets/icons/judgement_cannon.png',
-  arcane_wand: '/assets/icons/arcane_wand.png',
-  orb_verdant: '/assets/icons/orb_verdant.png',
-  orb_omni: '/assets/icons/orb_omni.png',
-  crimson_gem: '/assets/icons/crimson_gem.png',
-  ring_str: '/assets/icons/ring_str.png',
-  thief_base: '/assets/sprites/thief_base.png',
-  thief_evolved: '/assets/sprites/thief_evolved.png',
-  gold_pig: '/assets/sprites/gold_pig.png',
-  gold_mine: '/assets/sprites/gold_mine.png',
-  arrow_tower: '/assets/sprites/arrow_tower.png',
-  boss_demon: '/assets/sprites/boss_demon.png',
-  creep_gnoll: '/assets/sprites/creep_gnoll.png',
-  beast_mammoth: '/assets/sprites/beast_mammoth.png',
+  sword_divine: `${BASE}assets/icons/sword_divine.png`,
+  gale_blade: `${BASE}assets/icons/gale_blade.png`,
+  judgement_cannon: `${BASE}assets/icons/judgement_cannon.png`,
+  arcane_wand: `${BASE}assets/icons/arcane_wand.png`,
+  orb_verdant: `${BASE}assets/icons/orb_verdant.png`,
+  orb_omni: `${BASE}assets/icons/orb_omni.png`,
+  crimson_gem: `${BASE}assets/icons/crimson_gem.png`,
+  ring_str: `${BASE}assets/icons/ring_str.png`,
+  thief_base: `${BASE}assets/sprites/thief_base.png`,
+  thief_evolved: `${BASE}assets/sprites/thief_evolved.png`,
+  gold_pig: `${BASE}assets/sprites/gold_pig.png`,
+  gold_mine: `${BASE}assets/sprites/gold_mine.png`,
+  arrow_tower: `${BASE}assets/sprites/arrow_tower.png`,
+  boss_demon: `${BASE}assets/sprites/boss_demon.png`,
+  creep_gnoll: `${BASE}assets/sprites/creep_gnoll.png`,
+  beast_mammoth: `${BASE}assets/sprites/beast_mammoth.png`,
 };
 
 interface Props {

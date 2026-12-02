@@ -50,7 +50,7 @@ export class SpriteAtlas {
         entry.whiteFlash = createTintedCanvas(img, '#ffffff', 0.88);
         entry.frostTint = createTintedCanvas(img, '#38bdf8', 0.45);
       };
-      img.src = `/assets/sprites/${key}.png`;
+      img.src = `${import.meta.env.BASE_URL}assets/sprites/${key}.png`;
       this.map.set(key, entry);
     }
   }

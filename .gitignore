@@ -4,5 +4,6 @@ dist/
 .pnpm-cache/
 .pnpm-state/
 .tmp/
+.npmrc
 *.log
 *.tsbuildinfo
