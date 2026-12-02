@@ -1,6 +1,6 @@
-import React from 'react';
-import { formatNumber, formatTime } from '../core/format';
-import type { GameState } from '../core/types';
+import React, { useState } from 'react';
+import { formatNumber, formatRate, formatTime } from '../core/format';
+import type { DerivedStats, GameState } from '../core/types';
 import { getWaveDefinition } from '../core/waveCatalog';
 import { GameIcon } from './GameIcon';
 
@@ -14,6 +14,7 @@ const FONT_LABELS: Record<UiFontSizeMode, string> = {
 
 interface Props {
   state: GameState;
+  derived: DerivedStats;
   isDesktopStage: boolean;
   f4BadgeCount: number;
   fontSizeMode: UiFontSizeMode;
@@ -27,10 +28,13 @@ interface Props {
   onOpenHiddenStats: () => void;
   onOpenLeaderboard: () => void;
   onEnterInfiniteAbyss?: () => void;
+  onQuickEnableAutoChallenge1?: () => void;
+  onQuickJumpWoodTech?: () => void;
 }
 
 export const TopHud: React.FC<Props> = ({
   state,
+  derived,
   isDesktopStage,
   f4BadgeCount,
   fontSizeMode,
@@ -44,8 +48,12 @@ export const TopHud: React.FC<Props> = ({
   onOpenHiddenStats,
   onOpenLeaderboard,
   onEnterInfiniteAbyss,
+  onQuickEnableAutoChallenge1,
+  onQuickJumpWoodTech,
 }) => {
+  const [woodPopoverOpen, setWoodPopoverOpen] = useState(false);
   const goldScale = 1 + state.goldHudPulse * 0.14;
+  const woodPerHitEff = Math.round(derived.woodPerHit * (1 + derived.woodBonusPct));
   const isInfinite = state.abyss.active || state.mode === 'endless' || state.wave >= 41;
 
   const modeBadge =
@@ -149,11 +157,141 @@ export const TopHud: React.FC<Props> = ({
           </span>
         </div>
 
-        <div className="currency-chip" title="木材（小偷F进化唯一材料）">
-          <GameIcon name="wood" size="var(--icon-xs)" />
-          <span className="currency-val" style={{ color: '#4ade80' }}>
-            {formatNumber(state.wood)}
-          </span>
+        <div style={{ position: 'relative' }}>
+          <button
+            type="button"
+            className="currency-chip"
+            onClick={() => setWoodPopoverOpen((v) => !v)}
+            title="点击查看【🌲 灵木获取途径与实时产率】"
+            style={{
+              cursor: 'pointer',
+              borderColor: woodPopoverOpen ? '#4ade80' : 'rgba(74, 222, 128, 0.5)',
+              background: woodPopoverOpen ? 'rgba(20, 83, 45, 0.65)' : undefined,
+              gap: 4,
+            }}
+          >
+            <GameIcon name="wood" size="var(--icon-xs)" />
+            <span className="currency-val" style={{ color: '#4ade80' }}>
+              {formatNumber(state.wood)}
+            </span>
+            <span
+              style={{
+                fontSize: 'calc(10px * var(--ui-scale))',
+                fontWeight: 800,
+                color: '#86efac',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              +{formatNumber(derived.passiveWoodPerSec)}/秒
+            </span>
+          </button>
+
+          {woodPopoverOpen && (
+            <div
+              role="dialog"
+              aria-label="灵木获取途径与实时产率"
+              style={{
+                position: 'absolute',
+                top: 'calc(100% + 8px)',
+                left: '50%',
+                transform: 'translateX(-50%)',
+                width: 'min(360px, 86vw)',
+                background: 'linear-gradient(160deg, rgba(14, 24, 32, 0.98) 0%, rgba(12, 11, 24, 0.98) 100%)',
+                border: '1.5px solid #4ade80',
+                borderRadius: 12,
+                boxShadow: '0 14px 36px rgba(0, 0, 0, 0.78), 0 0 18px rgba(74, 222, 128, 0.25)',
+                padding: '10px 12px',
+                zIndex: 1200,
+                color: '#e2e8f0',
+                fontSize: 'var(--fs-xs)',
+                lineHeight: 1.48,
+                textAlign: 'left',
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  marginBottom: 6,
+                  paddingBottom: 5,
+                  borderBottom: '1px solid rgba(74, 222, 128, 0.28)',
+                }}
+              >
+                <span style={{ fontWeight: 900, fontSize: 'var(--fs-sm)', color: '#86efac' }}>
+                  🌲 灵木获取途径与实时产率
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setWoodPopoverOpen(false)}
+                  style={{
+                    background: 'rgba(30, 41, 59, 0.85)',
+                    border: '1px solid rgba(148, 163, 184, 0.4)',
+                    borderRadius: 6,
+                    color: '#cbd5e1',
+                    cursor: 'pointer',
+                    padding: '1px 7px',
+                    fontWeight: 800,
+                  }}
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                <div>
+                  <b style={{ color: '#4ade80' }}>• 普攻窃木：</b>
+                  <b style={{ color: '#fef08a' }}>+{formatNumber(woodPerHitEff)} / 刀</b>
+                  <span style={{ color: '#cbd5e1' }}>
+                    （多重箭每目标独立触发，含打金矿金木双偷）
+                  </span>
+                </div>
+                <div>
+                  <b style={{ color: '#4ade80' }}>• 自动产木：</b>
+                  <b style={{ color: '#86efac' }}>+{formatRate(derived.passiveWoodPerSec)} / 秒</b>
+                  <div style={{ color: '#94a3b8', paddingLeft: 10 }}>
+                    基础 +{formatRate(derived.basePassiveWoodPerSec)} · 金矿 +{formatRate(derived.mineWoodPerSec)} · 秒木科技 +{formatRate(derived.resTechWoodPerSec)} · 人口研木 +{formatRate(derived.highShopWoodPerSec)}
+                    {derived.equipArchiveWoodPerSec > 0
+                      ? ` · 绿荫/存档 +${formatRate(derived.equipArchiveWoodPerSec)}`
+                      : ''}
+                  </div>
+                </div>
+                <div>
+                  <b style={{ color: '#4ade80' }}>• 跑道杀怪：</b>
+                  <span>击杀每只波次怪必掉木材（随波数成长）</span>
+                </div>
+                <div>
+                  <b style={{ color: '#4ade80' }}>• 挑战悬赏：</b>
+                  <span>木材挑战（450起随纪元暴涨）/ 精英首领 / 金猪受击溅射</span>
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginTop: 9 }}>
+                <button
+                  type="button"
+                  className="df-btn df-btn-primary"
+                  style={{ padding: '6px 8px', fontSize: 'var(--fs-xs)' }}
+                  onClick={() => {
+                    setWoodPopoverOpen(false);
+                    onQuickEnableAutoChallenge1?.();
+                  }}
+                >
+                  {state.challenges.autoChallenge1 ? '⚔ 前往挑战殿堂' : '⚔ 去开启自动挑战1'}
+                </button>
+                <button
+                  type="button"
+                  className="df-btn df-btn-frost"
+                  style={{ padding: '6px 8px', fontSize: 'var(--fs-xs)' }}
+                  onClick={() => {
+                    setWoodPopoverOpen(false);
+                    onQuickJumpWoodTech?.();
+                  }}
+                >
+                  🌲 去点秒木科技
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="currency-chip" title="杀敌数（资源科技货币）">

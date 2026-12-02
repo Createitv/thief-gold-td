@@ -1769,7 +1769,7 @@ export class GameEngine {
       lifetime: 0,
       leakDamage: collapseLeakDamage,
       rewardGold,
-      rewardWood: 0,
+      rewardWood: Math.max(2, Math.round((2 + wave * 1.1) * Math.pow(1.045, Math.min(wave, 30)))),
       rewardKills: 1,
       rewardKillsIgnoreEff: false,
       rewardPop: 0,
@@ -3131,9 +3131,8 @@ export class GameEngine {
     state.thief.comboTimer = 5.0;
     state.mine.hitFlashTimer = 0.07;
 
-    if (derived.woodPerHit > 0) {
-      state.wood += derived.woodPerHit * (1 + derived.woodBonusPct) * stealScale;
-    }
+    const mineHitWood = Math.max(2, derived.woodPerHit) * (1 + derived.woodBonusPct) * stealScale;
+    state.wood += mineHitWood;
 
     sfx.playCoin(false);
     this.spawnFloatingText(
@@ -3145,6 +3144,17 @@ export class GameEngine {
       false,
       true
     );
+    if (Math.random() < 0.32) {
+      this.spawnFloatingText(
+        state.mine.x + (Math.random() - 0.5) * 30,
+        state.mine.y - 40,
+        `+${formatNumber(Math.max(1, Math.round(mineHitWood)))}木`,
+        '#4ade80',
+        0.86,
+        false,
+        false
+      );
+    }
     this.spawnFlyingCoin(state.mine.x, state.mine.y - 12, false);
     this.spawnCoinSparks(state.mine.x, state.mine.y - 8, derived.activeAura === 'gold' ? 6 : 4);
   }
@@ -3178,8 +3188,8 @@ export class GameEngine {
       state.wood += extraPigWood * (1 + derived.woodBonusPct);
     }
 
-    // Evolved Golden Pig Bonus Splash Drops (W15+ 秘银重甲战猪 -> Wood; W30+ 六翼圣辉天猪皇 -> Wood + Crystals / W41+ Abyss Score!)
-    if (isPig && (enemy.pigEpochTier ?? 1) >= 2) {
+    // Evolved Golden Pig Bonus Splash Drops (Epoch I every 3rd hit -> Wood; W15+ every hit -> Wood; W30+ -> Wood + Crystals / W41+ Abyss Score!)
+    if (isPig) {
       this.applyEvolvedPigHitBonus(enemy, stealScale);
     }
 
@@ -3660,15 +3670,18 @@ export class GameEngine {
       const bountyMult = enemy.bountyMarkTimer > 0 ? 3 : 1;
       const woodGain = Math.round(enemy.rewardWood * (1 + derived.woodBonusPct) * bountyMult);
       state.wood += woodGain;
-      this.spawnFloatingText(
-        enemy.x,
-        enemy.y - 28,
-        `${bountyMult > 1 ? '🔥×3 ' : ''}+${formatNumber(woodGain)}木`,
-        '#4ade80',
-        bountyMult > 1 ? 1.12 : 1.0,
-        bountyMult > 1,
-        false
-      );
+      const showWoodText = enemy.isChallenge || enemy.kind !== 'creep' || bountyMult > 1 || Math.random() < 0.35;
+      if (showWoodText) {
+        this.spawnFloatingText(
+          enemy.x,
+          enemy.y - 28,
+          `${bountyMult > 1 ? '🔥×3 ' : ''}+${formatNumber(woodGain)}木`,
+          '#4ade80',
+          bountyMult > 1 ? 1.12 : enemy.kind === 'creep' ? 0.88 : 1.0,
+          bountyMult > 1,
+          false
+        );
+      }
     } else if (enemy.bountyMarkTimer > 0) {
       // Even normal creeps killed inside Berserker's Golden Guillotine crater drop a juicy 3x wood & gold chest!
       const bonusGold = Math.max(150, Math.round(derived.goldStealCreep * 3));
@@ -5632,7 +5645,7 @@ export class GameEngine {
       if (derived.woodPerHit > 0) {
         state.wood += derived.woodPerHit * (1 + derived.woodBonusPct) * 1.5;
       }
-      if (isPig && (current.pigEpochTier ?? 1) >= 2) {
+      if (isPig) {
         this.applyEvolvedPigHitBonus(current, 1.5);
       }
       this.spawnFlyingCoin(current.x, current.y - 8, hop === 0);
@@ -6323,13 +6336,16 @@ export class GameEngine {
   private applyEvolvedPigHitBonus(enemy: Enemy, stealScale: number) {
     const { state, derived } = this;
     const pigEvo = getGoldenPigEvolution(Math.max(1, state.wave));
-    if (pigEvo.splashWoodPerHit > 0) {
+    const shouldSplashWood =
+      pigEvo.splashWoodPerHit > 0 &&
+      (pigEvo.splashEveryNHits <= 1 || state.thief.totalHits % pigEvo.splashEveryNHits === 0);
+    if (shouldSplashWood) {
       const woodSplash = Math.max(
         1,
         Math.round(pigEvo.splashWoodPerHit * (1 + derived.woodBonusPct) * derived.godhoodStealMult * stealScale)
       );
       state.wood += woodSplash;
-      if (Math.random() < 0.28) {
+      if (pigEvo.splashEveryNHits > 1 || Math.random() < 0.28) {
         this.spawnFloatingText(
           enemy.x + (Math.random() - 0.5) * 34,
           enemy.y - 44,
@@ -6431,7 +6447,7 @@ export class GameEngine {
         break;
       case 'wood':
         rewardWood = Math.round(
-          240 * Math.pow(1.168, Math.min(woodClears, 28)) * epoch.row1ResMult * (1 + waveRef * 0.04)
+          450 * Math.pow(1.132, Math.min(woodClears, 28)) * epoch.row1ResMult * (1 + waveRef * 0.04)
         );
         break;
       case 'kill':

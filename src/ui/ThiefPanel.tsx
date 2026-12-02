@@ -13,14 +13,17 @@ import { formatExactCost, formatNumber, formatRate, formatTime } from '../core/f
 import { getAuraUpgradeCost, getEvoCost, getGodhoodCost } from '../core/formulas';
 import { getHeroDef, getHeroFormName } from '../core/heroCatalog';
 import { BOSS_PERK_POOL } from '../core/stage2Data';
+import type { BottomTab } from '../core/types';
 import { GameIcon } from './GameIcon';
+import type { TechSubTab } from './TechHubPanel';
 import { ThiefEvoPortrait } from './ThiefEvoPortrait';
 
 interface Props {
   engine: GameEngine;
+  onQuickJump?: (tab: BottomTab, techSub?: TechSubTab) => void;
 }
 
-export const ThiefPanel: React.FC<Props> = ({ engine }) => {
+export const ThiefPanel: React.FC<Props> = ({ engine, onQuickJump }) => {
   const { state, derived } = engine;
   const { thief, heroId } = state;
   const heroDef = getHeroDef(heroId);
@@ -585,6 +588,64 @@ export const ThiefPanel: React.FC<Props> = ({ engine }) => {
           </div>
         </button>
       </div>
+
+      {/* Clickable 1-line Wood Shortage Accelerator Hint right under [F] Evolution when Wood is insufficient */}
+      {((!isMaxEvo && state.wood < nextEvo.wood) || (isMaxEvo && state.wood < nextGodhood.wood)) && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '4px 6px',
+            padding: '6px 10px',
+            borderRadius: 8,
+            background: 'rgba(20, 83, 45, 0.32)',
+            border: '1px solid rgba(74, 222, 128, 0.5)',
+            fontSize: 'var(--fs-xs)',
+            color: '#d1fae5',
+            fontWeight: 700,
+          }}
+        >
+          <span>💡 缺木头？点</span>
+          <button
+            type="button"
+            onClick={() => {
+              if (!state.challenges.autoChallenge1) engine.toggleAutoChallenge(1);
+              onQuickJump?.('challenge');
+            }}
+            style={{
+              background: 'rgba(133, 77, 14, 0.65)',
+              border: '1px solid #facc15',
+              borderRadius: 5,
+              color: '#fef08a',
+              fontWeight: 800,
+              fontSize: 'var(--fs-xs)',
+              padding: '1px 6px',
+              cursor: 'pointer',
+            }}
+          >
+            【挑战→开启自动挑战1】
+          </button>
+          <span>或</span>
+          <button
+            type="button"
+            onClick={() => onQuickJump?.('tech', 'resource')}
+            style={{
+              background: 'rgba(12, 74, 110, 0.65)',
+              border: '1px solid #38bdf8',
+              borderRadius: 5,
+              color: '#bae6fd',
+              fontWeight: 800,
+              fontSize: 'var(--fs-xs)',
+              padding: '1px 6px',
+              cursor: 'pointer',
+            }}
+          >
+            【科技→每秒木材】
+          </button>
+          <span>可提速 3~5 倍！</span>
+        </div>
+      )}
 
       {thief.affixes.length > 0 && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>

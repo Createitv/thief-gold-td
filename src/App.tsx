@@ -342,6 +342,7 @@ export const App: React.FC = () => {
         {/* Top Single-Row Landscape HUD */}
         <TopHud
           state={state}
+          derived={engine.derived}
           isDesktopStage={isDesktopStage}
           f4BadgeCount={badges.f4Count}
           fontSizeMode={fontSizeMode}
@@ -355,6 +356,16 @@ export const App: React.FC = () => {
           onOpenHiddenStats={() => setHiddenStatsOpen(true)}
           onOpenLeaderboard={() => setLeaderboardOpen(true)}
           onEnterInfiniteAbyss={() => engine.enterInfiniteAbyssFromPlaza()}
+          onQuickEnableAutoChallenge1={() => {
+            if (!engine.state.challenges.autoChallenge1) {
+              engine.toggleAutoChallenge(1);
+            }
+            setActiveTab('challenge');
+          }}
+          onQuickJumpWoodTech={() => {
+            setTechSubTab('resource');
+            setActiveTab('tech');
+          }}
         />
 
         {/* Main Landscape Split: Left Battlefield (50-51%) | Right Command Dock (49-50%) */}
@@ -615,7 +626,15 @@ export const App: React.FC = () => {
             </div>
 
             <div className="drawer-scroll">
-              {activeTab === 'thief' && <ThiefPanel engine={engine} />}
+              {activeTab === 'thief' && (
+                <ThiefPanel
+                  engine={engine}
+                  onQuickJump={(tab, sub) => {
+                    if (sub) setTechSubTab(sub);
+                    setActiveTab(tab);
+                  }}
+                />
+              )}
               {activeTab === 'equip' && <EquipmentPanel engine={engine} />}
               {activeTab === 'challenge' && <ChallengePanel engine={engine} />}
               {activeTab === 'tech' && (

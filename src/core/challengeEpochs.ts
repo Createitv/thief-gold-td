@@ -680,7 +680,8 @@ export interface GoldenPigEvolution {
   badgeColor: string;
   bonusDropTag: string;
   nextHint: string | null;
-  splashWoodPerHit: number; // extra wood splashed on every hit!
+  splashWoodPerHit: number; // extra wood splashed on hit!
+  splashEveryNHits: number; // 3 for Epoch I Golden Pig, 1 for Armored/Divine Pig!
   crystalOnHitChance: number; // chance per hit to burst TianShu Crystals!
   crystalOnHitAmt: number;
   abyssScoreOnHit: number; // W41+ direct Abyss Score bonus per hit!
@@ -700,6 +701,7 @@ export function getGoldenPigEvolution(wave: number): GoldenPigEvolution {
       bonusDropTag: '受击溅射木材 + 天书水晶 + 深渊积分!',
       nextHint: null,
       splashWoodPerHit: 180,
+      splashEveryNHits: 1,
       crystalOnHitChance: 0.35,
       crystalOnHitAmt: 12,
       abyssScoreOnHit: 85,
@@ -717,6 +719,7 @@ export function getGoldenPigEvolution(wave: number): GoldenPigEvolution {
       bonusDropTag: '受击溅射大量木材 + 爆天书水晶!',
       nextHint: 'W41 无穷深渊进化至 120× 偷金 + 爆深渊积分',
       splashWoodPerHit: 95,
+      splashEveryNHits: 1,
       crystalOnHitChance: 0.25,
       crystalOnHitAmt: 5,
       abyssScoreOnHit: 0,
@@ -733,7 +736,8 @@ export function getGoldenPigEvolution(wave: number): GoldenPigEvolution {
       badgeColor: '#bae6fd',
       bonusDropTag: '受击额外溅射木材!',
       nextHint: `距 W30 进化【六翼圣辉天猪皇 80×】还差 ${30 - w} 波`,
-      splashWoodPerHit: 32,
+      splashWoodPerHit: 34,
+      splashEveryNHits: 1,
       crystalOnHitChance: 0,
       crystalOnHitAmt: 0,
       abyssScoreOnHit: 0,
@@ -747,9 +751,10 @@ export function getGoldenPigEvolution(wave: number): GoldenPigEvolution {
     scale: 1.26,
     haloColor: '#facc15',
     badgeColor: '#fef08a',
-    bonusDropTag: '30秒无敌 · 30× 狂偷金',
+    bonusDropTag: '30×偷金 · 每3击溅射灵木!',
     nextHint: `距 W15 进化【秘银重甲战猪 48×】还差 ${15 - w} 波`,
-    splashWoodPerHit: 0,
+    splashWoodPerHit: 10,
+    splashEveryNHits: 3,
     crystalOnHitChance: 0,
     crystalOnHitAmt: 0,
     abyssScoreOnHit: 0,

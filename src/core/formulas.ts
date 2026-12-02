@@ -2,6 +2,7 @@ import {
   ATTACK_SPEED_COSTS,
   ATTACK_TECH_CONFIGS,
   AURA_UPGRADE_COSTS,
+  BASELINE_PASSIVE_WOOD_PER_SEC,
   BASIC_ATK_EARLY_COSTS,
   BLOOD_PACT_STEP,
   GODHOOD_DMG_STEP,
@@ -564,15 +565,27 @@ export function computeDerivedStats(state: GameState): DerivedStats {
     hasPerk('crystal_fission') ? rawTianShuProc / 0.75 : rawTianShuProc
   );
 
-  // Passive rates
+  // Passive rates (Baseline +3/s + Gold-Wood Dual Mine + Meaningful Wood Techs + High Shop +5/pop!)
   const passiveGoldPerSec = 5 + thief.evoLevel * 12 + affixGoldPerSec + archiveHook.bonusGoldPerSec;
-  const resWoodPerSec =
-    resTech.woodPerSec * (5 + thief.evoLevel * 1.5 + state.wave * 1.2);
-  const highShopWoodPerSec =
-    highShop.woodPerSecLv * (3 + state.wave * 1.2);
-  const rawWoodPerSec =
-    resWoodPerSec + highShopWoodPerSec + eqSecWood + archiveHook.bonusWoodPerSec;
-  const passiveWoodPerSec = rawWoodPerSec * (1 + woodBonusPct) * godhoodStealMult;
+  const mineCfg = getGoldMineConfig(mine.level);
+  const woodMultTotal = (1 + woodBonusPct) * godhoodStealMult;
+  const basePassiveWoodRaw = BASELINE_PASSIVE_WOOD_PER_SEC;
+  const mineWoodRaw = mineCfg.woodPerSec * (1 + state.wave * 0.08);
+  const resWoodRaw =
+    resTech.woodPerSec * (12 + thief.evoLevel * 2.0 + state.wave * 2.2);
+  const highShopWoodRaw =
+    highShop.woodPerSecLv * (5 + state.wave * 1.6);
+  const equipArchiveWoodRaw = eqSecWood + archiveHook.bonusWoodPerSec;
+
+  const basePassiveWoodPerSec = basePassiveWoodRaw * woodMultTotal;
+  const mineWoodPerSec = mineWoodRaw * woodMultTotal;
+  const resTechWoodPerSec = resWoodRaw * woodMultTotal;
+  const highShopWoodPerSec = highShopWoodRaw * woodMultTotal;
+  const equipArchiveWoodPerSec = equipArchiveWoodRaw * woodMultTotal;
+
+  const passiveWoodPerSec =
+    (basePassiveWoodRaw + mineWoodRaw + resWoodRaw + highShopWoodRaw + equipArchiveWoodRaw) *
+    woodMultTotal;
   const passiveKillsPerSec =
     highShop.killPerSecLv * 0.1 + luckySecKills + archiveHook.bonusKillsPerSec;
 
@@ -586,12 +599,12 @@ export function computeDerivedStats(state: GameState): DerivedStats {
   const killIntGain =
     attrTech.killInt * 2.55 + affixIntPerKill + luckyKillStats + archiveHook.bonusKillAllStats;
 
-  // Wood-on-Hit (普攻窃木): from 1阶 onward, floor(evoLevel * 1.5 + verdOrbBonus) + archive
+  // Wood-on-Hit (普攻窃木): Lv.0 starts with baseline +2 wood/hit; W1-W22 boosted +70% so early tiers feel snappy!
   const verdOrbBonus = eqWoodPerHit + sacredWoodPerHit;
-  const baseEvoWoodPerHit =
-    thief.evoLevel >= 1
-      ? Math.floor(thief.evoLevel * 1.5 + verdOrbBonus)
-      : Math.floor(verdOrbBonus);
+  const earlyWoodBoost = state.wave <= 22 ? 1.7 : state.wave <= 30 ? 1.3 : 1.0;
+  const baseEvoWoodPerHit = Math.floor(
+    (thief.evoLevel >= 1 ? 2 + thief.evoLevel * 1.55 : 2) * earlyWoodBoost + verdOrbBonus
+  );
   const woodPerHit = Math.round((baseEvoWoodPerHit + archiveHook.bonusWoodPerHit) * godhoodStealMult);
 
   // Gold Steal Formula (Exact GDD — completely unaffected by basicAtkDmgMult!):
@@ -662,6 +675,11 @@ export function computeDerivedStats(state: GameState): DerivedStats {
     tianshuProcChance,
     passiveGoldPerSec,
     passiveWoodPerSec,
+    basePassiveWoodPerSec,
+    mineWoodPerSec,
+    resTechWoodPerSec,
+    highShopWoodPerSec,
+    equipArchiveWoodPerSec,
     passiveKillsPerSec,
     secStrRate,
     secAgiRate,

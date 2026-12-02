@@ -892,6 +892,11 @@ export interface DerivedStats {
   tianshuProcChance: number;
   passiveGoldPerSec: number;
   passiveWoodPerSec: number;
+  basePassiveWoodPerSec: number;
+  mineWoodPerSec: number;
+  resTechWoodPerSec: number;
+  highShopWoodPerSec: number;
+  equipArchiveWoodPerSec: number;
   passiveKillsPerSec: number;
   secStrRate: number;
   secAgiRate: number;

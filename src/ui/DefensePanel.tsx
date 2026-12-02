@@ -321,9 +321,10 @@ export const DefensePanel: React.FC<Props> = ({ engine, onQuickJump }) => {
               </span>
             </div>
             <div className="card-desc" style={{ marginTop: 3 }}>
-              单刀矿金 <b style={{ color: '#fde047' }}>{formatNumber(derived.goldStealMine)}</b>
+              单刀矿金 <b style={{ color: '#fde047' }}>{formatNumber(derived.goldStealMine)}</b> · 兼产灵木{' '}
+              <b style={{ color: '#4ade80' }}>+{formatNumber(derived.mineWoodPerSec)}/秒</b>（打矿金木双偷！）
               {nextMineApp && (
-                <span style={{ color: '#93c5fd', marginLeft: 8 }}>
+                <span style={{ color: '#93c5fd', marginLeft: 6 }}>
                   · 下一级外观：<b>Lv.{nextMineApp.level} {nextMineApp.stageName}</b>
                 </span>
               )}

@@ -39,17 +39,20 @@ export const GOLD_MINE_POS = {
   radius: 42,
 };
 
+export const BASELINE_PASSIVE_WOOD_PER_SEC = 3;
+
 export const GOLD_MINE_LEVELS: ReadonlyArray<{
   level: number;
   cost: number;
   stealRate: number; // 1.00 .. 1.50
+  woodPerSec: number; // passive wood/s from dual Gold-Wood Mine
   label: string;
 }> = [
-  { level: 1, cost: 0, stealRate: 1.0, label: '100%' },
-  { level: 2, cost: 500_000, stealRate: 1.1, label: '110%' },
-  { level: 3, cost: 2_000_000, stealRate: 1.2, label: '120%' },
-  { level: 4, cost: 8_000_000, stealRate: 1.3, label: '130%' },
-  { level: 5, cost: 30_000_000, stealRate: 1.5, label: '150%' },
+  { level: 1, cost: 0, stealRate: 1.0, woodPerSec: 3, label: '100%' },
+  { level: 2, cost: 500_000, stealRate: 1.1, woodPerSec: 12, label: '110%' },
+  { level: 3, cost: 2_000_000, stealRate: 1.2, woodPerSec: 32, label: '120%' },
+  { level: 4, cost: 8_000_000, stealRate: 1.3, woodPerSec: 80, label: '130%' },
+  { level: 5, cost: 30_000_000, stealRate: 1.5, woodPerSec: 180, label: '150%' },
 ];
 
 // 2 Guard Arrow Towers (Module 8) + 3 Tactical Specializations + Gate Aegis
@@ -680,9 +683,9 @@ export const RES_TECH_CONFIGS: ReadonlyArray<ResTechConfig> = [
   {
     key: 'woodPerSec',
     name: '每秒木材 (W)',
-    effectText: '秒木 +5起(随阶/波成长)',
-    baseCost: 300,
-    stepCost: 200, // 300 -> 500 -> 700 -> 900
+    effectText: '秒木 +12起(随波/阶暴涨)',
+    baseCost: 80,
+    stepCost: 120, // 80 -> 200 -> 320 -> 440
     maxLevel: null,
     iconKey: 'orb_verdant',
   },
