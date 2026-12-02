@@ -90,7 +90,7 @@ const SPECIES_BUFFS: Record<MonsterSpecies, WaveBuffDef> = {
     mechanic: 'shadow_blink',
     tag: '暗影突进',
     name: '虚空影步',
-    desc: '生命低于 65% 时化作紫烟向前瞬移 8% 跑道！',
+    desc: '生命低于 65% 时化作紫烟向前瞬移 4.5% 跑道（落地短暂停顿）！',
     color: '#e879f9',
   },
   magma: {

@@ -26,24 +26,49 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab, o
   const boss = state.raidBossHud;
   const combo = state.thief.comboCount;
   const comboPct = Math.round(derived.comboGoldBonusPct * 100);
+  const rushStatus = engine.getEarlyWaveRushStatus();
 
+  // Compact Beginner Guide only shows while step is incomplete (rewards auto-grant cleanly on completion!)
   const activeGuide: {
     step: 1 | 2 | 3 | 4;
     label: string;
     reward: string;
-    ready: boolean;
-  } | null = !bg.step1Claimed
-    ? { step: 1, label: '引导①: 点击战场任意位置测试闪烁瞬移', reward: '领 4万金', ready: bg.step1Done }
-    : !bg.step2Claimed
-    ? { step: 2, label: '引导②: 开启【自动挑战1】并升1级攻速', reward: '领 200木', ready: bg.step2Done }
-    : !bg.step3Claimed
-    ? { step: 3, label: '引导③: 完成小偷【1阶潜能进化(F)】', reward: '领 普通券×2', ready: bg.step3Done }
-    : !bg.step4Claimed
-    ? { step: 4, label: '引导④: 召唤1次金猪并抵达第5波', reward: '领 普通券×8(凑十连!)', ready: bg.step4Done }
-    : null;
+  } | null =
+    !bg.step1Claimed && !bg.step1Done && state.wave < 2
+      ? { step: 1, label: '引导①: 点击战场任意位置测试闪烁瞬移', reward: '自动送 4万金' }
+      : !bg.step2Claimed && !bg.step2Done
+      ? { step: 2, label: '引导②: 开启【自动挑战1】并升1级攻速', reward: '自动送 200木' }
+      : !bg.step3Claimed && !bg.step3Done
+      ? { step: 3, label: '引导③: 完成小偷【1阶潜能进化(F)】', reward: '自动送 普通券×2' }
+      : !bg.step4Claimed && !bg.step4Done
+      ? { step: 4, label: '引导④: 召唤1次金猪并抵达第5波', reward: '自动送 普通券×8' }
+      : null;
 
   return (
     <>
+      {/* Top-Left Early-Wave Rush Bonus Button + Auto-Chain Pill (Zero Dead Waiting Time!) */}
+      {rushStatus.canRush && (
+        <div className="bf-rush-bar">
+          <button
+            type="button"
+            className="bf-rush-btn"
+            onClick={() => engine.rushNextWave(false)}
+            title="立即开启下一波并获得 +30% 勇者提前迎战赏金！"
+          >
+            ⏩ 提前迎战第 {rushStatus.nextWave} 波 (立得 +{formatNumber(rushStatus.bonusGold)} 勇者赏金!)
+          </button>
+          <label className="bf-auto-chain-pill" title="每波提前清完时自动连波并领取+30%勇者赏金">
+            <input
+              type="checkbox"
+              checked={state.settings.autoChainWaves}
+              onChange={(e) => engine.updateSetting('autoChainWaves', e.target.checked)}
+              style={{ accentColor: '#facc15', width: 14, height: 14, margin: 0 }}
+            />
+            <span>自动连波</span>
+          </label>
+        </div>
+      )}
+
       {/* Top Floating Banners + Dramatic Raid Boss HUD Bar */}
       <div className="bf-banner-top">
         {/* Epic Top-Center Raid Boss Health / Shield / Skill Cast Bar */}
@@ -178,37 +203,18 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab, o
           </div>
         )}
 
-        {/* 4-Step Beginner Guide Compact HUD (hides cleanly during active Boss Raid to keep vision clear) */}
-        {activeGuide && !boss.active && state.phase !== 'victory' && state.phase !== 'defeat' && (
+        {/* 4-Step Beginner Guide Compact HUD (auto-grants rewards; hides during Boss Raid & Early Rush!) */}
+        {activeGuide && !boss.active && !rushStatus.canRush && state.phase !== 'victory' && state.phase !== 'defeat' && (
           <div
             className="bf-pill"
             style={{
-              background: activeGuide.ready ? 'rgba(20, 83, 45, 0.94)' : 'rgba(18, 15, 34, 0.92)',
-              border: `1.5px solid ${activeGuide.ready ? '#4ade80' : 'rgba(250,204,21,0.58)'}`,
+              background: 'rgba(18, 15, 34, 0.92)',
+              border: '1.5px solid rgba(250,204,21,0.58)',
               color: '#ffffff',
             }}
           >
             <span>{activeGuide.label}</span>
-            {activeGuide.ready ? (
-              <button
-                type="button"
-                onClick={() => engine.claimBeginnerStep(activeGuide.step)}
-                style={{
-                  background: '#16a34a',
-                  border: '1px solid #86efac',
-                  borderRadius: 6,
-                  color: '#fff',
-                  fontSize: 'var(--fs-xs)',
-                  fontWeight: 900,
-                  padding: '3px 9px',
-                  cursor: 'pointer',
-                }}
-              >
-                {activeGuide.reward}
-              </button>
-            ) : (
-              <span style={{ color: '#fde047', fontWeight: 900 }}>{activeGuide.reward}</span>
-            )}
+            <span style={{ color: '#fde047', fontWeight: 900 }}>{activeGuide.reward}</span>
           </div>
         )}
 

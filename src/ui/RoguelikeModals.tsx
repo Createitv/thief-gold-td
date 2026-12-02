@@ -1,6 +1,6 @@
 import React from 'react';
 import type { GameEngine } from '../core/engine';
-import { TALENT_POOL, TREASURE_POOL } from '../core/stage2Data';
+import { BOSS_PERK_POOL, TALENT_POOL, TREASURE_POOL } from '../core/stage2Data';
 
 interface Props {
   engine: GameEngine;
@@ -9,6 +9,97 @@ interface Props {
 export const RoguelikeModals: React.FC<Props> = ({ engine }) => {
   const { state } = engine;
   const rl = state.roguelike;
+
+  // 0. Epic Boss-Kill Synergy 3-Pick Modal (W5, W10, W15, W20, W25, W30, W35!)
+  if (rl.bossDraftModalOpen && rl.bossDraftQueue.length > 0) {
+    const currentDraft = rl.bossDraftQueue[0];
+    return (
+      <div className="modal-backdrop">
+        <div
+          className="modal-card modal-wide"
+          style={{
+            maxWidth: 860,
+            borderColor: '#facc15',
+            borderWidth: 2,
+            boxShadow: '0 0 42px rgba(250, 204, 21, 0.38), 0 18px 46px rgba(0,0,0,0.85)',
+          }}
+        >
+          <div style={{ textAlign: 'center', marginBottom: 12 }}>
+            <div style={{ fontSize: 'var(--fs-xl)', fontWeight: 900, color: '#fef08a', textShadow: '0 0 14px rgba(250,204,21,0.55)' }}>
+              🎁 首领讨伐神赐 · 流派觉醒三选一
+            </div>
+            <div className="card-desc" style={{ marginTop: 4, color: '#fde68a', fontWeight: 700 }}>
+              击败第 {currentDraft.wave} 波【{currentDraft.bossName}】荣获神赐秘宝 · 永久改变战斗流派！
+              {rl.bossDraftQueue.length > 1 ? `（队列剩余 ${rl.bossDraftQueue.length} 份神赐）` : ''}
+            </div>
+          </div>
+
+          <div className="grid-3">
+            {currentDraft.choices.map((perkId) => {
+              const def = BOSS_PERK_POOL.find((p) => p.id === perkId)!;
+              return (
+                <button
+                  key={perkId}
+                  type="button"
+                  className="df-card clickable affordable boss-perk-card"
+                  onClick={() => engine.pickBossPerk(perkId)}
+                  style={{
+                    textAlign: 'left',
+                    minHeight: 158,
+                    borderColor: def.borderColor,
+                    borderWidth: 2,
+                    background: `linear-gradient(145deg, ${def.borderColor}30 0%, rgba(18,14,32,0.97) 68%)`,
+                    boxShadow: `0 0 18px ${def.borderColor}33`,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                    <span style={{ fontSize: 'var(--fs-lg)', fontWeight: 900, color: def.color }}>
+                      {def.emoji} {def.name}
+                    </span>
+                    <span
+                      className="badge-mini"
+                      style={{
+                        background: `${def.borderColor}38`,
+                        border: `1px solid ${def.borderColor}`,
+                        color: '#ffffff',
+                      }}
+                    >
+                      {def.tag}
+                    </span>
+                  </div>
+                  <div className="card-desc" style={{ marginTop: 8, color: '#f8fafc', lineHeight: 1.48 }}>
+                    {def.desc}
+                  </div>
+                  <div
+                    style={{
+                      marginTop: 'auto',
+                      paddingTop: 10,
+                      fontSize: 'var(--fs-sm)',
+                      fontWeight: 900,
+                      color: '#fef08a',
+                    }}
+                  >
+                    ✨ 立即觉醒此流派 →
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'center', marginTop: 12 }}>
+            <button
+              type="button"
+              className="df-btn"
+              onClick={() => engine.minimizeBossDraftModal()}
+              style={{ padding: '7px 22px' }}
+            >
+              收起，稍后在【肉鸽】面板领取
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // 1. Start-of-Run Talent 3-Pick Modal
   if (rl.talentModalOpen && !rl.talentId) {

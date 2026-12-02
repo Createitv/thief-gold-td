@@ -1,7 +1,9 @@
 import type {
   AmpTechKey,
+  BossPerkId,
   EquipKind,
   EquipTier,
+  EquipmentInstance,
   GachaRarity,
   LuckyStatKey,
   PhantomBeastId,
@@ -32,8 +34,8 @@ export const AMP_TECH_CONFIGS: ReadonlyArray<AmpTechConfig> = [
     branch: 'phys',
     name: '物理伤害增幅',
     perLvPct: 0.15,
-    baseCost: 5_000_000,
-    stepCost: 5_000_000,
+    baseCost: 800_000,
+    stepCost: 1_200_000,
     iconKey: 'judgement_cannon',
     desc: '物理伤害 +15%/级',
   },
@@ -42,8 +44,8 @@ export const AMP_TECH_CONFIGS: ReadonlyArray<AmpTechConfig> = [
     branch: 'phys',
     name: '物理暴击伤害',
     perLvPct: 0.25,
-    baseCost: 5_000_000,
-    stepCost: 5_000_000,
+    baseCost: 800_000,
+    stepCost: 1_200_000,
     iconKey: 'gale_blade',
     desc: '物理暴伤 +25%/级',
   },
@@ -52,8 +54,8 @@ export const AMP_TECH_CONFIGS: ReadonlyArray<AmpTechConfig> = [
     branch: 'phys',
     name: '敏捷波专项加成',
     perLvPct: 0.1,
-    baseCost: 8_000_000,
-    stepCost: 8_000_000,
+    baseCost: 1_200_000,
+    stepCost: 1_800_000,
     iconKey: 'ring_agi',
     desc: '敏捷能量波 +10%/级',
   },
@@ -62,8 +64,8 @@ export const AMP_TECH_CONFIGS: ReadonlyArray<AmpTechConfig> = [
     branch: 'magic',
     name: '法术伤害增幅',
     perLvPct: 0.15,
-    baseCost: 5_000_000,
-    stepCost: 5_000_000,
+    baseCost: 800_000,
+    stepCost: 1_200_000,
     iconKey: 'arcane_wand',
     desc: '法术伤害 +15%/级',
   },
@@ -72,8 +74,8 @@ export const AMP_TECH_CONFIGS: ReadonlyArray<AmpTechConfig> = [
     branch: 'magic',
     name: '法术暴击伤害',
     perLvPct: 0.25,
-    baseCost: 5_000_000,
-    stepCost: 5_000_000,
+    baseCost: 800_000,
+    stepCost: 1_200_000,
     iconKey: 'magic_blade',
     desc: '法术暴伤 +25%/级',
   },
@@ -82,8 +84,8 @@ export const AMP_TECH_CONFIGS: ReadonlyArray<AmpTechConfig> = [
     branch: 'magic',
     name: '智力波专项加成',
     perLvPct: 0.1,
-    baseCost: 8_000_000,
-    stepCost: 8_000_000,
+    baseCost: 1_200_000,
+    stepCost: 1_800_000,
     iconKey: 'ring_int',
     desc: '智力能量波 +10%/级',
   },
@@ -92,8 +94,8 @@ export const AMP_TECH_CONFIGS: ReadonlyArray<AmpTechConfig> = [
     branch: 'common',
     name: '普攻伤害增幅',
     perLvPct: 0.2,
-    baseCost: 5_000_000,
-    stepCost: 5_000_000,
+    baseCost: 800_000,
+    stepCost: 1_200_000,
     iconKey: 'orb_temper',
     desc: '仅提白字打怪伤+20%/级，不增偷金',
   },
@@ -320,6 +322,151 @@ export const SACRED_AFFIX_POOL: ReadonlyArray<SacredAffix> = [
   { type: 'crit_dmg', label: '圣·双系暴伤 +180%', value: 1.8 },
   { type: 'wood_per_hit', label: '圣·普攻得木 +8', value: 8 },
   { type: 'tianshu_proc', label: '圣·天书触发 +6%', value: 0.06 },
+];
+
+const EQUIP_KIND_PRIORITY: Record<EquipKind, number> = {
+  bracelet_agi: 110,
+  ring_str: 105,
+  ring_agi: 95,
+  arcane_wand: 92,
+  orb_omni: 88,
+  judgement_cannon: 84,
+  gale_blade: 82,
+  magic_blade: 80,
+  orb_temper: 76,
+  crimson_gem: 74,
+  orb_verdant: 70,
+};
+
+/** Composite power score used by Smart Auto-Equip & One-Tap ✨ 一键穿最强 (higher tier always wins!) */
+export function getEquipPowerScore(item: EquipmentInstance): number {
+  const kindBonus = EQUIP_KIND_PRIORITY[item.kind] ?? 50;
+  const sacredBonus = item.sacredAffix ? 500 : 0;
+  return item.tierIndex * 10_000 + kindBonus + sacredBonus;
+}
+
+// ============================================================
+// Boss-Kill Epic Synergy Perks (12 Build-Defining Perks · W5/10/15/20/25/30/35)
+// ============================================================
+export interface BossPerkDef {
+  id: BossPerkId;
+  emoji: string;
+  name: string;
+  tag: string;
+  color: string;
+  borderColor: string;
+  desc: string;
+}
+
+export const BOSS_PERK_POOL: ReadonlyArray<BossPerkDef> = [
+  {
+    id: 'coin_ricochet',
+    emoji: '🪙',
+    name: '弹射金镖',
+    tag: '弹幕打金',
+    color: '#fef08a',
+    borderColor: '#facc15',
+    desc: '金币普攻命中后 35% 概率弹射周围额外 2 个敌人，全额触发偷金与伤害！',
+  },
+  {
+    id: 'blade_storm',
+    emoji: '🗡️',
+    name: '万剑归宗',
+    tag: '全屏飞剑',
+    color: '#7dd3fc',
+    borderColor: '#0ea5e9',
+    desc: '每第 6 次普攻自动召唤 8 把浮游飞剑齐射全场敌人，造成 (攻击+敏捷×8) 无视护甲伤害！',
+  },
+  {
+    id: 'thunder_judgement',
+    emoji: '⚡',
+    name: '九霄神雷',
+    tag: '天雷破盾',
+    color: '#d8b4fe',
+    borderColor: '#a855f7',
+    desc: '每 3.5 秒自动降下紫金神雷轰击场上血量最高目标，造成巨额无视护甲伤害并麻痹 0.8s（对护盾 3 倍伤害）！',
+  },
+  {
+    id: 'shatter_nova',
+    emoji: '❄️',
+    name: '极寒碎裂',
+    tag: '冰爆控场',
+    color: '#67e8f9',
+    borderColor: '#06b6d4',
+    desc: '对处于减速状态的敌人全伤害 +45%，且被减速敌人阵亡时炸开冰霜新星减速周围敌军！',
+  },
+  {
+    id: 'lucky_chest',
+    emoji: '🎲',
+    name: '欧皇暴击箱',
+    tag: '抽装跳阶',
+    color: '#fde047',
+    borderColor: '#eab308',
+    desc: '购买 N/R 装备箱有 28% 概率触发【幸运暴击跳阶】（直接跳升 1~2 个大品阶！）且抽箱价格降低 15%！',
+  },
+  {
+    id: 'tower_plunder',
+    emoji: '🏰',
+    name: '副塔掠金盟约',
+    tag: '城防偷金',
+    color: '#fdba74',
+    borderColor: '#f97316',
+    desc: '北翼与南翼防御塔攻速 +40%，且防御塔每次命中也会帮小偷额外偷取 20% 金币！',
+  },
+  {
+    id: 'combo_overdrive',
+    emoji: '🔥',
+    name: '连击狂热',
+    tag: '暴走偷金',
+    color: '#fb7185',
+    borderColor: '#f43f5e',
+    desc: '连击偷金加成上限从 +30% 突破至 +80%，且每次命中叠 2 层连击！',
+  },
+  {
+    id: 'soul_harvest',
+    emoji: '🩸',
+    name: '噬魂成长',
+    tag: '无限三维',
+    color: '#f472b6',
+    borderColor: '#ec4899',
+    desc: '每击杀 1 只怪物永久额外 +3 全三维，击杀精英/BOSS 额外 +80 全三维！',
+  },
+  {
+    id: 'golden_ranch',
+    emoji: '🐷',
+    name: '黄金牧场',
+    tag: '金猪产木',
+    color: '#86efac',
+    borderColor: '#22c55e',
+    desc: '金猪充能速度加快 35%，且攻击金猪每次命中额外掉落 +3 木材！',
+  },
+  {
+    id: 'aegis_wrath',
+    emoji: '🛡️',
+    name: '神圣反击',
+    tag: '全屏圣轰',
+    color: '#fde68a',
+    borderColor: '#f59e0b',
+    desc: '守门圣盾冷却缩短 35%，每次释放额外对全场敌人造成 15% 当前生命神圣轰击！',
+  },
+  {
+    id: 'twin_wave',
+    emoji: '🌀',
+    name: '双波共鸣',
+    tag: '七道神波',
+    color: '#38bdf8',
+    borderColor: '#0284c7',
+    desc: '敏捷物理波与智力法术波触发概率从 10% 提升至 18%，且波道数量 +2（7道齐发）！',
+  },
+  {
+    id: 'crystal_fission',
+    emoji: '💎',
+    name: '晶核裂变',
+    tag: '天书爆发',
+    color: '#e879f9',
+    borderColor: '#c026d3',
+    desc: '水晶获取量 +60%，且天书修士技能冷却缩短 25%（触发频率大幅提升）！',
+  },
 ];
 
 // ============================================================

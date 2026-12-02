@@ -14,6 +14,7 @@ const FONT_LABELS: Record<UiFontSizeMode, string> = {
 
 interface Props {
   state: GameState;
+  isDesktopStage: boolean;
   f4BadgeCount: number;
   fontSizeMode: UiFontSizeMode;
   onCycleFontSize: () => void;
@@ -28,6 +29,7 @@ interface Props {
 
 export const TopHud: React.FC<Props> = ({
   state,
+  isDesktopStage,
   f4BadgeCount,
   fontSizeMode,
   onCycleFontSize,
@@ -169,12 +171,15 @@ export const TopHud: React.FC<Props> = ({
           onClick={onToggleBgm}
           title="开关暗黑奇幻动态背景音乐 (普通/BOSS双曲风)"
         >
-          <span className="hud-desktop-only">
-            {state.settings.bgmMuted ? '🔇 音乐' : '🎵 音乐'}
-          </span>
-          <span className="hud-mobile-only">
-            {state.settings.bgmMuted ? '🔇' : '🎵'}
-          </span>
+          {isDesktopStage ? (
+            <span className="hud-desktop-only">
+              {state.settings.bgmMuted ? '🔇 音乐' : '🎵 音乐'}
+            </span>
+          ) : (
+            <span className="hud-mobile-only">
+              {state.settings.bgmMuted ? '🔇' : '🎵'}
+            </span>
+          )}
         </button>
         <button
           type="button"
@@ -182,8 +187,11 @@ export const TopHud: React.FC<Props> = ({
           onClick={onCycleFontSize}
           title="切换界面字号：标准 / 大 / 特大"
         >
-          <span className="hud-desktop-only">A+ 字号:{FONT_LABELS[fontSizeMode]}</span>
-          <span className="hud-mobile-only">字:{FONT_LABELS[fontSizeMode]}</span>
+          {isDesktopStage ? (
+            <span className="hud-desktop-only">A+ 字号:{FONT_LABELS[fontSizeMode]}</span>
+          ) : (
+            <span className="hud-mobile-only">字:{FONT_LABELS[fontSizeMode]}</span>
+          )}
         </button>
         <button
           type="button"
@@ -207,8 +215,11 @@ export const TopHud: React.FC<Props> = ({
           onClick={onOpenArchive}
           title="F4 局外存档 / 抽卡 / 任务通行证 / 礼包码"
         >
-          <span className="hud-desktop-only">F4存档</span>
-          <span className="hud-mobile-only">F4</span>
+          {isDesktopStage ? (
+            <span className="hud-desktop-only">F4存档</span>
+          ) : (
+            <span className="hud-mobile-only">F4</span>
+          )}
           {f4BadgeCount > 0 && (
             <span className="hud-badge-pill">{f4BadgeCount > 9 ? '9+' : f4BadgeCount}</span>
           )}

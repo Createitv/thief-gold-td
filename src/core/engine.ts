@@ -76,6 +76,7 @@ import { metaStore } from './metaStore';
 import { getWaveDefinition } from './waveCatalog';
 import {
   AMP_TECH_CONFIGS,
+  BOSS_PERK_POOL,
   EQUIP_AUTO_SORT_INTERVAL,
   EQUIP_BUY_N_COST,
   EQUIP_BUY_R_COST,
@@ -96,6 +97,7 @@ import {
   TREASURE_INTERVAL,
   TREASURE_POOL,
   getAmpTechCost,
+  getEquipPowerScore,
   getTianShuUpgradeCost,
 } from './stage2Data';
 import type {
@@ -103,6 +105,7 @@ import type {
   Afterimage,
   AmpTechKey,
   AttackTechTier,
+  BossPerkId,
   BulkBuyMode,
   ChallengeKey,
   CombatAuraId,
@@ -451,6 +454,24 @@ export class GameEngine {
     return [...all].sort(() => Math.random() - 0.5).slice(0, 3);
   }
 
+  public hasBossPerk(id: BossPerkId): boolean {
+    return this.state.roguelike.bossPerks.includes(id);
+  }
+
+  private rollBossPerkChoices(): BossPerkId[] {
+    const owned = new Set(this.state.roguelike.bossPerks);
+    const unowned = BOSS_PERK_POOL.map((p) => p.id).filter((id) => !owned.has(id));
+    const shuffledUnowned = [...unowned].sort(() => Math.random() - 0.5);
+    if (shuffledUnowned.length >= 3) {
+      return shuffledUnowned.slice(0, 3);
+    }
+    // If fewer than 3 unowned perks remain (e.g. Endless W65+), fill with remaining distinct perks
+    const rest = BOSS_PERK_POOL.map((p) => p.id)
+      .filter((id) => !shuffledUnowned.includes(id))
+      .sort(() => Math.random() - 0.5);
+    return [...shuffledUnowned, ...rest].slice(0, 3);
+  }
+
   private createInitialState(cfg: RunConfig): GameState {
     const hasTrial5 = cfg.activeTrials.includes('trial5');
     const maxHp = cfg.mode === 'casual' ? 48 : hasTrial5 ? 16 : INITIAL_BASE_HP;
@@ -503,6 +524,8 @@ export class GameEngine {
         dodgeBuffTimer: 0,
         comboCount: 0,
         comboTimer: 0,
+        basicAttackCounter: 0,
+        thunderJudgementTimer: 1.8,
         agiGambleLevel: 0,
         intGambleLevel: 0,
         affixes: [],
@@ -652,6 +675,7 @@ export class GameEngine {
         bgmMuted: sfx.isBgmMuted(),
         autoEvolve: false,
         autoMergeEquip: false,
+        autoChainWaves: false,
         showRangeRing: true,
         hideFloatingText: false,
         hapticsEnabled: true,
@@ -691,6 +715,9 @@ export class GameEngine {
         talentId: null,
         talentChoices: this.rollTalentChoices(),
         talentModalOpen: true,
+        bossPerks: [],
+        bossDraftQueue: [],
+        bossDraftModalOpen: false,
         investCooldown: 0, // First 3:00 window available immediately, then 180s CD
         activeInvestment: null,
         leapDrawCooldown: 0, // First 3:00 draw available immediately, then 180s CD
@@ -913,12 +940,12 @@ export class GameEngine {
       state.thief.bonusPerSecAtkAccum += state.archiveHook.bonusAtkPerSec * dt;
     }
 
-    // Crystal Wand UR: +5 crystals every 10s
+    // Crystal Wand UR: +5 crystals every 10s (boosted by crystal_fission)
     if (state.archiveHook.hasCrystalWand) {
       this.crystalWandTimer += dt;
       if (this.crystalWandTimer >= 10) {
         this.crystalWandTimer -= 10;
-        state.crystals += 5;
+        state.crystals += Math.round(5 * derived.crystalGainMult);
       }
     }
 
@@ -982,9 +1009,9 @@ export class GameEngine {
         }
       }
 
-      // Beginner Guide 4-step live detection
+      // Beginner Guide 4-step live detection + instant auto-grant reward (zero MilestoneBar hijack!)
       const bg = metaStore.data.beginner;
-      if (!bg.step1Done && this.hasBlinkedThisRun) {
+      if (!bg.step1Done && (this.hasBlinkedThisRun || state.wave >= 2)) {
         metaStore.updateBeginnerStep(1);
       }
       if (!bg.step2Done && state.challenges.autoChallenge1 && state.attrTech.attackSpeed >= 1) {
@@ -996,7 +1023,23 @@ export class GameEngine {
       if (!bg.step4Done && this.summonedPigThisRun && state.wave >= 5) {
         metaStore.updateBeginnerStep(4);
       }
+
+      if (bg.step1Done && !bg.step1Claimed) this.autoClaimBeginnerStep(1);
+      else if (bg.step2Done && !bg.step2Claimed) this.autoClaimBeginnerStep(2);
+      else if (bg.step3Done && !bg.step3Claimed) this.autoClaimBeginnerStep(3);
+      else if (bg.step4Done && !bg.step4Claimed) this.autoClaimBeginnerStep(4);
     }
+  }
+
+  private autoClaimBeginnerStep(step: 1 | 2 | 3 | 4) {
+    const res = metaStore.claimBeginnerStep(step);
+    if (!res.ok) return;
+    if (res.gold) this.state.gold += res.gold;
+    if (res.wood) this.state.wood += res.wood;
+    sfx.playEvolution();
+    this.triggerHaptic('success');
+    this.showToast(`🎁 引导自动发奖：${res.msg}`);
+    this.notify();
   }
 
   private updateWaveSpawner(dt: number) {
@@ -1036,10 +1079,98 @@ export class GameEngine {
       state.waveTimer -= dt;
       if (state.waveTimer <= 0) {
         this.startNextWave();
+      } else if (
+        state.settings.autoChainWaves &&
+        !state.roguelike.bossDraftModalOpen &&
+        !state.roguelike.treasureModalOpen &&
+        !state.roguelike.talentModalOpen
+      ) {
+        const rush = this.getEarlyWaveRushStatus();
+        if (rush.canRush) {
+          this.rushNextWave(true);
+        }
       }
     } else {
       state.waveTimer = 0;
     }
+  }
+
+  public getEarlyWaveRushStatus(): {
+    canRush: boolean;
+    bonusGold: number;
+    nextWave: number;
+    remainingCreeps: number;
+  } {
+    const { state, derived } = this;
+    if (
+      state.phase !== 'playing' ||
+      state.wave < 1 ||
+      state.wave >= state.maxWaves ||
+      state.waveCreepsRemaining > 0 ||
+      state.waveTimer <= 4
+    ) {
+      return { canRush: false, bonusGold: 0, nextWave: state.wave + 1, remainingCreeps: 99 };
+    }
+
+    let waveCreepsAlive = 0;
+    let bossAlive = false;
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      if (!e.active) continue;
+      if (e.kind === 'stage_boss' || e.kind === 'final_boss') {
+        bossAlive = true;
+        break;
+      }
+      if (e.kind === 'creep' || e.kind === 'vanguard_raider') {
+        waveCreepsAlive++;
+      }
+    }
+
+    if (bossAlive || waveCreepsAlive > 6) {
+      return { canRush: false, bonusGold: 0, nextWave: state.wave + 1, remainingCreeps: waveCreepsAlive };
+    }
+
+    const waveCreepGold = CREEPS_PER_WAVE * Math.round(48 * Math.pow(1.16, Math.min(state.wave - 1, 60)));
+    const combinedWaveValue = waveCreepGold + derived.goldStealCreep * 20;
+    const bonusGold = Math.max(500, Math.round(combinedWaveValue * 0.3));
+    return {
+      canRush: true,
+      bonusGold,
+      nextWave: state.wave + 1,
+      remainingCreeps: waveCreepsAlive,
+    };
+  }
+
+  public rushNextWave(isAuto = false): boolean {
+    if (!isAuto) sfx.unlock();
+    const status = this.getEarlyWaveRushStatus();
+    if (!status.canRush) return false;
+
+    const { state } = this;
+    state.gold += status.bonusGold;
+    state.thief.totalGoldStolen += status.bonusGold;
+
+    sfx.playWaveRush();
+    this.triggerHaptic('light');
+    this.spawnShockwave(state.thief.x, state.thief.y, 88, '#fde047');
+    this.spawnCoinSparks(state.thief.x, state.thief.y - 12, 12);
+    for (let i = 0; i < 3; i++) {
+      this.spawnFlyingCoin(state.thief.x + (i - 1) * 14, state.thief.y - 10, true);
+    }
+    this.spawnFloatingText(
+      state.thief.x,
+      state.thief.y - 52,
+      `⏩ 提前迎战! +${formatNumber(status.bonusGold)} 勇者赏金`,
+      '#fef08a',
+      1.18,
+      true,
+      true
+    );
+    this.showToast(
+      `⏩ ${isAuto ? '自动连波' : '提前迎战'}第 ${status.nextWave} 波！立得 +${formatNumber(status.bonusGold)} 勇者赏金 (+30%)！`
+    );
+    this.startNextWave();
+    return true;
   }
 
   private startNextWave() {
@@ -1086,8 +1217,16 @@ export class GameEngine {
   }
 
   private computeWaveCreepBaseHp(wave: number, presetHpMult: number): number {
-    // Smoothly matches Thief's real early-mid ATK/ASPD ramp so Waves 1-40 march around the full U-corridor
-    return (340 + (wave - 1) * 260) * Math.pow(1.26, wave - 1) * presetHpMult;
+    // Smooth mid-game curve (W6-12 ~0.74x, tapering back to 1.0x by W15) so Thief scales cleanly without a W8 wall!
+    const midCurveMult =
+      wave <= 5
+        ? 1.0
+        : wave <= 12
+        ? 0.74
+        : wave <= 15
+        ? 0.74 + ((wave - 12) / 3) * 0.26
+        : 1.0;
+    return (340 + (wave - 1) * 260) * Math.pow(1.26, wave - 1) * midCurveMult * presetHpMult;
   }
 
   private spawnWaveCreep(wave: number) {
@@ -1163,11 +1302,12 @@ export class GameEngine {
     const mech = waveDef.buff.mechanic;
     const isFinal = wave === this.state.maxWaves;
 
-    // Epic Raid Boss HP: 16x-28x over boosted creep HP + 8% MaxHP per-hit cap -> 18-35s corridor raid!
+    // Epic Raid Boss HP & Fair Armor Scaling: W5 Boss 甲10, W10 Boss 甲18, W15 Boss 甲26 -> 18-28s dramatic fight!
     let speedMult = this.state.activeTrials.includes('trial1') ? 1.2 : 1.0;
-    const bossHpMult = isFinal ? 32 : Math.min(28, 16 + Math.floor(wave / 5) * 1.8);
+    const stageIdx = Math.max(1, Math.round(wave / 5));
+    const bossHpMult = isFinal ? 32 : Math.min(26, 15.5 + stageIdx * 1.6);
     const baseHp = this.computeWaveCreepBaseHp(wave, preset.hpMult) * bossHpMult;
-    const armor = Math.floor(8 + wave * 1.5 + preset.armorBonus * 1.5 + (isFinal ? 28 : 4));
+    const armor = Math.floor(2 + stageIdx * 8 + preset.armorBonus * 1.2 + (isFinal ? 16 : 0));
     const goldStealMult = 1.9;
     const barrierHp = bossSpecies === 'mammoth' ? Math.round(baseHp * 0.25) : 0;
 
@@ -1262,7 +1402,7 @@ export class GameEngine {
     }
 
     if (challenges.pigCharges < GOLD_PIG_MAX_CHARGES) {
-      challenges.pigRechargeTimer -= dt;
+      challenges.pigRechargeTimer -= dt * this.derived.pigRechargeSpeedMult;
       if (challenges.pigRechargeTimer <= 0) {
         challenges.pigCharges++;
         challenges.pigRechargeTimer =
@@ -1336,6 +1476,55 @@ export class GameEngine {
       }
     }
 
+    // Boss Perk ⚡ 九霄神雷: every 3.5s strike highest-HP active enemy with purple-gold sky thunder (3x vs shields + 0.8s stun)!
+    if (this.hasBossPerk('thunder_judgement')) {
+      thief.thunderJudgementTimer -= dt;
+      if (thief.thunderJudgementTimer <= 0) {
+        let bestTarget: Enemy | null = null;
+        for (let i = 0; i < this.enemies.length; i++) {
+          const e = this.enemies[i];
+          if (!e.active || e.invulnerable || e.kind === 'gold_pig') continue;
+          if (!bestTarget || e.hp + e.barrierHp > bestTarget.hp + bestTarget.barrierHp) {
+            bestTarget = e;
+          }
+        }
+        if (bestTarget) {
+          thief.thunderJudgementTimer = 3.5;
+          const isCrit = Math.random() < Math.max(derived.physCritChance, derived.magicCritChance);
+          const critMult = isCrit ? Math.max(derived.physCritMult, derived.magicCritMult) : 1;
+          const rawThunderDmg =
+            Math.max(
+              derived.totalAtk * 5.0,
+              (derived.totalAtk * 2.5 + derived.totalAgi * 12 + derived.totalInt * 12) * 1.4
+            ) *
+            Math.max(derived.physDmgMult, derived.magicDmgMult) *
+            critMult;
+
+          // Dramatic purple-gold sky lightning strike VFX
+          const tx = bestTarget.x;
+          const ty = bestTarget.y;
+          this.spawnLightningChain(
+            [
+              { x: tx + (Math.random() - 0.5) * 34, y: Math.max(0, ty - 250) },
+              { x: tx + (Math.random() - 0.5) * 28, y: Math.max(10, ty - 165) },
+              { x: tx + (Math.random() - 0.5) * 24, y: Math.max(20, ty - 85) },
+              { x: tx, y: ty - 8 },
+            ],
+            '#fde047'
+          );
+          this.spawnLightPillar(tx, ty, 64, '#a855f7', 'meteor');
+          this.spawnShockwave(tx, ty, 92, '#c084fc');
+          this.spawnBurstParticles(tx, ty, '#fde047', 12);
+          bestTarget.stunTimer = Math.max(bestTarget.stunTimer, 0.8);
+          this.spawnFloatingText(tx, ty - 38, '⚡九霄神雷!', '#e9d5ff', 1.1, true, false);
+          sfx.playStormBolt();
+          this.applyDamageToEnemy(bestTarget, rawThunderDmg, true, isCrit, '#c084fc', 'magic', 3.0);
+        } else {
+          thief.thunderJudgementTimer = 0.35;
+        }
+      }
+    }
+
     if (thief.blinkPauseTimer > 0) {
       thief.blinkPauseTimer = Math.max(0, thief.blinkPauseTimer - dt);
       return;
@@ -1382,6 +1571,7 @@ export class GameEngine {
 
     thief.attackCooldown = 1 / Math.max(0.2, derived.attacksPerSec);
     thief.attackAnimTimer = 0.14;
+    thief.basicAttackCounter++;
     sfx.playSlash();
 
     const firstX = chosen.length > 0 ? chosen[0].x : mine.x;
@@ -1434,14 +1624,70 @@ export class GameEngine {
       });
     }
 
-    if (derived.totalAgi > 0 && Math.random() < 0.1) {
+    // Boss Perk 🗡️ 万剑归宗: every 6th basic attack summons 8 flying swords across the entire battlefield!
+    if (this.hasBossPerk('blade_storm') && thief.basicAttackCounter % 6 === 0) {
+      this.fireBladeStorm();
+    }
+
+    if (derived.totalAgi > 0 && Math.random() < derived.waveProcChance) {
       this.fireEnergyWaveFan('agi_wave', primaryAngle, derived.agiWaveDamage);
       sfx.playWaveProc('agi');
     }
 
-    if (derived.totalInt > 0 && Math.random() < 0.1) {
+    if (derived.totalInt > 0 && Math.random() < derived.waveProcChance) {
       this.fireEnergyWaveFan('int_wave', primaryAngle, derived.intWaveDamage);
       sfx.playWaveProc('int');
+    }
+  }
+
+  private fireBladeStorm() {
+    const { thief } = this.state;
+    const { derived } = this;
+    const targets: Enemy[] = [];
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      if (e.active && !e.invulnerable && e.kind !== 'gold_pig') {
+        targets.push(e);
+      }
+    }
+    if (targets.length === 0) return;
+
+    // Sort by trackProgress descending (prioritize bosses & frontmost creeps!)
+    targets.sort((a, b) => {
+      const aBoss = a.kind === 'stage_boss' || a.kind === 'final_boss';
+      const bBoss = b.kind === 'stage_boss' || b.kind === 'final_boss';
+      if (aBoss && !bBoss) return -1;
+      if (bBoss && !aBoss) return 1;
+      return b.trackProgress - a.trackProgress;
+    });
+
+    const baseDmg = (derived.totalAtk + derived.totalAgi * 8) * derived.physDmgMult;
+    this.spawnShockwave(thief.x, thief.y, 76, '#38bdf8');
+    this.spawnFloatingText(thief.x, thief.y - 46, '🗡️ 万剑归宗 ×8!', '#7dd3fc', 1.05, true, false);
+    sfx.playWaveProc('agi');
+
+    for (let s = 0; s < 8; s++) {
+      const target = targets[s % targets.length];
+      const isCrit = Math.random() < derived.physCritChance;
+      const dmg = baseDmg * (isCrit ? derived.physCritMult : 1);
+      const orbitAngle = (s / 8) * Math.PI * 2;
+      const sx = thief.x + Math.cos(orbitAngle) * 34;
+      const sy = thief.y - 12 + Math.sin(orbitAngle) * 24;
+      this.spawnProjectile({
+        kind: 'flying_sword',
+        x: sx,
+        y: sy,
+        targetId: target.id,
+        angle: Math.atan2(target.y - sy, target.x - sx),
+        damage: dmg,
+        isCrit,
+        ignoresArmor: true,
+        damageType: 'phys',
+        speed: 680,
+        maxLife: 1.45,
+        stunDuration: 0,
+        color: '#38bdf8',
+      });
     }
   }
 
@@ -1452,7 +1698,10 @@ export class GameEngine {
     const critChance = isPhys ? derived.physCritChance : derived.magicCritChance;
     const critMult = isPhys ? derived.physCritMult : derived.magicCritMult;
 
-    const fanAngles = [-0.42, -0.21, 0, 0.21, 0.42];
+    const fanAngles =
+      derived.waveFanCount >= 7
+        ? [-0.54, -0.36, -0.18, 0, 0.18, 0.36, 0.54]
+        : [-0.42, -0.21, 0, 0.21, 0.42];
     for (const offset of fanAngles) {
       const isCrit = Math.random() < critChance;
       const dmg = baseDmg * (isCrit ? critMult : 1);
@@ -1658,7 +1907,9 @@ export class GameEngine {
 
       if (tower.attackCooldown <= 0) {
         const specCfg = TOWER_SPEC_CONFIGS.find((s) => s.id === tower.spec) ?? TOWER_SPEC_CONFIGS[0];
-        const towerHaste = (1 + this.derived.auraHasteBonusPct) * (1 + (tower.level - 1) * 0.08);
+        const towerHaste =
+          (1 + this.derived.auraHasteBonusPct + this.derived.towerAspdBonusPct) *
+          (1 + (tower.level - 1) * 0.08);
         tower.attackCooldown = specCfg.attackCd / towerHaste;
 
         const levelScale = 1 + (tower.level - 1) * 0.28;
@@ -1675,6 +1926,7 @@ export class GameEngine {
           for (let hop = 0; hop < 5 && current; hop++) {
             hitSet.add(current.id);
             points.push({ x: current.x, y: current.y - 6 });
+            this.grantTowerPlunderGold(current.x, current.y);
             this.applyDamageToEnemy(current, baseTowerDmg, true, false, '#c084fc', 'magic');
             this.spawnBurstParticles(current.x, current.y, '#d8b4fe', 4);
 
@@ -1795,11 +2047,18 @@ export class GameEngine {
       if (dist <= p.speed * dt + target.radius * 0.75) {
         p.active = false;
         if (p.kind === 'coin' || p.kind === 'dagger') {
-          this.onThiefHitEnemy(target, p.damage);
+          this.onThiefHitEnemy(target, p.damage, false);
+        } else if (p.kind === 'ricochet_coin') {
+          this.onThiefHitEnemy(target, p.damage, true);
+        } else if (p.kind === 'flying_sword') {
+          this.spawnSlashArc(target.x, target.y, p.angle, '#38bdf8');
+          this.spawnBurstParticles(target.x, target.y, '#7dd3fc', 6);
+          this.applyDamageToEnemy(target, p.damage, true, p.isCrit, '#7dd3fc', 'phys');
         } else if (p.kind === 'frost_shard') {
           // ❄️ Frost Tower AoE Ice Shards: 35% slow for 2.5s + splash damage!
           const cx = target.x;
           const cy = target.y;
+          this.grantTowerPlunderGold(cx, cy);
           this.spawnShockwave(cx, cy, 74, '#38bdf8');
           this.spawnBurstParticles(cx, cy, '#7dd3fc', 8);
           for (let j = 0; j < this.enemies.length; j++) {
@@ -1817,6 +2076,7 @@ export class GameEngine {
           // 💥 Cannon Tower AoE Blast: 3x damage to Shields + 30% Armor Shred 4s + splash!
           const cx = target.x;
           const cy = target.y;
+          this.grantTowerPlunderGold(cx, cy);
           this.spawnShockwave(cx, cy, 88, '#fb923c');
           this.spawnBurstParticles(cx, cy, '#fdba74', 12);
           for (let j = 0; j < this.enemies.length; j++) {
@@ -1837,6 +2097,7 @@ export class GameEngine {
             }
           }
         } else if (p.kind === 'storm_bolt') {
+          this.grantTowerPlunderGold(target.x, target.y);
           target.stunTimer = Math.max(target.stunTimer, p.stunDuration);
           this.spawnShockwave(target.x, target.y, 48, '#facc15');
           this.spawnFloatingText(target.x, target.y - 28, '眩晕 2.5s!', '#fde047', 1.0, false, false);
@@ -1844,6 +2105,7 @@ export class GameEngine {
             this.applyDamageToEnemy(target, p.damage, true, false, '#facc15', 'magic');
           }
         } else {
+          this.grantTowerPlunderGold(target.x, target.y);
           if (!target.invulnerable && target.shieldActiveTimer <= 0) {
             this.applyDamageToEnemy(target, p.damage, false, false, '#cbd5e1', 'basic');
           }
@@ -1856,13 +2118,24 @@ export class GameEngine {
     }
   }
 
+  private grantTowerPlunderGold(x: number, y: number) {
+    if (!this.hasBossPerk('tower_plunder')) return;
+    const steal = Math.max(1, Math.round(this.derived.goldStealCreep * 0.2));
+    this.state.gold += steal;
+    this.state.thief.totalGoldStolen += steal;
+    if (Math.random() < 0.35) {
+      this.spawnCoinSparks(x, y, 2);
+      this.spawnFlyingCoin(x, y - 6, false);
+    }
+  }
+
   private onThiefHitMine() {
     const { state, derived } = this;
     const stolen = derived.goldStealMine;
     state.gold += stolen;
     state.thief.totalGoldStolen += stolen;
     state.thief.totalHits++;
-    state.thief.comboCount++;
+    state.thief.comboCount += this.hasBossPerk('combo_overdrive') ? 2 : 1;
     state.thief.comboTimer = 5.0;
     state.mine.hitFlashTimer = 0.07;
 
@@ -1884,10 +2157,10 @@ export class GameEngine {
     this.spawnCoinSparks(state.mine.x, state.mine.y - 8, derived.activeAura === 'gold' ? 6 : 4);
   }
 
-  private onThiefHitEnemy(enemy: Enemy, rawWhiteDmg: number) {
+  private onThiefHitEnemy(enemy: Enemy, rawWhiteDmg: number, isRicochet = false) {
     const { state, derived } = this;
     state.thief.totalHits++;
-    state.thief.comboCount++;
+    state.thief.comboCount += this.hasBossPerk('combo_overdrive') ? 2 : 1;
     state.thief.comboTimer = 5.0;
 
     const isPig = enemy.kind === 'gold_pig';
@@ -1900,6 +2173,10 @@ export class GameEngine {
 
     if (derived.woodPerHit > 0) {
       state.wood += derived.woodPerHit * (1 + derived.woodBonusPct);
+    }
+    // Boss Perk 🐷 黄金牧场: hitting Gold Pig also drops +3 Wood per hit!
+    if (isPig && this.hasBossPerk('golden_ranch')) {
+      state.wood += 3 * (1 + derived.woodBonusPct);
     }
 
     enemy.hitFlashTimer = 0.045;
@@ -1926,12 +2203,12 @@ export class GameEngine {
         enemy.x + (Math.random() - 0.5) * 20,
         enemy.y - 22,
         `+${formatNumber(stolen)}`,
-        enemy.buffMechanic === 'treasure' ? '#fef08a' : '#fde047',
-        0.88,
+        isRicochet ? '#fef9c3' : enemy.buffMechanic === 'treasure' ? '#fef08a' : '#fde047',
+        isRicochet ? 0.96 : 0.88,
         false,
         true
       );
-      if (Math.random() < 0.55) {
+      if (Math.random() < (isRicochet ? 0.8 : 0.55)) {
         this.spawnFlyingCoin(enemy.x, enemy.y - 8, false);
       }
       this.spawnCoinSparks(enemy.x, enemy.y - 4, 4);
@@ -1940,6 +2217,38 @@ export class GameEngine {
     // White basic damage (blocked if invulnerable OR Trial 6 shield active!)
     if (!enemy.invulnerable) {
       this.applyDamageToEnemy(enemy, rawWhiteDmg, false, false, '#ffffff', 'basic');
+    }
+
+    // Boss Perk 🪙 弹射金镖: 35% chance on basic coin hit to ricochet to 2 nearby enemies for full steal & damage!
+    if (!isRicochet && !isPig && this.hasBossPerk('coin_ricochet') && Math.random() < 0.35) {
+      const candidates: Array<{ e: Enemy; dist: number }> = [];
+      for (let i = 0; i < this.enemies.length; i++) {
+        const other = this.enemies[i];
+        if (!other.active || other.id === enemy.id || other.kind === 'gold_pig') continue;
+        const d = Math.hypot(other.x - enemy.x, other.y - enemy.y);
+        if (d <= 265) {
+          candidates.push({ e: other, dist: d });
+        }
+      }
+      candidates.sort((a, b) => a.dist - b.dist);
+      const bounces = candidates.slice(0, 2);
+      for (const b of bounces) {
+        this.spawnProjectile({
+          kind: 'ricochet_coin',
+          x: enemy.x,
+          y: enemy.y - 6,
+          targetId: b.e.id,
+          angle: Math.atan2(b.e.y - enemy.y, b.e.x - enemy.x),
+          damage: rawWhiteDmg,
+          isCrit: false,
+          ignoresArmor: false,
+          damageType: 'basic',
+          speed: 740,
+          maxLife: 0.65,
+          stunDuration: 0,
+          color: '#fef08a',
+        });
+      }
     }
 
     // Module 7: TianShu 4-slot passive procs (15% on every basic & multishot hit!)
@@ -1982,6 +2291,11 @@ export class GameEngine {
     }
 
     let dmg = damage;
+
+    // Boss Perk ❄️ 极寒碎裂: +45% all damage against slowed enemies!
+    if (enemy.slowTimer > 0 && this.hasBossPerk('shatter_nova')) {
+      dmg *= 1.45;
+    }
 
     // Species 4 (Golem): Front Shield blocks 65% of white basic-attack damage!
     if (enemy.species === 'golem' && damageType === 'basic' && !ignoresArmor) {
@@ -2037,7 +2351,7 @@ export class GameEngine {
       this.spawnFloatingText(enemy.x, enemy.y - 24, '毒血狂奔!', '#a3e635', 0.9, false, false);
     }
 
-    // Species 8 (Assassin): Shadow Blink below 65% HP (+0.08 forward along track!)
+    // Species 8 (Assassin): Shadow Blink below 65% HP (+0.045 forward with brief 0.3s landing recovery!)
     if (
       enemy.species === 'assassin' &&
       !enemy.shadowBlinkTriggered &&
@@ -2047,12 +2361,13 @@ export class GameEngine {
     ) {
       enemy.shadowBlinkTriggered = true;
       this.spawnBurstParticles(enemy.x, enemy.y, '#c026d3', 10);
-      const nextProg = Math.min(0.95, enemy.trackProgress + 0.08);
+      const nextProg = Math.min(0.95, enemy.trackProgress + 0.045);
       const pt = getPointAtTrackProgress(nextProg);
       enemy.x = pt.x;
       enemy.y = pt.y;
       enemy.waypointIndex = pt.waypointIndex;
       enemy.trackProgress = nextProg;
+      enemy.stunTimer = Math.max(enemy.stunTimer, 0.3);
       this.spawnShockwave(enemy.x, enemy.y, 38, '#e879f9');
       this.spawnFloatingText(enemy.x, enemy.y - 26, '⚡暗影突进!', '#f0abfc', 0.92, false, false);
     }
@@ -2195,8 +2510,9 @@ export class GameEngine {
       this.spawnFloatingText(enemy.x, enemy.y - 42, `+${add}人口`, '#60a5fa', 1.05, true, false);
     }
     if (enemy.rewardCrystals > 0) {
-      state.crystals += enemy.rewardCrystals;
-      this.spawnFloatingText(enemy.x, enemy.y - 52, `+${enemy.rewardCrystals}水晶`, '#c084fc', 1.05, true, false);
+      const crystalGain = Math.round(enemy.rewardCrystals * derived.crystalGainMult);
+      state.crystals += crystalGain;
+      this.spawnFloatingText(enemy.x, enemy.y - 52, `+${crystalGain}水晶`, '#c084fc', 1.05, true, false);
     }
     if (enemy.rewardStatType && enemy.rewardStatAmount) {
       const amt = enemy.rewardStatAmount;
@@ -2208,6 +2524,43 @@ export class GameEngine {
     if (derived.killStrGain > 0) state.thief.baseStr += derived.killStrGain;
     if (derived.killAgiGain > 0) state.thief.baseAgi += derived.killAgiGain;
     if (derived.killIntGain > 0) state.thief.baseInt += derived.killIntGain;
+
+    // Boss Perk 🩸 噬魂成长: +3 all stats per kill, +80 all stats per Elite/Boss kill!
+    if (this.hasBossPerk('soul_harvest')) {
+      const isBig =
+        enemy.kind === 'stage_boss' ||
+        enemy.kind === 'final_boss' ||
+        enemy.kind === 'phantom_beast' ||
+        enemy.kind === 'elite_ogre' ||
+        enemy.kind === 'elite_warlock' ||
+        enemy.kind === 'elite_dreadlord' ||
+        enemy.kind === 'elite_ghoul';
+      const soulAmt = isBig ? 80 : 3;
+      state.thief.baseStr += soulAmt;
+      state.thief.baseAgi += soulAmt;
+      state.thief.baseInt += soulAmt;
+      if (isBig) {
+        this.spawnFloatingText(enemy.x, enemy.y - 62, `🩸噬魂 +${soulAmt}全三维!`, '#f472b6', 1.15, true, false);
+      }
+    }
+
+    // Boss Perk ❄️ 极寒碎裂: slowed enemy explodes into a Frost Nova on death slowing nearby enemies!
+    if (enemy.slowTimer > 0 && this.hasBossPerk('shatter_nova')) {
+      this.spawnShockwave(enemy.x, enemy.y, 128, '#38bdf8');
+      this.spawnBurstParticles(enemy.x, enemy.y, '#7dd3fc', 10);
+      const novaDmg = (derived.totalAtk * 0.75 + derived.totalInt * 5) * derived.magicDmgMult;
+      for (let i = 0; i < this.enemies.length; i++) {
+        const other = this.enemies[i];
+        if (!other.active || other.kind === 'gold_pig') continue;
+        if (Math.hypot(other.x - enemy.x, other.y - enemy.y) <= 132 + other.radius) {
+          other.slowTimer = Math.max(other.slowTimer, 2.5);
+          other.slowFactor = Math.max(other.slowFactor, 0.4);
+          if (!other.invulnerable) {
+            this.applyDamageToEnemy(other, novaDmg, true, false, '#67e8f9', 'magic');
+          }
+        }
+      }
+    }
 
     // Species 1 (Slime): Death Split into 2 nimble mini-slimes at that exact track progress!
     if (enemy.species === 'slime' && !enemy.isSplitChild && enemy.kind === 'creep') {
@@ -2268,18 +2621,14 @@ export class GameEngine {
       this.spawnShockwave(enemy.x, enemy.y, 120, '#fde047');
       this.spawnCoinSparks(enemy.x, enemy.y, 24);
       for (let c = 0; c < 5; c++) this.spawnFlyingCoin(enemy.x, enemy.y, true);
-      // Free Equipment drop into empty bag slot!
-      const freeIdx = state.equipment.bag.findIndex((s) => s === null);
-      if (freeIdx !== -1) {
-        const dropTier = state.wave >= 8 ? 1 : 0; // R or N tier
-        const randomKind = EQUIP_DEFS[Math.floor(Math.random() * EQUIP_DEFS.length)].kind;
-        state.equipment.bag[freeIdx] = {
-          uid: `eq_${this.nextEquipId++}`,
-          kind: randomKind,
-          tierIndex: dropTier,
-        };
+      // Free Equipment drop: Auto-equips into empty slot or drops into bag!
+      const dropTier = state.wave >= 8 ? 1 : 0; // R or N tier
+      const randomKind = EQUIP_DEFS[Math.floor(Math.random() * EQUIP_DEFS.length)].kind;
+      const dropInst = this.createEquip(randomKind, dropTier);
+      const placed = this.receiveNewEquip(dropInst);
+      if (placed !== 'full') {
         this.showToast(
-          `🌟 击杀黄金盗宝哥布林！爆出 ${formatNumber(enemy.rewardGold)}金 + ${enemy.rewardWood}木 + ${enemy.rewardCrystals}水晶 + 免费【${EQUIP_TIERS[dropTier].label}级装备】！`
+          `🌟 击杀黄金盗宝哥布林！爆出 ${formatNumber(enemy.rewardGold)}金 + ${enemy.rewardWood}木 + 免费【${EQUIP_TIERS[dropTier].label}级装备】(${placed === 'equipped' ? '已自动穿戴!' : '入黄砖区'})！`
         );
       } else {
         this.showToast(
@@ -2289,16 +2638,30 @@ export class GameEngine {
       this.notify();
     }
 
-    // Raid Boss Defeated: Triumphant Fanfare & Clear active Boss Slam!
+    // Raid Boss Defeated: Triumphant Fanfare + Clear Boss Slam + Queue 🎁 首领讨伐神赐 · 流派觉醒三选一!
     if (enemy.kind === 'stage_boss' || enemy.kind === 'final_boss') {
       if (state.bossSlam.active && state.bossSlam.bossId === enemy.id) {
         state.bossSlam.active = false;
       }
       sfx.playBossVictory();
+      this.triggerHaptic('heavy');
       this.triggerScreenShake(6.5, 0.32);
       this.spawnLightPillar(enemy.x, enemy.y, 96, '#fde047', 'saint');
-      this.spawnCoinSparks(enemy.x, enemy.y, 22);
-      this.showToast(`🏆 史诗首领【${enemy.name}】已被讨伐！获得巨额赏金与水晶！`);
+      this.spawnShockwave(enemy.x, enemy.y, 165, '#facc15');
+      this.spawnCoinSparks(enemy.x, enemy.y, 26);
+
+      if (enemy.kind === 'stage_boss') {
+        const choices = this.rollBossPerkChoices();
+        state.roguelike.bossDraftQueue.push({
+          wave: enemy.waveNum || state.wave,
+          bossName: enemy.name,
+          choices,
+        });
+        state.roguelike.bossDraftModalOpen = true;
+        this.showToast(`🎁 首领【${enemy.name}】讨伐成功！开启【首领神赐 · 史诗流派三选一】！`);
+      } else {
+        this.showToast(`🏆 终极魔王【${enemy.name}】已被讨伐！获得巨额赏金与水晶！`);
+      }
       this.notify();
     }
 
@@ -3880,7 +4243,19 @@ export class GameEngine {
 
     if (affected === 0 && isAuto) return false;
 
-    gateAegis.maxCooldown = Math.max(25, GATE_AEGIS_BASE_CD - (gateAegis.level - 1) * 5);
+    // Boss Perk 🛡️ 神圣反击: Gate Aegis ALSO blasts ALL active enemies on the battlefield for 15% current HP!
+    if (this.hasBossPerk('aegis_wrath')) {
+      for (let i = 0; i < this.enemies.length; i++) {
+        const e = this.enemies[i];
+        if (!e.active || e.invulnerable || e.kind === 'gold_pig') continue;
+        const wrathDmg = Math.max(holyDmg * 0.5, e.hp * 0.15);
+        this.spawnLightPillar(e.x, e.y, 38, '#fde047', 'saint');
+        this.applyDamageToEnemy(e, wrathDmg, true, true, '#fef08a', 'magic', 2.5);
+      }
+    }
+
+    const baseMaxCd = Math.max(25, GATE_AEGIS_BASE_CD - (gateAegis.level - 1) * 5);
+    gateAegis.maxCooldown = Math.max(14, Math.round(baseMaxCd * this.derived.aegisCdMult));
     gateAegis.cooldown = gateAegis.maxCooldown;
     gateAegis.blastCount++;
 
@@ -3927,7 +4302,8 @@ export class GameEngine {
     }
     state.gold -= cost;
     gateAegis.level = nextLv;
-    gateAegis.maxCooldown = Math.max(25, GATE_AEGIS_BASE_CD - (nextLv - 1) * 5);
+    const baseMaxCd = Math.max(25, GATE_AEGIS_BASE_CD - (nextLv - 1) * 5);
+    gateAegis.maxCooldown = Math.max(14, Math.round(baseMaxCd * this.derived.aegisCdMult));
     gateAegis.cooldown = Math.min(gateAegis.cooldown, gateAegis.maxCooldown);
     sfx.playEvolution();
     const gate = ROAD_WAYPOINTS[ROAD_WAYPOINTS.length - 1];
@@ -4076,49 +4452,186 @@ export class GameEngine {
     };
   }
 
-  private addEquipToBag(item: EquipmentInstance): boolean {
-    const bag = this.state.equipment.bag;
-    const emptyIdx = bag.findIndex((s) => s === null);
-    if (emptyIdx === -1) return false;
-    bag[emptyIdx] = item;
+  public getEquipBoxCost(boxTier: 'N' | 'R' | 'Y'): number {
+    if (boxTier === 'Y') return EQUIP_BUY_Y_COST;
+    const base = boxTier === 'N' ? EQUIP_BUY_N_COST : EQUIP_BUY_R_COST;
+    return Math.round(base * this.derived.equipBoxDiscountMult);
+  }
+
+  /** Zero-Friction Smart Auto-Equip: fills empty 穿1..穿6 slots FIRST before placing in 24-slot bag! */
+  private receiveNewEquip(item: EquipmentInstance): 'equipped' | 'bag' | 'full' {
+    const eq = this.state.equipment;
+    const emptyEquip = eq.equipped.findIndex((s) => s === null);
+    if (emptyEquip !== -1) {
+      eq.equipped[emptyEquip] = item;
+      return 'equipped';
+    }
+    const emptyBag = eq.bag.findIndex((s) => s === null);
+    if (emptyBag !== -1) {
+      eq.bag[emptyBag] = item;
+      return 'bag';
+    }
+    return 'full';
+  }
+
+  private fillEmptyEquippedFromBag(): number {
+    const eq = this.state.equipment;
+    let moved = 0;
+    for (let slot = 0; slot < eq.equipped.length; slot++) {
+      if (eq.equipped[slot] !== null) continue;
+      let bestBagIdx = -1;
+      let bestScore = -1;
+      for (let b = 0; b < eq.bag.length; b++) {
+        const it = eq.bag[b];
+        if (!it) continue;
+        const sc = getEquipPowerScore(it);
+        if (sc > bestScore) {
+          bestScore = sc;
+          bestBagIdx = b;
+        }
+      }
+      if (bestBagIdx === -1) break;
+      eq.equipped[slot] = eq.bag[bestBagIdx];
+      eq.bag[bestBagIdx] = null;
+      moved++;
+    }
+    return moved;
+  }
+
+  public hasBetterEquipInBag(): boolean {
+    const eq = this.state.equipment;
+    let maxBagScore = -1;
+    for (let i = 0; i < eq.bag.length; i++) {
+      const it = eq.bag[i];
+      if (!it) continue;
+      const sc = getEquipPowerScore(it);
+      if (sc > maxBagScore) maxBagScore = sc;
+    }
+    if (maxBagScore < 0) return false;
+
+    let minEquipScore = Infinity;
+    for (let i = 0; i < eq.equipped.length; i++) {
+      const it = eq.equipped[i];
+      if (!it) return true; // Empty equipped slot while bag has item!
+      const sc = getEquipPowerScore(it);
+      if (sc < minEquipScore) minEquipScore = sc;
+    }
+    return maxBagScore > minEquipScore;
+  }
+
+  /** One-Tap ✨ 一键穿最强: equips top 6 highest-tier/score items from Equipped + Bag (never touches Reserve!) */
+  public equipBestLoadout(): boolean {
+    sfx.unlock();
+    const eq = this.state.equipment;
+    const pool: EquipmentInstance[] = [];
+    for (let i = 0; i < eq.equipped.length; i++) {
+      if (eq.equipped[i]) pool.push(eq.equipped[i]!);
+    }
+    for (let i = 0; i < eq.bag.length; i++) {
+      if (eq.bag[i]) pool.push(eq.bag[i]!);
+    }
+    if (pool.length === 0) {
+      sfx.playError();
+      this.showToast('当前暂无可穿戴的装备，先抽几个装备箱吧！');
+      this.notify();
+      return false;
+    }
+
+    pool.sort((a, b) => getEquipPowerScore(b) - getEquipPowerScore(a));
+    for (let i = 0; i < 6; i++) {
+      eq.equipped[i] = pool[i] ?? null;
+    }
+    for (let i = 0; i < 24; i++) {
+      eq.bag[i] = pool[6 + i] ?? null;
+    }
+    eq.selectedItem = null;
+
+    sfx.playEvolution();
+    this.triggerHaptic('medium');
+    this.spawnShockwave(this.state.thief.x, this.state.thief.y, 92, '#fde047');
+    const topTier = EQUIP_TIERS[eq.equipped[0]!.tierIndex].code;
+    this.showToast(`✨ 一键穿最强完成！已装备最强 ${Math.min(6, pool.length)} 件神装（最高 [${topTier}]）！`);
+    this.notify();
     return true;
   }
 
   public buyEquipBox(boxTier: 'N' | 'R' | 'Y'): boolean {
     sfx.unlock();
-    const { state } = this;
+    const { state, derived } = this;
     if (boxTier === 'Y' && !this.isYBoxUnlocked()) {
       sfx.playError();
       this.showToast('Y级装备箱需 N25+ / 小偷15阶 / 无尽模式 解锁！');
       this.notify();
       return false;
     }
-    const cost =
-      boxTier === 'N' ? EQUIP_BUY_N_COST : boxTier === 'R' ? EQUIP_BUY_R_COST : EQUIP_BUY_Y_COST;
-    const tierIndex = boxTier === 'N' ? 0 : boxTier === 'R' ? 1 : 7;
+    const cost = this.getEquipBoxCost(boxTier);
+    const baseTierIndex = boxTier === 'N' ? 0 : boxTier === 'R' ? 1 : 7;
+    const hasLuckyPerk = this.hasBossPerk('lucky_chest');
 
     let bought = 0;
+    let autoEquippedCount = 0;
+    let critJumpCount = 0;
+    let bestCritItem: EquipmentInstance | null = null;
     let lastItem: EquipmentInstance | null = null;
+
     for (let i = 0; i < state.bulkMode; i++) {
       if (state.gold < cost) break;
-      const emptyIdx = state.equipment.bag.findIndex((s) => s === null);
-      if (emptyIdx === -1) break;
+      const hasSpace =
+        state.equipment.equipped.some((s) => s === null) ||
+        state.equipment.bag.some((s) => s === null);
+      if (!hasSpace) break;
+
       state.gold -= cost;
       const def = EQUIP_DEFS[Math.floor(Math.random() * EQUIP_DEFS.length)];
-      const inst = this.createEquip(def.kind, tierIndex);
-      state.equipment.bag[emptyIdx] = inst;
+      let rolledTier = baseTierIndex;
+      if (boxTier !== 'Y' && Math.random() < derived.luckyBoxCritChance) {
+        const jump = hasLuckyPerk && Math.random() < 0.35 ? 2 : 1;
+        rolledTier = Math.min(9, baseTierIndex + jump);
+        critJumpCount++;
+      }
+
+      const inst = this.createEquip(def.kind, rolledTier);
+      const placed = this.receiveNewEquip(inst);
+      if (placed === 'equipped') autoEquippedCount++;
+      if (rolledTier > baseTierIndex && (!bestCritItem || rolledTier > bestCritItem.tierIndex)) {
+        bestCritItem = inst;
+      }
       lastItem = inst;
       bought++;
     }
 
     if (bought > 0 && lastItem) {
-      sfx.playUpgrade();
-      const def = EQUIP_DEFS.find((d) => d.kind === lastItem!.kind)!;
-      this.showToast(
-        bought > 1
-          ? `批量购得 ${bought} 件 [${boxTier}] 装备！`
-          : `购得 [${boxTier}] ${def.name}（已入黄砖区）`
-      );
+      if (critJumpCount > 0 && bestCritItem) {
+        const cDef = EQUIP_DEFS.find((d) => d.kind === bestCritItem!.kind)!;
+        const cTier = EQUIP_TIERS[bestCritItem.tierIndex];
+        sfx.playEvolution();
+        this.triggerHaptic('medium');
+        this.spawnShockwave(state.thief.x, state.thief.y, 118, cTier.border);
+        this.spawnCoinSparks(state.thief.x, state.thief.y - 12, 14);
+        this.spawnFloatingText(
+          state.thief.x,
+          state.thief.y - 54,
+          `✨ 欧皇暴击！开出 [${cTier.code}] ${cDef.name}！`,
+          cTier.color,
+          1.22,
+          true,
+          false
+        );
+        this.showToast(
+          `✨ 欧皇暴击！直接开出 [${cTier.code}] ${cDef.name}${
+            autoEquippedCount > 0 ? '（已自动穿戴！）' : '！'
+          }`
+        );
+      } else {
+        sfx.playUpgrade();
+        const def = EQUIP_DEFS.find((d) => d.kind === lastItem!.kind)!;
+        const tCode = EQUIP_TIERS[lastItem.tierIndex].code;
+        this.showToast(
+          bought > 1
+            ? `批量购得 ${bought} 件 [${boxTier}] 装备${autoEquippedCount > 0 ? `（${autoEquippedCount}件已自动穿戴！）` : '！'}`
+            : `购得 [${tCode}] ${def.name}（${autoEquippedCount > 0 ? '已自动穿戴生效!' : '已入黄砖区'}）`
+        );
+      }
       if (state.settings.autoMergeEquip) {
         this.mergeAllEquip(true);
       }
@@ -4127,7 +4640,9 @@ export class GameEngine {
     }
 
     sfx.playError();
-    const hasSpace = state.equipment.bag.some((s) => s === null);
+    const hasSpace =
+      state.equipment.equipped.some((s) => s === null) ||
+      state.equipment.bag.some((s) => s === null);
     this.showToast(hasSpace ? `金币不足（需 ${formatNumber(cost)}）` : '黄砖备战区(24格)已满，请先一键合成！');
     this.notify();
     return false;
@@ -4328,17 +4843,89 @@ export class GameEngine {
     }
   }
 
-  /** 1-Tap Merge (Hotkey G): 3 same-tier items in bag -> 1 next-tier item (up to Z+) */
+  /** 1-Tap Smart Cross-Merge (Hotkey G): checks Equipped + Bag same-kind 3-in-1 FIRST (upgrading equipped in place!), then Bag 3-in-1 (up to Z+) */
   public mergeAllEquip(silent = false): number {
     if (!silent) sfx.unlock();
     const eq = this.state.equipment;
     let totalMerges = 0;
+    let inPlaceUpgrades = 0;
     let highestCreatedTier = -1;
 
     let mergedInPass = true;
     while (mergedInPass) {
       mergedInPass = false;
-      // Group indices by tierIndex (0..8 merge up to 9=Z+; 圣级 requires 1000兆点圣!)
+
+      // Pass A: Smart Cross-Merge (Equipped + Bag of the SAME kind & tierIndex -> upgrade equipped in place!)
+      for (let tier = 0; tier <= 8 && !mergedInPass; tier++) {
+        const byKind = new Map<EquipKind, { eqIdx: number[]; bagIdx: number[] }>();
+        for (let i = 0; i < eq.equipped.length; i++) {
+          const it = eq.equipped[i];
+          if (it && it.tierIndex === tier) {
+            const entry = byKind.get(it.kind) ?? { eqIdx: [], bagIdx: [] };
+            entry.eqIdx.push(i);
+            byKind.set(it.kind, entry);
+          }
+        }
+        for (let i = 0; i < eq.bag.length; i++) {
+          const it = eq.bag[i];
+          if (it && it.tierIndex === tier) {
+            const entry = byKind.get(it.kind) ?? { eqIdx: [], bagIdx: [] };
+            entry.bagIdx.push(i);
+            byKind.set(it.kind, entry);
+          }
+        }
+
+        for (const [kind, group] of byKind.entries()) {
+          if (group.eqIdx.length >= 1 && group.eqIdx.length + group.bagIdx.length >= 3) {
+            const targetEqSlot = group.eqIdx[0];
+            // Consume 2 other copies, preferring bag copies first so equipped slots stay full!
+            let needConsume = 2;
+            for (const bIdx of group.bagIdx) {
+              if (needConsume <= 0) break;
+              eq.bag[bIdx] = null;
+              needConsume--;
+            }
+            for (let k = 1; k < group.eqIdx.length && needConsume > 0; k++) {
+              eq.equipped[group.eqIdx[k]] = null;
+              needConsume--;
+            }
+            eq.equipped[targetEqSlot] = this.createEquip(kind, tier + 1);
+            totalMerges++;
+            inPlaceUpgrades++;
+            highestCreatedTier = Math.max(highestCreatedTier, tier + 1);
+            mergedInPass = true;
+            break;
+          }
+        }
+      }
+      if (mergedInPass) continue;
+
+      // Pass B1: Same-Kind 3-in-1 inside Bag (preserves exact kind!)
+      for (let tier = 0; tier <= 8 && !mergedInPass; tier++) {
+        const bagByKind = new Map<EquipKind, number[]>();
+        for (let i = 0; i < 24; i++) {
+          const it = eq.bag[i];
+          if (it && it.tierIndex === tier) {
+            const arr = bagByKind.get(it.kind) ?? [];
+            arr.push(i);
+            bagByKind.set(it.kind, arr);
+          }
+        }
+        for (const [kind, indices] of bagByKind.entries()) {
+          if (indices.length >= 3) {
+            const take = indices.slice(0, 3);
+            for (const idx of take) eq.bag[idx] = null;
+            eq.bag[take[0]] = this.createEquip(kind, tier + 1);
+            totalMerges++;
+            highestCreatedTier = Math.max(highestCreatedTier, tier + 1);
+            mergedInPass = true;
+            break;
+          }
+        }
+      }
+      if (mergedInPass) continue;
+
+      // Pass B2: Classic 3-in-1 Any-Kind Same-Tier inside Bag (up to Z+)
       for (let tier = 0; tier <= 8; tier++) {
         const indices: number[] = [];
         for (let i = 0; i < 24; i++) {
@@ -4348,9 +4935,7 @@ export class GameEngine {
         if (indices.length >= 3) {
           const take = indices.slice(0, 3);
           const kinds = take.map((idx) => eq.bag[idx]!.kind);
-          // Clear 3 consumed items
           for (const idx of take) eq.bag[idx] = null;
-          // If 2+ share kind, preserve that kind; otherwise random authentic kind
           let outKind: EquipKind;
           if (kinds[0] === kinds[1] || kinds[0] === kinds[2]) outKind = kinds[0];
           else if (kinds[1] === kinds[2]) outKind = kinds[1];
@@ -4366,14 +4951,16 @@ export class GameEngine {
       }
     }
 
-    if (totalMerges > 0) {
+    // Auto-fill any empty equipped slots from the highest-score bag items!
+    const autoFilled = this.fillEmptyEquippedFromBag();
+
+    if (totalMerges > 0 || autoFilled > 0) {
       this.sortEquipBag(true);
       if (!silent) {
         sfx.playEvolution();
         this.triggerHaptic(highestCreatedTier >= 3 ? 'heavy' : 'light');
       }
       if (highestCreatedTier >= 3) {
-        // SSR+ / Z / Saint merge celebration VFX!
         const tierCode = EQUIP_TIERS[highestCreatedTier].code;
         this.triggerScreenShake(5.5, 0.26);
         this.spawnLightPillar(this.state.thief.x, this.state.thief.y, 82, '#fde047', 'saint');
@@ -4389,13 +4976,17 @@ export class GameEngine {
           false
         );
       }
-      this.showToast(
-        `一键合成 ${totalMerges} 次！最高合成 [${EQUIP_TIERS[highestCreatedTier].code}] 阶装备`
-      );
+      if (totalMerges > 0) {
+        this.showToast(
+          `⚒ 智能合成 ${totalMerges} 次${inPlaceUpgrades > 0 ? `（含${inPlaceUpgrades}件已穿戴原地升阶！）` : '！'}最高 [${EQUIP_TIERS[highestCreatedTier].code}]`
+        );
+      } else if (autoFilled > 0) {
+        this.showToast(`✨ 已自动填满 ${autoFilled} 个空装备槽！`);
+      }
       this.notify();
     } else if (!silent) {
       sfx.playError();
-      this.showToast('黄砖区内暂无可3合1的同阶装备（Z+需点圣突破）');
+      this.showToast('当前暂无可3合1的同阶装备（Z+需点圣突破）');
       this.notify();
     }
     return totalMerges;
@@ -4521,6 +5112,57 @@ export class GameEngine {
     }
   }
 
+  public pickBossPerk(id: BossPerkId): boolean {
+    sfx.unlock();
+    const rl = this.state.roguelike;
+    if (rl.bossDraftQueue.length === 0) return false;
+    const def = BOSS_PERK_POOL.find((p) => p.id === id);
+    if (!def) return false;
+
+    rl.bossDraftQueue.shift();
+    if (!rl.bossPerks.includes(id)) {
+      rl.bossPerks.push(id);
+    }
+    rl.bossDraftModalOpen = rl.bossDraftQueue.length > 0;
+
+    // Immediate live perk adjustments (e.g. aegis_wrath trims current Gate Aegis CD right away!)
+    if (id === 'aegis_wrath') {
+      const baseMaxCd = Math.max(25, GATE_AEGIS_BASE_CD - (this.state.gateAegis.level - 1) * 5);
+      this.state.gateAegis.maxCooldown = Math.max(14, Math.round(baseMaxCd * 0.65));
+      this.state.gateAegis.cooldown = Math.min(this.state.gateAegis.cooldown, this.state.gateAegis.maxCooldown);
+    }
+
+    sfx.playBossVictory();
+    this.triggerHaptic('heavy');
+    this.spawnLightPillar(this.state.thief.x, this.state.thief.y, 88, def.borderColor, 'saint');
+    this.spawnShockwave(this.state.thief.x, this.state.thief.y, 150, def.borderColor);
+    this.spawnCoinSparks(this.state.thief.x, this.state.thief.y - 12, 18);
+    this.spawnFloatingText(
+      this.state.thief.x,
+      this.state.thief.y - 62,
+      `✨ 神赐觉醒：${def.emoji} ${def.name}！`,
+      def.color,
+      1.3,
+      true,
+      false
+    );
+    this.showToast(`✨ 流派神赐觉醒：【${def.emoji} ${def.name}】已生效！`);
+    this.notify();
+    return true;
+  }
+
+  public minimizeBossDraftModal() {
+    this.state.roguelike.bossDraftModalOpen = false;
+    this.notify();
+  }
+
+  public openBossDraftModal() {
+    if (this.state.roguelike.bossDraftQueue.length > 0) {
+      this.state.roguelike.bossDraftModalOpen = true;
+      this.notify();
+    }
+  }
+
   public investGold(option: 'safe' | 'risky'): boolean {
     sfx.unlock();
     const { state } = this;
@@ -4587,7 +5229,10 @@ export class GameEngine {
       this.notify();
       return false;
     }
-    if (!state.equipment.bag.some((s) => s === null)) {
+    const hasSpace =
+      state.equipment.equipped.some((s) => s === null) ||
+      state.equipment.bag.some((s) => s === null);
+    if (!hasSpace) {
       sfx.playError();
       this.showToast('黄砖备战区已满，请先合成腾出空位！');
       this.notify();
@@ -4605,12 +5250,14 @@ export class GameEngine {
     }
     const def = EQUIP_DEFS[Math.floor(Math.random() * EQUIP_DEFS.length)];
     const inst = this.createEquip(def.kind, tierIndex);
-    this.addEquipToBag(inst);
+    const placed = this.receiveNewEquip(inst);
     rl.lastLeapDrawItem = inst;
 
     sfx.playEvolution();
     this.triggerHaptic('medium');
-    this.showToast(`🎲 四合一跃迁抽中 [${EQUIP_TIERS[tierIndex].code}] ${def.name}！`);
+    this.showToast(
+      `🎲 四合一跃迁抽中 [${EQUIP_TIERS[tierIndex].code}] ${def.name}${placed === 'equipped' ? '（已自动穿戴！）' : '！'}`
+    );
     this.notify();
     return true;
   }

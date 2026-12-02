@@ -2,8 +2,6 @@ import React from 'react';
 import type { GameEngine } from '../core/engine';
 import { formatExactCost, formatNumber, formatRate } from '../core/format';
 import {
-  EQUIP_BUY_N_COST,
-  EQUIP_BUY_R_COST,
   EQUIP_BUY_Y_COST,
   EQUIP_DEFS,
   EQUIP_DEVOUR_MAX,
@@ -40,9 +38,13 @@ function summarizeEquipStats(item: EquipmentInstance): string {
 }
 
 export const EquipmentPanel: React.FC<Props> = ({ engine }) => {
-  const { state } = engine;
+  const { state, derived } = engine;
   const eq = state.equipment;
   const yUnlocked = engine.isYBoxUnlocked();
+  const nCost = engine.getEquipBoxCost('N');
+  const rCost = engine.getEquipBoxCost('R');
+  const luckyCritPct = Math.round(derived.luckyBoxCritChance * 100);
+  const hasBetterInBag = engine.hasBetterEquipInBag();
   const sel = eq.selectedItem;
   const selectedInst = engine.getSelectedEquip();
   const selectedDef = selectedInst ? EQUIP_DEFS.find((d) => d.kind === selectedInst.kind) : null;
@@ -100,29 +102,37 @@ export const EquipmentPanel: React.FC<Props> = ({ engine }) => {
 
   return (
     <div className="panel-stack">
-      {/* Equipment Shop Bar */}
+      {/* Equipment Shop Bar (Auto-Equips into empty 穿1..穿6 + Lucky Crit Tier-Jump!) */}
       <div className="grid-4">
         <button
           type="button"
-          className={`df-card clickable ${state.gold >= EQUIP_BUY_N_COST ? 'affordable' : 'disabled'}`}
+          className={`df-card clickable ${state.gold >= nCost ? 'affordable' : 'disabled'}`}
           onClick={() => engine.buyEquipBox('N')}
           style={{ alignItems: 'center', textAlign: 'center' }}
+          title={`空装备位自动穿戴 · ${luckyCritPct}%概率欧皇暴击跳阶！`}
         >
           <span className="card-title" style={{ color: '#ffffff' }}>N级装备箱</span>
-          <span className={`cost-pill ${state.gold >= EQUIP_BUY_N_COST ? '' : 'insufficient'}`}>
-            {formatExactCost(EQUIP_BUY_N_COST)}
+          <span style={{ fontSize: 'var(--fs-xs)', color: '#fde047', fontWeight: 700 }}>
+            {luckyCritPct}%暴击跳阶
+          </span>
+          <span className={`cost-pill ${state.gold >= nCost ? '' : 'insufficient'}`}>
+            {formatExactCost(nCost)}
           </span>
         </button>
 
         <button
           type="button"
-          className={`df-card clickable ${state.gold >= EQUIP_BUY_R_COST ? 'affordable' : 'disabled'}`}
+          className={`df-card clickable ${state.gold >= rCost ? 'affordable' : 'disabled'}`}
           onClick={() => engine.buyEquipBox('R')}
           style={{ alignItems: 'center', textAlign: 'center' }}
+          title={`空装备位自动穿戴 · ${luckyCritPct}%概率欧皇暴击跳阶！`}
         >
           <span className="card-title" style={{ color: '#86efac' }}>R级装备箱</span>
-          <span className={`cost-pill ${state.gold >= EQUIP_BUY_R_COST ? '' : 'insufficient'}`}>
-            {formatExactCost(EQUIP_BUY_R_COST)}
+          <span style={{ fontSize: 'var(--fs-xs)', color: '#fde047', fontWeight: 700 }}>
+            {luckyCritPct}%暴击跳阶
+          </span>
+          <span className={`cost-pill ${state.gold >= rCost ? '' : 'insufficient'}`}>
+            {formatExactCost(rCost)}
           </span>
         </button>
 
@@ -255,12 +265,25 @@ export const EquipmentPanel: React.FC<Props> = ({ engine }) => {
         </div>
       )}
 
-      {/* 6 Equipped Slots + 1-Tap Quick Swap */}
+      {/* 6 Equipped Slots + One-Tap ✨ 一键穿最强 & Quick Swap */}
       <div className="section-label">
         <span>
           已穿戴 (6格 · <b style={{ color: '#fef08a' }}>{eq.activeSetLabel}</b>)
         </span>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className={`df-btn ${hasBetterInBag ? 'df-btn-primary equip-best-pulse' : ''}`}
+            onClick={() => engine.equipBestLoadout()}
+            style={{
+              padding: '3px 11px',
+              borderRadius: 999,
+              borderColor: hasBetterInBag ? '#fef08a' : undefined,
+            }}
+            title="将背包与身上最高阶最强 6 件神装一键穿戴（不影响暂存格）"
+          >
+            ✨ 一键穿最强
+          </button>
           {hasZPlus && (
             <button
               type="button"
@@ -274,7 +297,7 @@ export const EquipmentPanel: React.FC<Props> = ({ engine }) => {
           )}
           <button
             type="button"
-            className="df-btn df-btn-primary"
+            className="df-btn df-btn-frost"
             onClick={() => engine.quickSwapLoadout()}
             style={{ padding: '3px 11px', borderRadius: 999 }}
           >

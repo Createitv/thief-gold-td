@@ -7,6 +7,7 @@ import {
   GOLD_MINE_POS,
   GOLD_PIG_STEAL_MULT,
   GOLDEN_SPOT,
+  GROWTH_TECH_EARLY_COSTS,
   MAX_ASPD_LV,
   MAX_AURA_LV,
   MAX_MULTISHOT_LV,
@@ -104,7 +105,11 @@ export function getMultishotTechCost(nextLevel: number): number {
 }
 
 export function getGrowthTechCost(nextLevel: number): number {
-  return 4_000_000 + (nextLevel - 1) * 3_300_000;
+  const lv = Math.max(1, nextLevel);
+  if (lv <= GROWTH_TECH_EARLY_COSTS.length) {
+    return GROWTH_TECH_EARLY_COSTS[lv - 1];
+  }
+  return 4_200_000 + (lv - (GROWTH_TECH_EARLY_COSTS.length + 1)) * 3_300_000;
 }
 
 // ============================================================
@@ -322,9 +327,22 @@ export function computeDerivedStats(state: GameState): DerivedStats {
   // 1 STR = +1 Base ATK (directly boosts gold steal!)
   const totalAtk = whiteAtk + totalStr;
 
-  // Perfect Dodge Buff (+60% ASPD for 4s) & Live Steal/Hit Combo Bonus (up to +30% Gold Steal!)
+  // Boss-Kill Synergy Perk Derived Modifiers
+  const perks = roguelike.bossPerks;
+  const hasPerk = (id: string) => perks.includes(id as never);
+  const comboCapPct = hasPerk('combo_overdrive') ? 0.8 : 0.3;
+  const waveProcChance = hasPerk('twin_wave') ? 0.18 : 0.1;
+  const waveFanCount = hasPerk('twin_wave') ? 7 : 5;
+  const equipBoxDiscountMult = hasPerk('lucky_chest') ? 0.85 : 1.0;
+  const luckyBoxCritChance = hasPerk('lucky_chest') ? 0.28 : 0.12;
+  const crystalGainMult = hasPerk('crystal_fission') ? 1.6 : 1.0;
+  const pigRechargeSpeedMult = hasPerk('golden_ranch') ? 1.35 : 1.0;
+  const towerAspdBonusPct = hasPerk('tower_plunder') ? 0.4 : 0;
+  const aegisCdMult = hasPerk('aegis_wrath') ? 0.65 : 1.0;
+
+  // Perfect Dodge Buff (+60% ASPD for 4s) & Live Steal/Hit Combo Bonus (up to +30% / +80% with Combo Overdrive!)
   const dodgeHasteBonusPct = thief.dodgeBuffTimer > 0 ? PERFECT_DODGE_ASPD_BONUS : 0;
-  const comboGoldBonusPct = Math.min(0.3, Math.floor(thief.comboCount / 10) * 0.015);
+  const comboGoldBonusPct = Math.min(comboCapPct, Math.floor(thief.comboCount / 10) * 0.015);
 
   const attacksPerSec =
     THIEF_BASE_ASPD *
@@ -395,8 +413,12 @@ export function computeDerivedStats(state: GameState): DerivedStats {
   const intWaveDamage =
     totalInt * 10 * magicDmgMult * (1 + ampTech.intWaveDmgPct + affixIntWavePct);
 
-  // TianShu proc chance (15% base + Relic 6 + Sacred)
-  const tianshuProcChance = Math.min(0.45, 0.15 + archiveHook.bonusTianShuProc + sacredTianShuProc);
+  // TianShu proc chance (15% base + Relic 6 + Sacred; crystal_fission reduces effective CD by 25% -> x1.333 proc!)
+  const rawTianShuProc = 0.15 + archiveHook.bonusTianShuProc + sacredTianShuProc;
+  const tianshuProcChance = Math.min(
+    0.65,
+    hasPerk('crystal_fission') ? rawTianShuProc / 0.75 : rawTianShuProc
+  );
 
   // Passive rates
   const passiveGoldPerSec = 5 + thief.evoLevel * 12 + affixGoldPerSec + archiveHook.bonusGoldPerSec;
@@ -447,14 +469,16 @@ export function computeDerivedStats(state: GameState): DerivedStats {
   // Combat power metric
   const avgAgiDps =
     totalAgi > 0
-      ? attacksPerSec * 0.1 * 5 * agiWaveDamage * (1 + physCritChance * (physCritMult - 1))
+      ? attacksPerSec * waveProcChance * waveFanCount * agiWaveDamage * (1 + physCritChance * (physCritMult - 1))
       : 0;
   const avgIntDps =
     totalInt > 0
-      ? attacksPerSec * 0.1 * 5 * intWaveDamage * (1 + magicCritChance * (magicCritMult - 1))
+      ? attacksPerSec * waveProcChance * waveFanCount * intWaveDamage * (1 + magicCritChance * (magicCritMult - 1))
       : 0;
   const whiteDps = totalAtk * attacksPerSec * multishotTargets * basicAtkDmgMult;
-  const combatPower = Math.floor(whiteDps * 0.6 + (avgAgiDps + avgIntDps) * 1.2 + thief.evoLevel * 500);
+  const combatPower = Math.floor(
+    whiteDps * 0.6 + (avgAgiDps + avgIntDps) * 1.2 + thief.evoLevel * 500 + perks.length * 1500
+  );
 
   return {
     whiteAtk,
@@ -511,7 +535,16 @@ export function computeDerivedStats(state: GameState): DerivedStats {
     auraCritChanceBonus,
     auraAllDmgBonusPct,
     comboGoldBonusPct,
+    comboCapPct,
     dodgeHasteBonusPct,
+    waveProcChance,
+    waveFanCount,
+    equipBoxDiscountMult,
+    luckyBoxCritChance,
+    crystalGainMult,
+    pigRechargeSpeedMult,
+    towerAspdBonusPct,
+    aegisCdMult,
   };
 }
 

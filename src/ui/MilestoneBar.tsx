@@ -2,10 +2,8 @@ import React from 'react';
 import { THIEF_MAX_EVO } from '../core/constants';
 import type { GameEngine } from '../core/engine';
 import { formatExactCost, formatNumber } from '../core/format';
-import { getEvoCost, getEvoStealMult, getMultishotTechCost } from '../core/formulas';
-import { metaStore } from '../core/metaStore';
+import { getEvoCost, getEvoStealMult, getGrowthTechCost, getMultishotTechCost } from '../core/formulas';
 import { canMergeAnyInBag, getCheapestResTechCost } from '../core/notifications';
-import { EQUIP_BUY_N_COST } from '../core/stage2Data';
 import type { BottomTab } from '../core/types';
 import type { TechSubTab } from './TechHubPanel';
 
@@ -27,6 +25,17 @@ export const MilestoneBar: React.FC<Props> = ({ engine, onJump }) => {
   const { thief, challenges, equipment, attrTech, roguelike } = state;
 
   const pickMilestone = (): MilestoneTarget => {
+    // 0. Pending Boss-Kill Synergy Draft (if minimized)
+    if (roguelike.bossDraftQueue.length > 0 && !roguelike.bossDraftModalOpen) {
+      return {
+        ready: true,
+        progress: 1,
+        label: `🎁 首领神赐就绪：立即觉醒【史诗流派三选一】(${roguelike.bossDraftQueue.length}份待选)！`,
+        cta: '立即选流派',
+        onClick: () => engine.openBossDraftModal(),
+      };
+    }
+
     // 1. Unpicked Start Talent
     if (!roguelike.talentId) {
       return {
@@ -38,30 +47,7 @@ export const MilestoneBar: React.FC<Props> = ({ engine, onJump }) => {
       };
     }
 
-    // 2. Claimable Beginner Guide Step (huge instant spike!)
-    const bg = metaStore.data.beginner;
-    const claimableStep: 1 | 2 | 3 | 4 | null =
-      bg.step1Done && !bg.step1Claimed
-        ? 1
-        : bg.step2Done && !bg.step2Claimed
-        ? 2
-        : bg.step3Done && !bg.step3Claimed
-        ? 3
-        : bg.step4Done && !bg.step4Claimed
-        ? 4
-        : null;
-    if (claimableStep) {
-      const rewardMap = { 1: '4万金币', 2: '200木材', 3: '普通券×2', 4: '普通券×8' };
-      return {
-        ready: true,
-        progress: 1,
-        label: `🎁 引导奖励就绪：点击秒领【${rewardMap[claimableStep]}】！`,
-        cta: '一键领取',
-        onClick: () => engine.claimBeginnerStep(claimableStep),
-      };
-    }
-
-    // 3. Ready Evolution (highest-dopamine gold multiplier jump!)
+    // 2. Ready Evolution (highest-dopamine gold multiplier jump!)
     if (thief.evoLevel < THIEF_MAX_EVO) {
       const nextLv = thief.evoLevel + 1;
       const cost = getEvoCost(nextLv);
@@ -121,12 +107,12 @@ export const MilestoneBar: React.FC<Props> = ({ engine, onJump }) => {
       };
     }
 
-    // 6. Yellow-brick 3-in-1 Merge Ready!
+    // 6. Smart Cross-Merge / Yellow-brick 3-in-1 Merge Ready!
     if (canMergeAnyInBag(engine)) {
       return {
         ready: true,
         progress: 1,
-        label: '⚒ 合成就绪：黄砖备战区可【一键3合1升阶】！',
+        label: '⚒ 合成就绪：可【一键跨栏3合1升阶】(已穿戴原地升级)！',
         cta: '一键合成(G)',
         onClick: () => {
           engine.mergeAllEquip();
@@ -135,13 +121,30 @@ export const MilestoneBar: React.FC<Props> = ({ engine, onJump }) => {
       };
     }
 
-    // 7. Early Equipment Box (< 4 equipped & can afford N box)
-    const equippedCount = equipment.equipped.filter(Boolean).length;
-    if (equippedCount < 4 && state.gold >= EQUIP_BUY_N_COST && equipment.bag.some((s) => s === null)) {
+    // 6.5 Better gear sitting in bag -> 1-tap ✨ 一键穿最强!
+    if (engine.hasBetterEquipInBag()) {
       return {
         ready: true,
         progress: 1,
-        label: `🔥 装备起飞：抽【N级装备箱(${formatExactCost(EQUIP_BUY_N_COST)})】凑3合1！`,
+        label: '✨ 战力飙升：背包有更高阶神装，点击【一键穿最强】！',
+        cta: '一键穿最强',
+        onClick: () => {
+          engine.equipBestLoadout();
+          onJump('equip');
+        },
+      };
+    }
+
+    // 7. Early Equipment Box (< 6 equipped & can afford N box -> auto-equips!)
+    const equippedCount = equipment.equipped.filter(Boolean).length;
+    const nBoxCost = engine.getEquipBoxCost('N');
+    const hasEquipOrBagSpace =
+      equipment.equipped.some((s) => s === null) || equipment.bag.some((s) => s === null);
+    if (equippedCount < 6 && state.gold >= nBoxCost && hasEquipOrBagSpace) {
+      return {
+        ready: true,
+        progress: 1,
+        label: `🔥 装备起飞：抽【N级装备箱(${formatExactCost(nBoxCost)})】自动穿戴 + 暴击跳阶！`,
         cta: '立刻抽装',
         onClick: () => {
           engine.buyEquipBox('N');
@@ -159,6 +162,20 @@ export const MilestoneBar: React.FC<Props> = ({ engine, onJump }) => {
         cta: '升级多重',
         onClick: () => {
           engine.upgradeCombatUtility('multishot');
+          onJump('tech', 'attr');
+        },
+      };
+    }
+
+    // 8.5 Unlock AGI/INT Armor-Piercing Crescent Waves (8万 gold!)
+    if (attrTech.secAgi === 0 && attrTech.secInt === 0 && state.gold >= getGrowthTechCost(1)) {
+      return {
+        ready: true,
+        progress: 1,
+        label: `🌀 破甲神波：仅 ${formatExactCost(getGrowthTechCost(1))} 解锁【每秒敏捷】发射无视护甲月牙波！`,
+        cta: '点每秒敏捷',
+        onClick: () => {
+          engine.upgradeGrowthStat('secAgi');
           onJump('tech', 'attr');
         },
       };

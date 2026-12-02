@@ -1575,3 +1575,96 @@ body,
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
+
+/* ============================================================================
+   Early-Wave Rush Bonus Pill, Boss Synergy Badges & Smart Equip Pulse
+   ============================================================================ */
+.bf-rush-bar {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 14;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  max-width: calc(100% - 20px);
+}
+
+.bf-rush-btn {
+  background: linear-gradient(135deg, #ca8a04 0%, #eab308 45%, #d97706 100%);
+  border: 2px solid #fef08a;
+  color: #1c1002;
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: var(--fs-sm);
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 0 18px rgba(250, 204, 21, 0.72), 0 4px 14px rgba(0, 0, 0, 0.55);
+  animation: rushPulse 1.05s ease-in-out infinite alternate;
+  transition: transform 0.1s ease;
+}
+
+.bf-rush-btn:hover {
+  transform: scale(1.03);
+  filter: brightness(1.08);
+}
+
+.bf-rush-btn:active {
+  transform: scale(0.96);
+}
+
+@keyframes rushPulse {
+  from {
+    box-shadow: 0 0 10px rgba(250, 204, 21, 0.52), 0 4px 12px rgba(0, 0, 0, 0.5);
+  }
+  to {
+    box-shadow: 0 0 24px rgba(254, 240, 138, 0.95), 0 4px 18px rgba(234, 179, 8, 0.6);
+  }
+}
+
+.bf-auto-chain-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(16, 13, 28, 0.92);
+  border: 1.5px solid rgba(250, 204, 21, 0.65);
+  color: #fef08a;
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  cursor: pointer;
+  backdrop-filter: blur(5px);
+}
+
+.synergy-badge-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.synergy-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1.5px solid #facc15;
+  font-size: var(--fs-xs);
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+.boss-perk-card {
+  transition: transform 0.12s ease, box-shadow 0.14s ease, filter 0.12s ease;
+}
+
+.boss-perk-card:hover {
+  transform: translateY(-3px);
+  filter: brightness(1.08);
+}
+
+.equip-best-pulse {
+  animation: pigGlow 0.95s ease-in-out infinite alternate;
+}

@@ -1539,6 +1539,73 @@ export class BattlefieldRenderer {
         ctx.fillRect(-9, -6, 18, 10);
         ctx.fillStyle = '#92400e';
         ctx.fillRect(-2, 4, 4, 11);
+      } else if (p.kind === 'flying_sword') {
+        // Boss Perk 🗡️ 万剑归宗: Luminous Ethereal Cyan-Gold Floating Flying Sword + Comet Trail!
+        const trailLen = 46;
+        const tGrad = ctx.createLinearGradient(-trailLen, 0, 14, 0);
+        tGrad.addColorStop(0, 'rgba(56, 189, 248, 0)');
+        tGrad.addColorStop(0.55, 'rgba(56, 189, 248, 0.55)');
+        tGrad.addColorStop(1, 'rgba(224, 242, 254, 0.95)');
+        ctx.fillStyle = tGrad;
+        ctx.beginPath();
+        ctx.moveTo(14, 0);
+        ctx.lineTo(-trailLen, -4.5);
+        ctx.lineTo(-trailLen, 4.5);
+        ctx.closePath();
+        ctx.fill();
+
+        // Ethereal Sword Blade
+        ctx.shadowColor = '#38bdf8';
+        ctx.shadowBlur = 14;
+        ctx.fillStyle = '#e0f2fe';
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(19, 0);
+        ctx.lineTo(3, -4.2);
+        ctx.lineTo(-10, -2.4);
+        ctx.lineTo(-10, 2.4);
+        ctx.lineTo(3, 4.2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Golden Crossguard & Pommel
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(-12, -7.5, 3.2, 15);
+        ctx.fillRect(-18, -2, 6, 4);
+      } else if (p.kind === 'ricochet_coin') {
+        // Boss Perk 🪙 弹射金镖: Electrified Gold-Cyan Ricochet Coin with Double Comet Trail!
+        const trailLen = 40;
+        const trailGrad = ctx.createLinearGradient(-trailLen, 0, 0, 0);
+        trailGrad.addColorStop(0, 'rgba(56, 189, 248, 0)');
+        trailGrad.addColorStop(0.5, 'rgba(253, 224, 71, 0.65)');
+        trailGrad.addColorStop(1, 'rgba(254, 249, 195, 0.98)');
+        ctx.fillStyle = trailGrad;
+        ctx.beginPath();
+        ctx.moveTo(0, -5.5);
+        ctx.lineTo(-trailLen, -1);
+        ctx.lineTo(-trailLen, 1);
+        ctx.lineTo(0, 5.5);
+        ctx.closePath();
+        ctx.fill();
+
+        const coinScaleX = 0.4 + 0.6 * Math.abs(Math.cos(this.animClock * 26 + p.spinPhase));
+        const r = 8.6;
+        ctx.save();
+        ctx.scale(coinScaleX, 1);
+        ctx.shadowColor = '#38bdf8';
+        ctx.shadowBlur = 14;
+        ctx.fillStyle = '#fef08a';
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#92400e';
+        ctx.fillRect(-2.5, -2.5, 5, 5);
+        ctx.restore();
       } else if (p.kind === 'coin' || p.kind === 'dagger') {
         // Thrown Spinning Gleaming Square-Hole Gold Coin (方孔金币) + Golden Comet Ribbon Trail!
         const trailLen = 34;

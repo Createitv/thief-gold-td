@@ -4,6 +4,7 @@ import type { GameEngine } from '../core/engine';
 import { getEvoAppearance } from '../core/evoAppearance';
 import { formatExactCost, formatNumber, formatRate, formatTime } from '../core/format';
 import { getAuraUpgradeCost, getEvoCost } from '../core/formulas';
+import { BOSS_PERK_POOL } from '../core/stage2Data';
 import { GameIcon } from './GameIcon';
 import { ThiefEvoPortrait } from './ThiefEvoPortrait';
 
@@ -152,6 +153,36 @@ export const ThiefPanel: React.FC<Props> = ({ engine }) => {
             </div>
           </div>
         </div>
+        {/* Collected Boss-Kill Synergy Badges */}
+        {state.roguelike.bossPerks.length > 0 && (
+          <div style={{ marginTop: 7, paddingTop: 6, borderTop: '1px solid rgba(250,204,21,0.22)' }}>
+            <div style={{ fontSize: 'var(--fs-xs)', color: '#fef08a', fontWeight: 800, marginBottom: 4 }}>
+              🎁 首领神赐流派 ({state.roguelike.bossPerks.length})
+            </div>
+            <div className="synergy-badge-list">
+              {state.roguelike.bossPerks.map((pid) => {
+                const def = BOSS_PERK_POOL.find((p) => p.id === pid);
+                if (!def) return null;
+                return (
+                  <span
+                    key={pid}
+                    className="synergy-badge"
+                    title={def.desc}
+                    style={{
+                      borderColor: def.borderColor,
+                      color: def.color,
+                      background: `${def.borderColor}26`,
+                      boxShadow: `0 0 8px ${def.borderColor}30`,
+                    }}
+                  >
+                    <span>{def.emoji}</span>
+                    <span>{def.name}</span>
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* 4 Always-Visible Combat Auras: Instant Free Switch + Upgrade */}

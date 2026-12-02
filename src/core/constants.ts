@@ -448,8 +448,8 @@ export const ATTACK_TECH_CONFIGS: ReadonlyArray<AttackTechConfig> = [
     stateKey: 'superAtk',
     name: '超级攻击',
     gain: 8_000,
-    baseCost: 4_000_000,
-    stepCost: 1_000_000,
+    baseCost: 1_500_000,
+    stepCost: 750_000,
     cliffLevel: 31,
     iconKey: 'sword_super',
     tip: '首只金猪后主力',
@@ -547,6 +547,17 @@ export const MULTISHOT_TECH_COSTS: ReadonlyArray<number> = [
 export const MAX_ASPD_LV = 30;
 export const MAX_RANGE_LV = 40;
 export const MAX_MULTISHOT_LV = 10;
+
+// Smooth Early-Mid Growth Stat Costs (Lv.1-6: 8万 -> 16万 -> 30万 -> 55万 -> 100万 -> 180万, ramping to 400万+ at Lv.8+)
+export const GROWTH_TECH_EARLY_COSTS: ReadonlyArray<number> = [
+  80_000,    // Lv.1 (8万)
+  160_000,   // Lv.2 (16万)
+  300_000,   // Lv.3 (30万)
+  550_000,   // Lv.4 (55万)
+  1_000_000, // Lv.5 (100万)
+  1_800_000, // Lv.6 (180万)
+  2_900_000, // Lv.7 (290万)
+];
 
 // Module 6: Resource Tech (Kill-count currency)
 export interface ResTechConfig {

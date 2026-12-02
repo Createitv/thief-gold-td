@@ -104,6 +104,8 @@ export interface ThiefState {
   dodgeBuffTimer: number; // +60% ASPD for 4s after perfect dodge!
   comboCount: number; // consecutive hits streak
   comboTimer: number; // seconds before streak fades
+  basicAttackCounter: number; // tracks every 6th attack for 万剑归宗
+  thunderJudgementTimer: number; // 3.5s auto-strike timer for 九霄神雷
   agiGambleLevel: 0 | 1 | 2;
   intGambleLevel: 0 | 1 | 2;
   affixes: RolledAffix[];
@@ -177,6 +179,8 @@ export interface Enemy {
 
 export type ProjectileKind =
   | 'coin'
+  | 'ricochet_coin'
+  | 'flying_sword'
   | 'dagger'
   | 'agi_wave'
   | 'int_wave'
@@ -510,6 +514,25 @@ export interface EquipmentSystemState {
 export type TalentId = 'qiefeng' | 'midas' | 'diligent' | 'berserk';
 export type LuckyStatKey = 'secKills' | 'allResPct' | 'killAllStats' | 'secAllStats';
 export type TreasureId = 'pig_instant' | 'gold_3x_1m' | 'gold_2x_2m' | 'all_crit_10' | 'total_atk_30';
+export type BossPerkId =
+  | 'coin_ricochet'
+  | 'blade_storm'
+  | 'thunder_judgement'
+  | 'shatter_nova'
+  | 'lucky_chest'
+  | 'tower_plunder'
+  | 'combo_overdrive'
+  | 'soul_harvest'
+  | 'golden_ranch'
+  | 'aegis_wrath'
+  | 'twin_wave'
+  | 'crystal_fission';
+
+export interface BossDraftEntry {
+  wave: number;
+  bossName: string;
+  choices: BossPerkId[];
+}
 
 export interface ActiveInvestment {
   investedGold: number;
@@ -521,6 +544,10 @@ export interface RoguelikeState {
   talentId: TalentId | null;
   talentChoices: TalentId[];
   talentModalOpen: boolean;
+
+  bossPerks: BossPerkId[];
+  bossDraftQueue: BossDraftEntry[];
+  bossDraftModalOpen: boolean;
 
   investCooldown: number; // 180s
   activeInvestment: ActiveInvestment | null;
@@ -580,6 +607,7 @@ export interface SettingsState {
   bgmMuted: boolean;
   autoEvolve: boolean;
   autoMergeEquip: boolean;
+  autoChainWaves: boolean;
   showRangeRing: boolean;
   hideFloatingText: boolean;
   hapticsEnabled: boolean;
@@ -641,7 +669,16 @@ export interface DerivedStats {
   auraCritChanceBonus: number;
   auraAllDmgBonusPct: number;
   comboGoldBonusPct: number;
+  comboCapPct: number;
   dodgeHasteBonusPct: number;
+  waveProcChance: number;
+  waveFanCount: number;
+  equipBoxDiscountMult: number;
+  luckyBoxCritChance: number;
+  crystalGainMult: number;
+  pigRechargeSpeedMult: number;
+  towerAspdBonusPct: number;
+  aegisCdMult: number;
 }
 
 export interface ActivePigSummary {

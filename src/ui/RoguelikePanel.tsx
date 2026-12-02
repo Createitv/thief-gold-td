@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { GameEngine } from '../core/engine';
 import { formatExactCost, formatNumber, formatTime } from '../core/format';
-import { EQUIP_DEFS, EQUIP_TIERS, LUCKY_STAT_DEFS, TALENT_POOL } from '../core/stage2Data';
+import { BOSS_PERK_POOL, EQUIP_DEFS, EQUIP_TIERS, LUCKY_STAT_DEFS, TALENT_POOL } from '../core/stage2Data';
 
 interface Props {
   engine: GameEngine;
@@ -104,6 +104,62 @@ export const RoguelikePanel: React.FC<Props> = ({ engine }) => {
 
   return (
     <div className="panel-stack">
+      {/* Pending Boss-Kill Synergy Draft CTA + Collected Boss Perks Showcase */}
+      {(rl.bossDraftQueue.length > 0 || rl.bossPerks.length > 0) && (
+        <div
+          className="df-card"
+          style={{
+            borderColor: rl.bossDraftQueue.length > 0 ? '#facc15' : 'rgba(192,132,252,0.55)',
+            background:
+              rl.bossDraftQueue.length > 0
+                ? 'linear-gradient(135deg, rgba(161,98,7,0.42), rgba(22,16,36,0.96))'
+                : 'linear-gradient(135deg, rgba(88,28,135,0.34), rgba(18,14,32,0.95))',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span className="card-title" style={{ color: '#fef08a' }}>
+              🎁 首领神赐流派 ({rl.bossPerks.length} 件已觉醒)
+            </span>
+            {rl.bossDraftQueue.length > 0 && (
+              <button
+                type="button"
+                className="df-btn df-btn-primary"
+                onClick={() => engine.openBossDraftModal()}
+                style={{ padding: '4px 12px', borderRadius: 999 }}
+              >
+                ✨ 领取神赐三选一 ({rl.bossDraftQueue.length})
+              </button>
+            )}
+          </div>
+          {rl.bossPerks.length > 0 ? (
+            <div className="synergy-badge-list" style={{ marginTop: 4 }}>
+              {rl.bossPerks.map((pid) => {
+                const def = BOSS_PERK_POOL.find((p) => p.id === pid);
+                if (!def) return null;
+                return (
+                  <span
+                    key={pid}
+                    className="synergy-badge"
+                    title={def.desc}
+                    style={{
+                      borderColor: def.borderColor,
+                      color: def.color,
+                      background: `${def.borderColor}24`,
+                      boxShadow: `0 0 10px ${def.borderColor}33`,
+                    }}
+                  >
+                    <span>{def.emoji}</span>
+                    <span>{def.name}</span>
+                  </span>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="card-desc">击杀第 5/10/15/20/25/30/35 波首领即可开启史诗流派三选一！</div>
+          )}
+        </div>
+      )}
+
       {/* Active Start-of-Run Talent + 12:00 Treasure Reroll Strip */}
       <div className="grid-2">
         <div

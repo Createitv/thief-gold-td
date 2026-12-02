@@ -221,7 +221,7 @@ export const AttrTechPanel: React.FC<Props> = ({ engine }) => {
 
       {/* Row 3: 6 Growth Stats (Per-Sec & Per-Kill STR / AGI / INT) */}
       <div className="section-label">
-        <span>三维成长科技（400万起 · 30级约1亿停手）</span>
+        <span>三维成长科技（8万平滑起步 · 解锁无视护甲敏捷/智力波！）</span>
       </div>
       <div className="grid-3">
         {GROWTH_ITEMS.map((item) => {

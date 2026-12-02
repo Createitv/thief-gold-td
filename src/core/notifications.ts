@@ -23,6 +23,7 @@ import {
   getAttackTechCost,
   getAuraUpgradeCost,
   getEvoCost,
+  getGrowthTechCost,
   getHighShopKillCost,
   getHighShopWoodCost,
   getMultishotTechCost,
@@ -32,8 +33,6 @@ import {
 import { metaStore } from './metaStore';
 import {
   AMP_TECH_CONFIGS,
-  EQUIP_BUY_N_COST,
-  EQUIP_BUY_R_COST,
   EQUIP_SAINT_COST,
   TIANSHU_COMPREHEND_COST,
   getAmpTechCost,
@@ -50,13 +49,32 @@ export interface DockBadgeCounts {
 }
 
 export function canMergeAnyInBag(engine: GameEngine): boolean {
-  const counts = new Int32Array(9);
-  const bag = engine.state.equipment.bag;
-  for (let i = 0; i < bag.length; i++) {
-    const it = bag[i];
+  const eq = engine.state.equipment;
+  // 1. Check Smart Cross-Merge (Equipped + Bag same kind & same tierIndex 0..8)
+  const kindTierCounts = new Map<string, { eq: number; total: number }>();
+  for (let i = 0; i < eq.equipped.length; i++) {
+    const it = eq.equipped[i];
     if (it && it.tierIndex <= 8) {
-      counts[it.tierIndex]++;
-      if (counts[it.tierIndex] >= 3) return true;
+      const k = `${it.kind}_${it.tierIndex}`;
+      const entry = kindTierCounts.get(k) ?? { eq: 0, total: 0 };
+      entry.eq++;
+      entry.total++;
+      kindTierCounts.set(k, entry);
+      if (entry.eq >= 1 && entry.total >= 3) return true;
+    }
+  }
+  const bagCounts = new Int32Array(9);
+  for (let i = 0; i < eq.bag.length; i++) {
+    const it = eq.bag[i];
+    if (it && it.tierIndex <= 8) {
+      const k = `${it.kind}_${it.tierIndex}`;
+      const entry = kindTierCounts.get(k);
+      if (entry) {
+        entry.total++;
+        if (entry.eq >= 1 && entry.total >= 3) return true;
+      }
+      bagCounts[it.tierIndex]++;
+      if (bagCounts[it.tierIndex] >= 3) return true;
     }
   }
   return false;
@@ -96,16 +114,20 @@ export function computeDockBadges(engine: GameEngine): DockBadgeCounts {
   if (state.gold >= agiCost) thiefCount++;
   if (state.gold >= intCost) thiefCount++;
 
-  // 2. Equip tab: N/R box affordable when <6 equipped, or merge ready, or Z+ breakthrough ready
+  // 2. Equip tab: N/R box affordable when <6 equipped, or merge ready, or better gear in bag, or Z+ breakthrough ready
   let equipCount = 0;
   const equippedCount = equipment.equipped.filter(Boolean).length;
-  const hasEmptyBag = equipment.bag.some((s) => s === null);
+  const hasEmptySlot =
+    equipment.equipped.some((s) => s === null) || equipment.bag.some((s) => s === null);
   const hasBagMerge = canMergeAnyInBag(engine);
-  if (equippedCount < 6 && hasEmptyBag) {
-    if (state.gold >= EQUIP_BUY_N_COST) equipCount++;
-    if (state.gold >= EQUIP_BUY_R_COST) equipCount++;
+  const nCost = engine.getEquipBoxCost('N');
+  const rCost = engine.getEquipBoxCost('R');
+  if (equippedCount < 6 && hasEmptySlot) {
+    if (state.gold >= nCost) equipCount++;
+    if (state.gold >= rCost) equipCount++;
   }
   if (hasBagMerge) equipCount++;
+  if (engine.hasBetterEquipInBag()) equipCount++;
   const hasZPlus =
     equipment.equipped.some((x) => x?.tierIndex === 9) ||
     equipment.bag.some((x) => x?.tierIndex === 9);
@@ -132,6 +154,12 @@ export function computeDockBadges(engine: GameEngine): DockBadgeCounts {
     techAttr++;
   }
   if (attrTech.multishot < MAX_MULTISHOT_LV && state.gold >= getMultishotTechCost(attrTech.multishot + 1)) {
+    techAttr++;
+  }
+  if (
+    (attrTech.secAgi === 0 || attrTech.secInt === 0 || attrTech.secStr === 0) &&
+    state.gold >= getGrowthTechCost(1)
+  ) {
     techAttr++;
   }
 
@@ -165,8 +193,9 @@ export function computeDockBadges(engine: GameEngine): DockBadgeCounts {
     if (state.gold >= getAmpTechCost(cfg.key, ampLvMap[cfg.key] + 1)) tianshuCount++;
   }
 
-  // 6. Gamble / Roguelike tab: unpicked talent, lucky points, treasure/reroll, or ready 3:00 investment
+  // 6. Gamble / Roguelike tab: pending boss synergy draft, unpicked talent, lucky points, treasure/reroll, or ready 3:00 investment
   let gambleCount = 0;
+  if (roguelike.bossDraftQueue.length > 0) gambleCount += roguelike.bossDraftQueue.length;
   if (!roguelike.talentId) gambleCount++;
   if (roguelike.luckyPoints > 0) gambleCount += roguelike.luckyPoints;
   if (roguelike.treasureModalOpen || roguelike.treasureRerolls > 0) gambleCount++;

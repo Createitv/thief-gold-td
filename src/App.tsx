@@ -4,7 +4,6 @@ import { GameEngine } from './core/engine';
 import { formatExactCost } from './core/format';
 import { getEvoCost } from './core/formulas';
 import { computeDockBadges } from './core/notifications';
-import { EQUIP_BUY_N_COST, EQUIP_BUY_R_COST } from './core/stage2Data';
 import type { BottomTab } from './core/types';
 import { BattlefieldRenderer } from './render/BattlefieldRenderer';
 import { AmpTianShuPanel } from './ui/AmpTianShuPanel';
@@ -287,8 +286,10 @@ export const App: React.FC = () => {
   const pigReadyNotify = state.challenges.pigCharges > 0;
   const badges = computeDockBadges(engine);
 
-  const canBuyN = state.gold >= EQUIP_BUY_N_COST;
-  const canBuyR = state.gold >= EQUIP_BUY_R_COST;
+  const nBoxCost = engine.getEquipBoxCost('N');
+  const rBoxCost = engine.getEquipBoxCost('R');
+  const canBuyN = state.gold >= nBoxCost;
+  const canBuyR = state.gold >= rBoxCost;
 
   const renderTabBadge = (count: number) =>
     count > 0 ? <span className="tab-badge">{count > 9 ? '9+' : count}</span> : null;
@@ -304,6 +305,7 @@ export const App: React.FC = () => {
         {/* Top Single-Row Landscape HUD */}
         <TopHud
           state={state}
+          isDesktopStage={isDesktopStage}
           f4BadgeCount={badges.f4Count}
           fontSizeMode={fontSizeMode}
           onCycleFontSize={cycleFontSize}
@@ -343,8 +345,11 @@ export const App: React.FC = () => {
                 title="召唤无敌金猪 · 30秒30倍偷金"
               >
                 <GameIcon name="gold_pig" size="var(--icon-xs)" />
-                <span className="hud-desktop-only">金猪({state.challenges.pigCharges}/3)</span>
-                <span className="hud-mobile-only">猪{state.challenges.pigCharges}</span>
+                {isDesktopStage ? (
+                  <span className="hud-desktop-only">金猪({state.challenges.pigCharges}/3)</span>
+                ) : (
+                  <span className="hud-mobile-only">猪{state.challenges.pigCharges}</span>
+                )}
               </button>
 
               <button
@@ -354,8 +359,11 @@ export const App: React.FC = () => {
                 title="潜能进化 (F) · 消耗木材+金币"
               >
                 <GameIcon name="evolve" size="var(--icon-xs)" />
-                <span className="hud-desktop-only">进化Lv.{state.thief.evoLevel}</span>
-                <span className="hud-mobile-only">进{state.thief.evoLevel}</span>
+                {isDesktopStage ? (
+                  <span className="hud-desktop-only">进化Lv.{state.thief.evoLevel}</span>
+                ) : (
+                  <span className="hud-mobile-only">进{state.thief.evoLevel}</span>
+                )}
               </button>
 
               <button
@@ -370,14 +378,17 @@ export const App: React.FC = () => {
                 onClick={() => engine.castStomp()}
                 title="Z · 震地眩晕 (大范围眩晕5秒，防漏/控BOSS神技)"
               >
-                <span className="hud-desktop-only">
-                  {state.thief.stompCooldown > 0
-                    ? `⚡震地 ${Math.ceil(state.thief.stompCooldown)}s`
-                    : '⚡震地(Z)'}
-                </span>
-                <span className="hud-mobile-only">
-                  {state.thief.stompCooldown > 0 ? `${Math.ceil(state.thief.stompCooldown)}s` : '⚡Z'}
-                </span>
+                {isDesktopStage ? (
+                  <span className="hud-desktop-only">
+                    {state.thief.stompCooldown > 0
+                      ? `⚡震地 ${Math.ceil(state.thief.stompCooldown)}s`
+                      : '⚡震地(Z)'}
+                  </span>
+                ) : (
+                  <span className="hud-mobile-only">
+                    {state.thief.stompCooldown > 0 ? `${Math.ceil(state.thief.stompCooldown)}s` : '⚡Z'}
+                  </span>
+                )}
               </button>
 
               <button
@@ -392,25 +403,33 @@ export const App: React.FC = () => {
                 onClick={() => engine.castGateAegis(false)}
                 title="🏰 基地守门圣盾 · 击退大门附近敌人15%并眩晕"
               >
-                <span className="hud-desktop-only">
-                  {state.gateAegis.cooldown > 0
-                    ? `🏰圣盾 ${Math.ceil(state.gateAegis.cooldown)}s`
-                    : '🏰守门圣盾'}
-                </span>
-                <span className="hud-mobile-only">
-                  {state.gateAegis.cooldown > 0 ? `${Math.ceil(state.gateAegis.cooldown)}s` : '🏰盾'}
-                </span>
+                {isDesktopStage ? (
+                  <span className="hud-desktop-only">
+                    {state.gateAegis.cooldown > 0
+                      ? `🏰圣盾 ${Math.ceil(state.gateAegis.cooldown)}s`
+                      : '🏰守门圣盾'}
+                  </span>
+                ) : (
+                  <span className="hud-mobile-only">
+                    {state.gateAegis.cooldown > 0 ? `${Math.ceil(state.gateAegis.cooldown)}s` : '🏰盾'}
+                  </span>
+                )}
               </button>
 
               <button
                 type="button"
                 className={`hotbar-btn ${canBuyN || canBuyR ? 'hotbar-ready' : ''}`}
                 onClick={() => engine.buyEquipBox(canBuyR ? 'R' : 'N')}
-                title={`一键抽装 (${canBuyR ? `R箱 ${formatExactCost(EQUIP_BUY_R_COST)}金` : `N箱 ${formatExactCost(EQUIP_BUY_N_COST)}金`})`}
+                title={`一键抽装 (${canBuyR ? `R箱 ${formatExactCost(rBoxCost)}金` : `N箱 ${formatExactCost(nBoxCost)}金`})`}
               >
                 <GameIcon name={canBuyR ? 'orb_omni' : 'orb_verdant'} size="var(--icon-xs)" />
-                <span className="hud-desktop-only">{canBuyR ? 'R箱15w' : 'N箱2.5w'}</span>
-                <span className="hud-mobile-only">{canBuyR ? 'R箱' : 'N箱'}</span>
+                {isDesktopStage ? (
+                  <span className="hud-desktop-only">
+                    {canBuyR ? `R箱${formatExactCost(rBoxCost)}` : `N箱${formatExactCost(nBoxCost)}`}
+                  </span>
+                ) : (
+                  <span className="hud-mobile-only">{canBuyR ? 'R箱' : 'N箱'}</span>
+                )}
               </button>
 
               <button
@@ -426,10 +445,13 @@ export const App: React.FC = () => {
                 type="button"
                 className={`hotbar-btn ${badges.hasBagMerge ? 'hotbar-ready' : ''}`}
                 onClick={() => engine.mergeAllEquip()}
-                title="全装一键3合1 (快捷键 G)"
+                title="全装一键3合1 (快捷键 G · 支持已穿戴原地跨栏合成!)"
               >
-                <span className="hud-desktop-only">⚒全合(G)</span>
-                <span className="hud-mobile-only">⚒合</span>
+                {isDesktopStage ? (
+                  <span className="hud-desktop-only">⚒全合(G)</span>
+                ) : (
+                  <span className="hud-mobile-only">⚒合</span>
+                )}
               </button>
             </div>
           </section>
