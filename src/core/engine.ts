@@ -956,6 +956,10 @@ export class GameEngine {
       this.sortEquipBag(true);
       if (state.settings.autoMergeEquip) {
         this.mergeAllEquip(true);
+        if (this.autoUpgradeEquippedFromBag() > 0) {
+          this.sortEquipBag(true);
+          this.notify();
+        }
       }
     }
 
@@ -1086,7 +1090,7 @@ export class GameEngine {
         !state.roguelike.talentModalOpen
       ) {
         const rush = this.getEarlyWaveRushStatus();
-        if (rush.canRush) {
+        if (rush.canAutoChain) {
           this.rushNextWave(true);
         }
       }
@@ -1097,6 +1101,7 @@ export class GameEngine {
 
   public getEarlyWaveRushStatus(): {
     canRush: boolean;
+    canAutoChain: boolean;
     bonusGold: number;
     nextWave: number;
     remainingCreeps: number;
@@ -1106,10 +1111,15 @@ export class GameEngine {
       state.phase !== 'playing' ||
       state.wave < 1 ||
       state.wave >= state.maxWaves ||
-      state.waveCreepsRemaining > 0 ||
-      state.waveTimer <= 4
+      state.waveTimer <= 2
     ) {
-      return { canRush: false, bonusGold: 0, nextWave: state.wave + 1, remainingCreeps: 99 };
+      return {
+        canRush: false,
+        canAutoChain: false,
+        bonusGold: 0,
+        nextWave: state.wave + 1,
+        remainingCreeps: 99,
+      };
     }
 
     let waveCreepsAlive = 0;
@@ -1126,8 +1136,31 @@ export class GameEngine {
       }
     }
 
-    if (bossAlive || waveCreepsAlive > 6) {
-      return { canRush: false, bonusGold: 0, nextWave: state.wave + 1, remainingCreeps: waveCreepsAlive };
+    if (bossAlive || (state.wave % 5 === 0 && state.waveCreepsRemaining > 0)) {
+      return {
+        canRush: false,
+        canAutoChain: false,
+        bonusGold: 0,
+        nextWave: state.wave + 1,
+        remainingCreeps: waveCreepsAlive,
+      };
+    }
+
+    // Manual rush allows aggressive WC3-style wave-stacking once waveTimer <= 27 (or track nearly clear)!
+    const canRush =
+      state.waveTimer <= 27 || (state.waveCreepsRemaining <= 0 && waveCreepsAlive <= 6);
+    // Auto-chain stays safe: triggers only after current wave finishes spawning & active creeps <= 4!
+    const canAutoChain =
+      state.waveCreepsRemaining <= 0 && waveCreepsAlive <= 4 && state.waveTimer > 4;
+
+    if (!canRush) {
+      return {
+        canRush: false,
+        canAutoChain: false,
+        bonusGold: 0,
+        nextWave: state.wave + 1,
+        remainingCreeps: waveCreepsAlive,
+      };
     }
 
     const waveCreepGold = CREEPS_PER_WAVE * Math.round(48 * Math.pow(1.16, Math.min(state.wave - 1, 60)));
@@ -1135,6 +1168,7 @@ export class GameEngine {
     const bonusGold = Math.max(500, Math.round(combinedWaveValue * 0.3));
     return {
       canRush: true,
+      canAutoChain,
       bonusGold,
       nextWave: state.wave + 1,
       remainingCreeps: waveCreepsAlive,
@@ -1144,7 +1178,7 @@ export class GameEngine {
   public rushNextWave(isAuto = false): boolean {
     if (!isAuto) sfx.unlock();
     const status = this.getEarlyWaveRushStatus();
-    if (!status.canRush) return false;
+    if (isAuto ? !status.canAutoChain : !status.canRush) return false;
 
     const { state } = this;
     state.gold += status.bonusGold;
@@ -1160,14 +1194,14 @@ export class GameEngine {
     this.spawnFloatingText(
       state.thief.x,
       state.thief.y - 52,
-      `⏩ 提前迎战! +${formatNumber(status.bonusGold)} 勇者赏金`,
+      `⏩ 提前叠波! +${formatNumber(status.bonusGold)} 勇者赏金`,
       '#fef08a',
       1.18,
       true,
       true
     );
     this.showToast(
-      `⏩ ${isAuto ? '自动连波' : '提前迎战'}第 ${status.nextWave} 波！立得 +${formatNumber(status.bonusGold)} 勇者赏金 (+30%)！`
+      `⏩ ${isAuto ? '自动连波' : '提前叠波迎战'}第 ${status.nextWave} 波！立得 +${formatNumber(status.bonusGold)} 勇者赏金 (+30%)！`
     );
     this.startNextWave();
     return true;
@@ -1291,7 +1325,7 @@ export class GameEngine {
       buffMechanic: mech,
       buffTag: waveDef.buff.tag,
       barrierHp,
-      speciesTimer: species === 'treant' ? 2.5 : species === 'necromancer' ? 3.5 : 0,
+      speciesTimer: species === 'treant' || species === 'necromancer' ? Math.random() * 2.8 : 0,
     });
   }
 
@@ -2695,12 +2729,12 @@ export class GameEngine {
       if (e.cannonShredTimer > 0) e.cannonShredTimer = Math.max(0, e.cannonShredTimer - dt);
       if (e.undyingTimer > 0) e.undyingTimer = Math.max(0, e.undyingTimer - dt);
 
-      // Species 3 (Treant): Forest Heal Pulse every 2.5s (heals nearby creeps 5% MaxHP!)
+      // Species 3 (Treant): Forest Heal Pulse every ~2.5s (staggered timer + subtle 42px soft ring!)
       if (e.species === 'treant' && e.stunTimer <= 0 && !e.invulnerable) {
         e.speciesTimer -= dt;
         if (e.speciesTimer <= 0) {
-          e.speciesTimer = 2.5;
-          this.spawnShockwave(e.x, e.y, 118, '#4ade80');
+          e.speciesTimer = 2.5 + Math.random() * 0.4;
+          this.spawnShockwave(e.x, e.y, 42, 'rgba(74, 222, 128, 0.55)');
           for (let j = 0; j < this.enemies.length; j++) {
             const ally = this.enemies[j];
             if (!ally.active || ally.invulnerable || ally.kind === 'gold_pig') continue;
@@ -2711,12 +2745,12 @@ export class GameEngine {
         }
       }
 
-      // Species 11 (Necromancer): Arcane Ward every 3.5s (grants nearby creeps 20% MaxHP absorb shield!)
+      // Species 11 (Necromancer): Arcane Ward every ~3.5s (staggered timer + subtle 46px soft ring!)
       if (e.species === 'necromancer' && e.stunTimer <= 0 && !e.invulnerable) {
         e.speciesTimer -= dt;
         if (e.speciesTimer <= 0) {
-          e.speciesTimer = 3.5;
-          this.spawnShockwave(e.x, e.y, 125, '#facc15');
+          e.speciesTimer = 3.5 + Math.random() * 0.4;
+          this.spawnShockwave(e.x, e.y, 46, 'rgba(250, 204, 21, 0.55)');
           for (let j = 0; j < this.enemies.length; j++) {
             const ally = this.enemies[j];
             if (!ally.active || ally.invulnerable || ally.kind === 'gold_pig') continue;
@@ -3149,7 +3183,9 @@ export class GameEngine {
         e.frenzied = false;
         e.armorShredTimer = 0;
         e.cannonShredTimer = 0;
-        e.speciesTimer = cfg.speciesTimer ?? 0;
+        e.speciesTimer =
+          cfg.speciesTimer ??
+          (e.species === 'treant' || e.species === 'necromancer' ? Math.random() * 2.8 : 0);
         e.undyingTriggered = false;
         e.undyingTimer = 0;
         e.shadowBlinkTriggered = false;
@@ -4498,25 +4534,68 @@ export class GameEngine {
     return moved;
   }
 
+  /** Automatically swaps strictly higher-tier items from Bag into lowest-tier Equipped slots (when autoMergeEquip is ON!) */
+  private autoUpgradeEquippedFromBag(): number {
+    const eq = this.state.equipment;
+    let swapped = this.fillEmptyEquippedFromBag();
+
+    while (true) {
+      let bestBagIdx = -1;
+      let bestBagScore = -1;
+      for (let b = 0; b < eq.bag.length; b++) {
+        const it = eq.bag[b];
+        if (!it) continue;
+        const sc = getEquipPowerScore(it);
+        if (sc > bestBagScore) {
+          bestBagScore = sc;
+          bestBagIdx = b;
+        }
+      }
+      if (bestBagIdx === -1) break;
+      const bestBagItem = eq.bag[bestBagIdx]!;
+
+      let lowEqIdx = -1;
+      let lowEqScore = Infinity;
+      for (let e = 0; e < eq.equipped.length; e++) {
+        const it = eq.equipped[e];
+        if (!it) {
+          lowEqIdx = e;
+          lowEqScore = -1;
+          break;
+        }
+        const sc = getEquipPowerScore(it);
+        if (sc < lowEqScore) {
+          lowEqScore = sc;
+          lowEqIdx = e;
+        }
+      }
+      if (lowEqIdx === -1) break;
+      const lowEqItem = eq.equipped[lowEqIdx];
+      if (lowEqItem && bestBagItem.tierIndex <= lowEqItem.tierIndex) break;
+
+      eq.equipped[lowEqIdx] = bestBagItem;
+      eq.bag[bestBagIdx] = lowEqItem;
+      swapped++;
+    }
+    return swapped;
+  }
+
   public hasBetterEquipInBag(): boolean {
     const eq = this.state.equipment;
-    let maxBagScore = -1;
+    let maxBagTier = -1;
     for (let i = 0; i < eq.bag.length; i++) {
       const it = eq.bag[i];
-      if (!it) continue;
-      const sc = getEquipPowerScore(it);
-      if (sc > maxBagScore) maxBagScore = sc;
+      if (it && it.tierIndex > maxBagTier) maxBagTier = it.tierIndex;
     }
-    if (maxBagScore < 0) return false;
+    if (maxBagTier < 0) return false;
 
-    let minEquipScore = Infinity;
+    let minEquipTier = Infinity;
     for (let i = 0; i < eq.equipped.length; i++) {
       const it = eq.equipped[i];
       if (!it) return true; // Empty equipped slot while bag has item!
-      const sc = getEquipPowerScore(it);
-      if (sc < minEquipScore) minEquipScore = sc;
+      if (it.tierIndex < minEquipTier) minEquipTier = it.tierIndex;
     }
-    return maxBagScore > minEquipScore;
+    return maxBagTier > minEquipTier;
   }
 
   /** One-Tap ✨ 一键穿最强: equips top 6 highest-tier/score items from Equipped + Bag (never touches Reserve!) */
@@ -4634,6 +4713,9 @@ export class GameEngine {
       }
       if (state.settings.autoMergeEquip) {
         this.mergeAllEquip(true);
+        if (this.autoUpgradeEquippedFromBag() > 0) {
+          this.sortEquipBag(true);
+        }
       }
       this.notify();
       return true;
@@ -4951,8 +5033,10 @@ export class GameEngine {
       }
     }
 
-    // Auto-fill any empty equipped slots from the highest-score bag items!
-    const autoFilled = this.fillEmptyEquippedFromBag();
+    // Auto-fill any empty equipped slots, and when autoMergeEquip is ON, auto-swap higher-tier bag gear into worn slots!
+    const autoFilled = this.state.settings.autoMergeEquip
+      ? this.autoUpgradeEquippedFromBag()
+      : this.fillEmptyEquippedFromBag();
 
     if (totalMerges > 0 || autoFilled > 0) {
       this.sortEquipBag(true);
@@ -5529,6 +5613,12 @@ export class GameEngine {
     if (key === 'muted') sfx.setMuted(Boolean(val));
     if (key === 'bgmMuted') sfx.setBgmMuted(Boolean(val));
     this.state.settings[key] = val;
+    if (key === 'autoMergeEquip' && val) {
+      this.mergeAllEquip(true);
+      if (this.autoUpgradeEquippedFromBag() > 0) {
+        this.sortEquipBag(true);
+      }
+    }
     this.notify();
   }
 

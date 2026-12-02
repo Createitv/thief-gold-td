@@ -53,9 +53,9 @@ export const BattlefieldOverlay: React.FC<Props> = ({ engine, onEnterPlazaTab, o
             type="button"
             className="bf-rush-btn"
             onClick={() => engine.rushNextWave(false)}
-            title="立即开启下一波并获得 +30% 勇者提前迎战赏金！"
+            title="提前叠波迎战下一波并立得 +30% 勇者赏金！（可叠加波次狂偷多重金币）"
           >
-            ⏩ 提前迎战第 {rushStatus.nextWave} 波 (立得 +{formatNumber(rushStatus.bonusGold)} 勇者赏金!)
+            ⏩ 提前叠波迎战第 {rushStatus.nextWave} 波 (+{formatNumber(rushStatus.bonusGold)} · +30%赏金)
           </button>
           <label className="bf-auto-chain-pill" title="每波提前清完时自动连波并领取+30%勇者赏金">
             <input
